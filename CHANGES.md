@@ -36,6 +36,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - The timeline has 300 pixels of room after the last bar, so the text next to it can be read.
 - `--since` only picks the plan to compare with when the chart opens. The **Show changes since …**
   checkbox is gone.
+- The `velocity` output names the type of the finished issues without points, such as "2 finished
+  bugs".
 
 ### Fixed
 
