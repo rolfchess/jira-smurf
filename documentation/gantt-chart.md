@@ -21,9 +21,10 @@ without a Jira login; an emoji is used when an icon cannot be downloaded.
 ## What the chart shows
 
 - The dark part of a bar is the work already done, and the light part is the work still to do. The
-  dark part of a started story ends where its remaining work is planned to start: today for the
-  story a person works on now, and later for a story that waits for that person's earlier work. The
-  done part takes no time from anyone, so it can overlap other bars of the same person.
+  dark part of a started story ends where its remaining work is planned to start: the moment the
+  chart is made for the story a person works on now, and later for a story that waits for that
+  person's earlier work. The done part takes no time from anyone, so it can overlap other bars of
+  the same person.
 - Story-point badges are green, or orange when implementation has exceeded the estimate.
 - Open stories show their age in days.
 - With `implementation_status`, an `impl 3/2d` badge means three working days spent against a

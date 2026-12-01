@@ -7,7 +7,7 @@ import contextlib
 import os
 import shutil
 import sys
-from datetime import date
+from datetime import date, datetime, time
 from urllib.parse import quote
 
 os.environ.update({
@@ -170,7 +170,14 @@ class FakeDate(date):
         return AS_OF
 
 
+class FakeDatetime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls.combine(AS_OF, time(10), tz)
+
+
 js.date = FakeDate
+js.datetime = FakeDatetime
 
 # Every run makes the plans of four earlier days again, for the comparison and the trend chart
 history = os.path.join(HERE, "plannings")

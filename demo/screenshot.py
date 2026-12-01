@@ -18,7 +18,7 @@ subprocess.run([sys.executable, os.path.join(HERE, "demo.py")], check=True)
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     page = browser.new_page(viewport={"width": 1800, "height": 1008})
-    # The today marker follows the browser clock, so set it to the day of the demo plan
+    # The Today button and the plan comparison use the browser clock, so set it to the moment of the demo plan
     page.clock.set_fixed_time("2026-11-13T10:00:00")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))

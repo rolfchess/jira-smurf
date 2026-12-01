@@ -1306,12 +1306,13 @@ def topological_sort(keys, dependencies):
     return result
 
 
-def schedule_stories(config, story_data, ordered_keys, done_dates=None):
+def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None):
     """Schedule stories onto team members based on availability.
 
     ordered_keys is the merged, deduplicated list of story keys (epics first, then individual).
     done_dates is {story_key: (first day, last day)} for done stories with known dates. Those
     stories are placed on these days. Other done stories are placed at the start of the plan.
+    Open work starts at now at the earliest, the current time by default.
     Returns list of dicts with keys:
         key, title, epic, assignee, status, start, end
     Start and end are moments as YYYY-MM-DD [HH:MM]; end is the moment the work is done.
@@ -1364,7 +1365,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
 
     scheduled = []
     story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
-    today = day_start(date.today())
+    now = now or datetime.now()
 
     for story_key in ordered_keys:
         if story_key not in story_data:
@@ -1394,9 +1395,13 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
         if progress < 1.0 and issue.get("_implementation_date"):
             worked_week = team.get(assignee_name, standard_week)
-            worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else date.today(),
+            stretches = issue.get("_implementation_stretches", [])
+            worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else now.date(),
                                       worked_week)
-                         for start, end in issue.get("_implementation_stretches", []))
+                         for start, end in stretches)
+            if any(not end for _, end in stretches):
+                # A story still in the implementation status has also used the part of today before now
+                worked += hours_on(now.date(), worked_week) * ((now - day_start(now.date())) / timedelta(days=1))
             if total_hours - worked > 0 and not from_time_spent:
                 hours = min(hours, total_hours - worked)
 
@@ -1415,7 +1420,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
                 elif dep_key not in story_data:
                     print(f"Warning: dependency {dep_key} for {story_key} not in scheduled set, ignoring", file=sys.stderr)
             if progress < 1.0:
-                earliest = max(earliest, today)
+                earliest = max(earliest, now)
                 # Work that has not started yet waits for the Start date of the story in Jira,
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
@@ -1904,7 +1909,7 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
-                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS):
+                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -1923,6 +1928,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     Jira rank, instead of being sorted by start date. Done stories still come first.
     visuals is the [visuals] of the configuration, from parse_visuals.
     team is the [team] of the configuration. The days off of its members are marked in the date header.
+    The today marker is at now, the current time by default.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2251,6 +2257,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     workdays_json = json.dumps([(DAY_KEYS.index(day) + 1) % 7 for day in workdays])
     icon_images_json = json.dumps(icon_images or {})
     plans_json = json.dumps(plan_history(snapshots, date.today()), separators=(",", ":"))
+    now_json = json.dumps(format_moment(now or datetime.now()))
     compare_date_json = json.dumps(compare_date)
     trend = trend_html(list(snapshots), epic_color_map, set(holidays), compare_date, epic_spaces, workdays)
 
@@ -3641,8 +3648,9 @@ function fitHeight() {{
 gantt.attachEvent("onDataRender", fitHeight);
 window.addEventListener("resize", fitHeight);
 gantt.init("gantt_here");
-// The plan starts open work at the start of the day, so the marker is there too
-gantt.addMarker({{ start_date: gantt.date.day_start(new Date()), css: "today-marker", text: "Today" }});
+// The plan starts open work at the moment the chart was made, so the marker is there too
+var nowMoment = parseMoment({now_json});
+gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
 (function() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
@@ -4124,7 +4132,8 @@ def run_gantt(config_path, history_dir=None, since=None):
         positions = fetch_backlog_order(ordered_keys)
         schedule_keys = sorted(ordered_keys, key=lambda key: positions.get(key, len(positions)))
 
-    scheduled = schedule_stories(config, story_data, schedule_keys, done_dates)
+    now = datetime.now()
+    scheduled = schedule_stories(config, story_data, schedule_keys, done_dates, now)
     # The story rows follow the Jira rank with use_backlog_order, else the configuration file
     row_position = {key: i for i, key in enumerate(schedule_keys)}
     scheduled.sort(key=lambda s: row_position[s["key"]])
@@ -4207,7 +4216,8 @@ def run_gantt(config_path, history_dir=None, since=None):
                      compare_date, snapshots, removed, icon_images, epic_icon_url, epics_info, roadmap_epics,
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
-                     keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays)
+                     keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
+                     now=now)
 
 
 def run_velocity(config_path, weeks):
