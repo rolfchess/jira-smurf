@@ -37,9 +37,11 @@ While a plan is compared:
   days the end moved;
 - yellow rows and `NEW` identify new stories;
 - tooltips show estimate changes;
-- the Moved column shows the change in working days. For a story that was open in that plan and is
-  done now, it shows how much earlier or later it finished than planned; its tooltip also compares
-  the working days it took with its estimate;
+- the Moved column shows the change in working days, to one decimal. A plan from before bars had
+  times has dates only, which count as 00:00, and its bars end on whole days, so the first
+  comparison with such a plan can show moves of less than a day. For a story that was open in that
+  plan and is done now, it shows how much earlier or later it finished than planned; its tooltip
+  also compares the working days it took with its estimate;
 - the line of an epic or space covers the same stories as its bar: with done stories hidden, only
   its open stories. An epic without stories is not planned, so it does not count in the line or
   the Moved value of its space;

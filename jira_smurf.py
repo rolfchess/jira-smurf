@@ -19,7 +19,7 @@ import urllib.parse
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 try:
     import tomllib
@@ -1195,33 +1195,62 @@ def has_working_hours(availability):
     return sum(availability.get(d, 0) for d in ("mon", "tue", "wed", "thu", "fri")) > 0
 
 
-def plan_work(first_day, availability, hours):
-    """Plan hours of work for one person from first_day on.
+def day_start(d):
+    """Return the moment date d starts, at 00:00."""
+    return datetime.combine(d, time())
 
-    Returns (start, last day, day after the last day, hours left), or None if the person has no
-    working day left. Hours left is above 0 when the person leaves the team before the work is
-    done; the plan then ends on their last working day.
+
+def format_moment(moment):
+    """Return a moment as YYYY-MM-DD at 00:00, and as YYYY-MM-DD HH:MM at any other minute."""
+    moment = day_start(moment.date()) + timedelta(minutes=round((moment - day_start(moment.date())).seconds / 60))
+    return moment.strftime("%Y-%m-%d" if moment.time() == time() else "%Y-%m-%d %H:%M")
+
+
+def parse_moment(text):
+    """Return the moment of a YYYY-MM-DD or YYYY-MM-DD HH:MM text. A date without a time is at 00:00."""
+    return datetime.fromisoformat(text)
+
+
+def last_day(end):
+    """Return the last day of a bar from its end, the moment after its work (YYYY-MM-DD [HH:MM])."""
+    return (parse_moment(end) - timedelta(minutes=1)).date()
+
+
+def next_working_moment(moment, availability):
+    """Return the first moment from moment on where this member works, or None if there is no such moment."""
+    if moment.time() != time() and hours_on(moment.date(), availability) > 0:
+        return moment
+    day = next_working_day(moment.date() + timedelta(days=0 if moment.time() == time() else 1), availability)
+    return day_start(day) if day else None
+
+
+def plan_work(first_moment, availability, hours):
+    """Plans hours of work for one person from first_moment on, spreading each day's hours over that whole day.
+
+    Returns (start, end, hours left), or None without a working day; hours are left when the person leaves first.
     """
-    start = next_working_day(first_day, availability)
+    start = next_working_moment(first_moment, availability)
     if start is None:
         return None
-    end = start
+    moment = start
     remaining = hours
-    day = start
-    while remaining > 0:
-        day = next_working_day(day, availability)
-        if day is None:
-            break
-        remaining -= hours_on(day, availability)
-        end = day
-        day += timedelta(days=1)
-    return start, end, end + timedelta(days=1), max(remaining, 0)
+    while True:
+        day = moment.date()
+        day_hours = hours_on(day, availability)
+        left_today = day_hours * (1 - (moment - day_start(day)) / timedelta(days=1))
+        if remaining <= left_today:
+            return start, moment + timedelta(days=remaining / day_hours), 0
+        remaining -= left_today
+        next_moment = next_working_moment(day_start(day + timedelta(days=1)), availability)
+        if next_moment is None:
+            return start, day_start(day + timedelta(days=1)), remaining
+        moment = next_moment
 
 
 def pick_member(member_states, team, earliest, hours):
     """Return (name, plan) of the auto-assign member who finishes the work first.
 
-    member_states has the first free day of each member. A member who can finish the work wins
+    member_states has the first free moment of each member. A member who can finish the work wins
     over a member who leaves the team before it is done. If nobody can finish it, the member with
     the fewest hours left wins.
     """
@@ -1234,7 +1263,7 @@ def pick_member(member_states, team, earliest, hours):
     if not plans:
         print("Error: no team member with auto_assign has working days left in the plan", file=sys.stderr)
         sys.exit(1)
-    name = min(plans, key=lambda n: (plans[n][3], plans[n][1], plans[n][0]))
+    name = min(plans, key=lambda n: (plans[n][2], plans[n][1], plans[n][0]))
     return name, plans[name]
 
 
@@ -1285,6 +1314,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
     stories are placed on these days. Other done stories are placed at the start of the plan.
     Returns list of dicts with keys:
         key, title, epic, assignee, status, start, end
+    Start and end are moments as YYYY-MM-DD [HH:MM]; end is the moment the work is done.
     """
     done_dates = done_dates or {}
 
@@ -1325,16 +1355,16 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         print(f"Note: {name} is not in [team], planning their stories on a standard week", file=sys.stderr)
         team[name] = dict(standard_week, auto_assign=False)
 
-    # member_states tracks the next available date per member
-    member_states = {}  # {name: first day the member is free}, only for members with working days left
+    member_states = {}  # {name: first moment the member is free}, only for members with working days left
     for name in team:
         if has_working_hours(team[name]):
-            first_day = next_working_day(config.start_date, team[name])
-            if first_day is not None:
-                member_states[name] = first_day
+            first_moment = next_working_moment(day_start(config.start_date), team[name])
+            if first_moment is not None:
+                member_states[name] = first_moment
 
     scheduled = []
-    story_end_dates = {}  # {story_key: end_date} for dependency resolution
+    story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
+    today = day_start(date.today())
 
     for story_key in ordered_keys:
         if story_key not in story_data:
@@ -1362,9 +1392,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         # what is left. The days it was parked in an earlier status don't count as worked.
         # The hours worked are counted on the week of the Jira assignee, or a standard week.
         # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
-        work_start = None
         if progress < 1.0 and issue.get("_implementation_date"):
-            work_start = date.fromisoformat(issue["_implementation_date"])
             worked_week = team.get(assignee_name, standard_week)
             worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else date.today(),
                                       worked_week)
@@ -1376,23 +1404,23 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         auto_assigned = False
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
-            start_date, end_date = done_dates[story_key]
-            cursor = end_date + timedelta(days=1)
+            first_day, done_day = done_dates[story_key]
+            start_date, end_date = day_start(first_day), day_start(done_day + timedelta(days=1))
         else:
             # The story starts after its dependencies are finished, and an open story not in the past
-            earliest = config.start_date
+            earliest = day_start(config.start_date)
             for dep_key in config.dependencies.get(story_key, []):
                 if dep_key in story_end_dates:
                     earliest = max(earliest, story_end_dates[dep_key])
                 elif dep_key not in story_data:
                     print(f"Warning: dependency {dep_key} for {story_key} not in scheduled set, ignoring", file=sys.stderr)
             if progress < 1.0:
-                earliest = max(earliest, date.today())
+                earliest = max(earliest, today)
                 # Work that has not started yet waits for the Start date of the story in Jira,
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
                     try:
-                        earliest = max(earliest, date.fromisoformat(issue["_start_date"]))
+                        earliest = max(earliest, day_start(date.fromisoformat(issue["_start_date"])))
                     except ValueError:
                         print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
                               f"ignoring it", file=sys.stderr)
@@ -1422,23 +1450,25 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
                     else:
                         member = "Unassigned"
                         plan = plan_work(max(member_states[member], earliest), team[member], hours)
-                if plan[3] > 0:
-                    print(f"Warning: {story_key} does not fit before '{member}' leaves the team on {plan[1]}, "
-                          f"so its bar ends there", file=sys.stderr)
-            start_date, end_date, cursor, _ = plan
+                if plan[2] > 0:
+                    print(f"Warning: {story_key} does not fit before '{member}' leaves the team on "
+                          f"{last_day(format_moment(plan[1]))}, so its bar ends there", file=sys.stderr)
+            start_date, end_date, _ = plan
 
-            # The days already worked show in the past
-            if work_start and work_start < start_date:
-                start_date = work_start
+            if progress < 1.0 and hours < total_hours:
+                # The done part of a started story takes no capacity. It is drawn before the planned start of
+                # the remaining work, so the progress fill of the bar ends where the remaining work starts.
+                progress = 1.0 - hours / total_hours
+                start_date -= (end_date - start_date) * (progress / (1.0 - progress))
 
         if member is not None:
             # Only open stories take time from their member
-            free_from = next_working_day(cursor, team[member])
+            free_from = next_working_moment(end_date, team[member])
             if free_from is None:
                 del member_states[member]
             else:
                 member_states[member] = free_from
-        story_end_dates[story_key] = cursor
+        story_end_dates[story_key] = end_date
 
         scheduled.append({
             "key": story_key,
@@ -1464,8 +1494,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
             "time_spent": get_time_spent_hours(issue["fields"]) if from_time_spent else None,
             "points": sp,
             "estimated": sp is not None,
-            "start": start_date.isoformat(),
-            "end": (end_date + timedelta(days=1)).isoformat(),
+            "start": format_moment(start_date),
+            "end": format_moment(end_date),
         })
 
     return scheduled
@@ -1474,7 +1504,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
 def plan_snapshot(scheduled, status_map, run_date):
     """Return the plan of one run as a dict that can be stored as JSON.
 
-    Story "end" is the day after the last planned day, as in the scheduled stories.
+    Story "end" is the moment the work is done, as in the scheduled stories. Plans from before
+    moments were used have dates only, which are at 00:00, so their end is the day after the last day.
     """
     stories = []
     for s in scheduled:
@@ -1635,10 +1666,9 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         run = date.fromisoformat(snap["date"])
         for epic, (_, end) in epic_spans(snap["stories"]).items():
             if epic in series:
-                series[epic].append((run, date.fromisoformat(end) - timedelta(days=1)))
+                series[epic].append((run, last_day(end)))
         if snap["stories"]:
-            last = max(s["end"] for s in snap["stories"])
-            whole_plan.append((run, date.fromisoformat(last) - timedelta(days=1)))
+            whole_plan.append((run, max(last_day(s["end"]) for s in snap["stories"])))
     series = {epic: points for epic, points in series.items() if points}
 
     runs = [date.fromisoformat(s["date"]) for s in snapshots]
@@ -1773,7 +1803,7 @@ def plan_history(snapshots, today):
     """Return the snapshots before today, newest first, for the plan comparison in the chart.
 
     Each is {"date", "stories": {key: [start, end, progress, total hours, remaining hours, status]}},
-    with end the day after the last planned day.
+    with end the moment the work is done.
     """
     plans = []
     for snap in snapshots:
@@ -2204,6 +2234,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     for name in sorted(unknown_statuses):
         print(f"Warning: status '{name}' not in [statuses], using 0% progress", file=sys.stderr)
 
+    # The chart reads every bar date with a time, also those of plans from before bars had times
+    for task in tasks:
+        for field in ("start_date", "end_date"):
+            if task.get(field):
+                task[field] = parse_moment(task[field]).strftime("%Y-%m-%d %H:%M")
     tasks_json = json.dumps(tasks, indent=2)
     links_json = json.dumps(links, indent=2)
     holidays_json = json.dumps(sorted(d.isoformat() for d in holidays))
@@ -2592,18 +2627,29 @@ function movedText(task) {{
   return "<span class='" + cls + "'>" + signed(task.moved_days, "d") + "</span>";
 }}
 // The plans before today, newest first: {{date, stories: {{key: [start, end, progress, total hours,
-// remaining hours, status]}}}}. End is the day after the last planned day.
+// remaining hours, status]}}}}. End is the moment the work is done. A date without a time is at 00:00.
 var earlierPlans = {plans_json};
 var defaultComparePlan = {compare_date_json};  // the plan of --since, used when the address names none
 var comparePlan = null;  // the plan picked in the Compare with plan list
+// The working days from one moment to another, to one decimal: a part of a day counts as that part
 function workingDaysBetween(from, to) {{
   var sign = 1;
   if (to < from) {{ var t = from; from = to; to = t; sign = -1; }}
   var days = 0;
-  for (var d = new Date(from); d < to; d = gantt.date.add(d, 1, "day")) {{
-    if (WORKDAYS.has(d.getDay()) && !holidays.has(dayKey(d))) days++;
+  for (var d = gantt.date.day_start(new Date(from)); d < to; d = gantt.date.add(d, 1, "day")) {{
+    if (!WORKDAYS.has(d.getDay()) || holidays.has(dayKey(d))) continue;
+    var next = gantt.date.add(d, 1, "day");
+    days += (Math.min(to, next) - Math.max(from, d)) / (next - d);
   }}
-  return sign * days;
+  return sign * Math.round(days * 10) / 10;
+}}
+// The moment of a YYYY-MM-DD or YYYY-MM-DD HH:MM text. A date without a time is at 00:00.
+function parseMoment(text) {{
+  return gantt.date.str_to_date("%Y-%m-%d %H:%i")(text.length > 10 ? text : text + " 00:00");
+}}
+// The last day of a bar that ends at the moment end
+function lastDayOf(end) {{
+  return gantt.date.day_start(new Date(end.getTime() - 60 * 1000));
 }}
 function formatHours(hours) {{
   return Math.round(hours * 10) / 10 + "h";
@@ -2618,7 +2664,7 @@ function planOnOrBefore(day) {{
 function applyComparison() {{
   var plan = comparePlan;
   showChanges = !!plan;
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   var today = dayKey(new Date());
   var fields = ["is_new", "base_start", "base_end", "base_open", "base_total", "hours_delta", "moved_days", "late",
                 "in_compare"];
@@ -2693,7 +2739,7 @@ function applyComparison() {{
 // planned, not where its done stories were. Call it after the filters set the dates of the bars.
 function compareGroups() {{
   if (!comparePlan) return;
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   function span(task, children, isShown) {{
     delete task.base_start;
     delete task.base_end;
@@ -2725,7 +2771,7 @@ function showChangesSummary(plan, s) {{
   var box = document.getElementById("changes-summary");
   box.hidden = !plan;
   if (!plan) {{ box.innerHTML = ""; return; }}
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   function escape(text) {{
     return String(text).replace(/[&<>"']/g, function(c) {{
       return {{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}}[c];
@@ -2757,8 +2803,8 @@ function showChangesSummary(plan, s) {{
   var endLine = "";
   if (baseEnd && s.end) {{
     var moved = workingDaysBetween(parse(baseEnd), s.end);
-    endLine = "<p>The plan end moved from <b>" + lastDay(gantt.date.add(parse(baseEnd), -1, "day")) + "</b> to <b>" +
-      lastDay(gantt.date.add(s.end, -1, "day")) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
+    endLine = "<p>The plan end moved from <b>" + lastDay(lastDayOf(parse(baseEnd))) + "</b> to <b>" +
+      lastDay(lastDayOf(s.end)) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
       ").</p>";
   }}
   box.innerHTML = "<h3>Changes since the plan of " + plan.date + "</h3>" + endLine +
@@ -2803,7 +2849,9 @@ function onComparePlanChange() {{
   applyComparison();
   applyFilters();
 }}
-gantt.config.date_format = "%Y-%m-%d";
+gantt.config.date_format = "%Y-%m-%d %H:%i";
+// Bars start and end at any minute, so dhtmlx must not round them to whole days
+gantt.config.duration_unit = "minute";
 gantt.config.readonly = true;
 gantt.config.grid_resize = true;
 gantt.config.columns = [
@@ -2837,7 +2885,7 @@ var movedColumn = {{name: "moved", label: "Moved", align: "center", width: 70, r
 gantt.templates.tooltip_text = function(start, end, task) {{
   if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
-  var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(gantt.date.add(end, -1, "day"));
+  var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
   if (task.unestimated) {{
     text += task.type === "project" || gantt.hasChild(task.id)
@@ -2860,8 +2908,8 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   if (task.is_new) text += "<br/>New since the plan of " + since;
   if (task.removed && task.parent) text += "<br/>In the plan of " + since + ", no longer in the plan";
   if (task.base_start) {{
-    var parse = gantt.date.str_to_date("%Y-%m-%d");
-    var baseEnd = gantt.date.add(parse(task.base_end), -1, "day");
+    var parse = parseMoment;
+    var baseEnd = lastDayOf(parse(task.base_end));
     text += "<br/>Plan of " + since + ": " + fmt(parse(task.base_start)) + " – " + fmt(baseEnd);
     if (task.moved_days) {{
       text += " (<span class='" + (task.moved_days > 0 ? "delta-up" : "delta-down") + "'>" +
@@ -3516,7 +3564,7 @@ gantt.templates.rightside_text = function(start, end, task) {{
       task.implementation_days + "/" + task.estimate_days + "d</span>";
   }}
   // end is the day after the last day of the bar, as in the info popup
-  parts.push(gantt.date.date_to_str("%d %M")(gantt.date.add(end, -1, "day")));
+  parts.push(gantt.date.date_to_str("%d %M")(lastDayOf(end)));
   return "<span style='font-size:11px;color:#666;'>" + parts.join(" \u2022 ") + "</span>";
 }};
 var holidays = new Set({holidays_json});
@@ -3539,7 +3587,7 @@ function drawBaselineBars() {{
   }}
   layer.innerHTML = "";
   if (!showChanges) return;
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   gantt.eachTask(function(task) {{
     if (!task.base_start || task.no_bar || !gantt.isTaskVisible(task.id)) return;
     var pos = gantt.getTaskPosition(task, parse(task.base_start), parse(task.base_end));
@@ -3593,7 +3641,8 @@ function fitHeight() {{
 gantt.attachEvent("onDataRender", fitHeight);
 window.addEventListener("resize", fitHeight);
 gantt.init("gantt_here");
-gantt.addMarker({{ start_date: new Date(), css: "today-marker", text: "Today" }});
+// The plan starts open work at the start of the day, so the marker is there too
+gantt.addMarker({{ start_date: gantt.date.day_start(new Date()), css: "today-marker", text: "Today" }});
 (function() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
