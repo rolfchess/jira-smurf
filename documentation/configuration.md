@@ -1,7 +1,40 @@
 # Planning configuration
 
 The `gantt`, `serve`, and `velocity` commands read `gantt.toml` by default. Start with
-[`gantt.example.toml`](../gantt.example.toml), which contains a complete example.
+[`gantt.example.toml`](../gantt.example.toml), which contains a complete example, or let the tool
+write a first configuration from Jira.
+
+## Generate a configuration from Jira
+
+With the Jira details in `.env`, this command writes `gantt.toml` from the project in
+`JIRA_PROJECT`:
+
+```bash
+python jira_smurf.py --generate-config
+python jira_smurf.py --generate-config other.toml
+```
+
+The command never overwrites a file. When the file already exists, it stops with an error, so move
+the old file away or give another file name.
+
+The file contains the following, and each part needs a check before you use it:
+
+- The team is everyone who was assigned to an issue of the project in the last 90 days, without
+  inactive accounts and app accounts such as automation bots. Each member gets 8 hours on each day
+  from Monday to Friday. Remove the people who are not in the team, add the ones who are missing,
+  and change the hours of anyone who works part-time.
+- The statuses are those of stories in the project. A status in the Jira category To Do is at 0%, a
+  status in the category Done is at 100%, and every other status is at 50%. Set the percentages in
+  between to match your workflow.
+- The epics are those of the project that are not done, in Jira rank order, each with its name as a
+  comment. Remove the epics you do not want to plan.
+- A comment near the top names the Jira field “Story Points”, or “Story point estimate” when there is
+  no such field. Set `JIRA_STORY_POINTS_FIELD` in `.env` to that ID. When neither field exists, use
+  `python jira_smurf.py fields` to find it.
+
+The plan starts on the day you generate the file, with the default `velocity` of 8. Measure the
+real value with the [`velocity` command](velocity.md). The file has only the basic settings; the
+table below and `gantt.example.toml` show the rest.
 
 ## Plan settings
 

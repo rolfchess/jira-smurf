@@ -17,10 +17,16 @@ You need Python 3.9 or newer.
 ```bash
 pip install -r requirements.txt
 cp .env.example .env
-cp gantt.example.toml gantt.toml
 ```
 
-Add your Jira details to `.env`, then try:
+Add your Jira details to `.env`. Then write a first `gantt.toml` from your Jira project, or copy the
+example and adapt it:
+
+```bash
+python jira_smurf.py --generate-config     # or: cp gantt.example.toml gantt.toml
+```
+
+Check the team, statuses and epics in `gantt.toml`, then try:
 
 ```bash
 python jira_smurf.py csv -o stories.csv

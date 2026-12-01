@@ -2,6 +2,13 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-11-30
+
+### Added
+
+- `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open
+  epics and the story points field. It never overwrites an existing file.
+
 ## Week of 2026-11-23
 
 ### Added
@@ -29,6 +36,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - The timeline has 300 pixels of room after the last bar, so the text next to it can be read.
 - `--since` only picks the plan to compare with when the chart opens. The **Show changes since …**
   checkbox is gone.
+- The `velocity` output names the type of the finished issues without points, such as "2 finished
+  bugs".
 
 ### Fixed
 
