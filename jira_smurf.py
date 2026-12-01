@@ -3779,8 +3779,8 @@ def toml_string(text):
 def config_text(members, statuses, epics, story_points_field, run_date):
     """Return a planning configuration in TOML for the given team, statuses, epics and story points field."""
     lines = [
-        f"# Planning configuration for jira_smurf.py, made with --generate-config on {run_date} from the",
-        f"# Jira project {JIRA_PROJECT}. Check each value. gantt.example.toml shows all settings.",
+        f"# This is the planning configuration for jira_smurf.py, made with --generate-config on {run_date}",
+        f"# from the Jira project {JIRA_PROJECT}. Check each value. gantt.example.toml shows all settings.",
         "",
     ]
     if story_points_field:
@@ -3802,20 +3802,20 @@ def config_text(members, statuses, epics, story_points_field, run_date):
         "[team]",
     ]
     if members:
-        lines += [f"# The people assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days, with 8 hours",
-                  "# on each workday. Remove the people outside the team and add the ones who are missing."]
+        lines += [f"# These are the people assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days, each",
+                  "# with 8 hours on each workday. Remove the people outside the team and add the ones who are missing."]
         for name in members:
             lines += ["", f"[team.{toml_string(name)}]"] + [f"{day} = 8" for day in DEFAULT_WORKDAYS]
     else:
         lines += [f"# No one was assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days. Add each",
                   '# member as [team."Display Name"], with their hours per weekday, such as mon = 8.']
     lines += ["", "[statuses]",
-              "# The statuses of stories in Jira, as progress percentages: statuses in the To Do category",
+              "# These are the statuses of stories in Jira, as progress percentages: statuses in the To Do category",
               "# are at 0, statuses in the Done category at 100, and the others at 50."]
     lines += [f"{toml_string(name)} = {STATUS_CATEGORY_PROGRESS.get(category, 50)}" for name, category in statuses]
     lines += ["", "[epics]"]
     if epics:
-        lines.append(f"# The epics of {JIRA_PROJECT} that are not done, in Jira rank order.")
+        lines.append(f"# These are the epics of {JIRA_PROJECT} that are not done, in Jira rank order.")
         lines += [f"[epics.{key}] # {' '.join(summary.split())}" for key, summary in epics]
     else:
         lines.append(f"# {JIRA_PROJECT} has no epics that are not done. Add them as [epics.KEY].")
