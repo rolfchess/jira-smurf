@@ -12,18 +12,21 @@ has 300 pixels of room after the last bar, so you can read the text next to it, 
 that room in view.
 
 The row under the mouse is darker across the whole chart, and a thin vertical line follows the mouse
-over the timeline, so you can read off the date. A red line marks the start of the current day,
-where open work starts, and the **Today** button left of the search box scrolls the timeline back
-to it. Point at a bar, or at a title in the Story column, to see the dates and changes of that story
-under its row. Click a bar to open its Jira issue. Issue icons are embedded in the page so they work
-without a Jira login; an emoji is used when an icon cannot be downloaded.
+over the timeline, so you can read off the date. A red line, labelled with its date such as
+`Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button left of
+the search box scrolls the timeline back to it and puts it at a quarter of the view from the left,
+so most of the view shows the work ahead. Point at a bar, or at a title in the Story column, to see
+the dates and changes of that story under its row. Click a bar to open its Jira issue. Issue icons
+are embedded in the page so they work without a Jira login; an emoji is used when an icon cannot be
+downloaded.
 
 ## What the chart shows
 
 - The dark part of a bar is the work already done, and the light part is the work still to do. The
-  dark part of a started story ends where its remaining work is planned to start: today for the
-  story a person works on now, and later for a story that waits for that person's earlier work. The
-  done part takes no time from anyone, so it can overlap other bars of the same person.
+  dark part of a started story ends where its remaining work is planned to start: the moment the
+  chart is made for the story a person works on now, and later for a story that waits for that
+  person's earlier work. The done part takes no time from anyone, so it can overlap other bars of
+  the same person.
 - Story-point badges are green, or orange when implementation has exceeded the estimate.
 - Open stories show their age in days.
 - With `implementation_status`, an `impl 3/2d` badge means three working days spent against a

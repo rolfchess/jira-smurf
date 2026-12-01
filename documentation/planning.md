@@ -51,19 +51,21 @@ The planner works in parts of a day. A person's hours on a day are spread over t
 with eight hours a day, a story of 12 hours that starts on a Monday ends at noon on Tuesday, and the
 next story of that person starts at that moment. Done stories and Start dates use whole days.
 
-Open work starts at the start of today at the earliest. A story that has not started yet also waits
-for its Start date in Jira, or, when it has none, for the Start date of its epic. The planner takes stories in
-order, so stories ranked lower for the same person come after it, even when that person is free
-before the Start date. A started or done story is not moved. The tooltip shows the Start date used.
+Open work starts at the moment the chart is made at the earliest, and the today marker shows that
+moment. A story that has not started yet also waits for its Start date in Jira, or, when it has
+none, for the Start date of its epic. The planner takes stories in order, so stories ranked lower
+for the same person come after it, even when that person is free before the Start date. A started
+or done story is not moved. The tooltip shows the Start date used.
 
 Only the remaining hours of a started story are planned. The done part takes no capacity: it is
 drawn before the planned start of the remaining work, so the progress fill of the bar ends where the
-remaining work starts. For a story that is worked on now, that is today. For a second started story
-of the same person, it is the moment the first one is expected to be done.
+remaining work starts. For a story that is worked on now, that is the moment the chart is made. For
+a second started story of the same person, it is the moment the first one is expected to be done.
 
 When `implementation_status` is configured, time already spent at that status or later is deducted
-from the remaining estimate. Periods after a story moves back to an earlier status do not count. When the progress of a story comes from
-its hours logged in Jira, those hours are used and the days in the status are not deducted.
+from the remaining estimate, up to the moment the chart is made. Periods after a story moves back to
+an earlier status do not count. When the progress of a story comes from its hours logged in Jira,
+those hours are used and the days in the status are not deducted.
 
 Done work is placed from Jira history. It starts when it first reaches `work_starts_at` or a later
 status, and ends on its last transition to 100% progress. Without `work_starts_at`, the first status
