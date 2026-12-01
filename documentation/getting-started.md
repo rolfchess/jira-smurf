@@ -15,6 +15,10 @@ cp gantt.example.toml gantt.toml
 
 Both local files are ignored by Git. Keep your API token in `.env`, never in source control.
 
+Instead of copying the example, you can write a first `gantt.toml` from Jira once `.env` is filled
+in, with `python jira_smurf.py --generate-config`. It never overwrites an existing file. See
+[generate a configuration from Jira](configuration.md#generate-a-configuration-from-jira).
+
 ## Jira connection
 
 Set these values in `.env`:
@@ -35,6 +39,10 @@ Use `python jira_smurf.py fields` to find the story-points field.
 ## Commands
 
 ```bash
+# Write a first gantt.toml, or another file, from Jira
+python jira_smurf.py --generate-config
+python jira_smurf.py --generate-config other.toml
+
 # Export stories
 python jira_smurf.py csv
 python jira_smurf.py csv -o stories.csv

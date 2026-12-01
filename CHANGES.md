@@ -2,6 +2,13 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-11-30
+
+### Added
+
+- `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open
+  epics and the story points field. It never overwrites an existing file.
+
 ## Week of 2026-11-23
 
 ### Added

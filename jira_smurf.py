@@ -3706,6 +3706,155 @@ def discover_fields():
     print("Set JIRA_STORY_POINTS_FIELD in .env to the field name that contains your story points.", file=sys.stderr)
 
 
+STORY_POINTS_FIELD_NAMES = ("story points", "story point estimate")
+TEAM_LOOKBACK_DAYS = 90
+STATUS_CATEGORY_PROGRESS = {"new": 0, "done": 100}  # any other Jira status category is 50% done
+
+
+def search_all_issues(jql, fields):
+    """Return all issues that match the JQL query, with the given fields."""
+    issues = []
+    next_page_token = None
+    while True:
+        params = {"jql": jql, "fields": fields, "maxResults": PAGE_SIZE}
+        if next_page_token:
+            params["nextPageToken"] = next_page_token
+        data = jira_get("search/jql", params=params)
+        issues.extend(data["issues"])
+        next_page_token = data.get("nextPageToken")
+        if not next_page_token:
+            return issues
+
+
+def fetch_recent_assignees(days=TEAM_LOOKBACK_DAYS):
+    """Return the display names of the active people assigned to issues of the project updated in the last days."""
+    jql = f"project = {JIRA_PROJECT} AND assignee is not EMPTY AND updated >= -{days}d ORDER BY key ASC"
+    names = set()
+    for issue in search_all_issues(jql, "assignee"):
+        assignee = issue["fields"].get("assignee") or {}
+        # App accounts, such as automation bots, are not team members
+        if (assignee.get("displayName") and assignee.get("active", True)
+                and assignee.get("accountType", "atlassian") == "atlassian"):
+            names.add(assignee["displayName"])
+    return sorted(names, key=str.lower)
+
+
+def fetch_project_statuses(issue_types=DEFAULT_ISSUE_TYPES):
+    """Return the (name, category) of the statuses of the given issue types in the project.
+
+    The category is the key of the Jira status category: "new", "indeterminate" or "done". The statuses
+    are sorted by category in that order. Without such issue types, the statuses of all types are returned.
+    """
+    per_type = jira_get(f"project/{JIRA_PROJECT}/statuses")
+    wanted = {name.lower() for name in issue_types}
+    types = [t for t in per_type if t.get("name", "").lower() in wanted] or per_type
+    statuses = {}
+    for issue_type in types:
+        for status in issue_type.get("statuses", []):
+            statuses.setdefault(status["name"], (status.get("statusCategory") or {}).get("key", ""))
+    order = ["new", "indeterminate", "done"]
+    return sorted(statuses.items(), key=lambda item: order.index(item[1]) if item[1] in order else 1)
+
+
+def fetch_open_epics():
+    """Return the (key, summary) of the epics of the project that are not done, in Jira rank order."""
+    jql = f"project = {JIRA_PROJECT} AND issuetype = Epic AND statusCategory != Done ORDER BY Rank ASC"
+    return [(issue["key"], issue["fields"].get("summary") or "") for issue in search_all_issues(jql, "summary")]
+
+
+def find_story_points_field(jira_fields):
+    """Return the (id, name) of the Jira field "Story Points" or "Story point estimate", or None if there is none."""
+    for wanted in STORY_POINTS_FIELD_NAMES:
+        for field in jira_fields:
+            if field.get("name", "").lower() == wanted:
+                return field["id"], field["name"]
+    return None
+
+
+def toml_string(text):
+    """Return text as a quoted TOML string."""
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def config_text(members, statuses, epics, story_points_field, run_date):
+    """Return a planning configuration in TOML for the given team, statuses, epics and story points field."""
+    lines = [
+        f"# Planning configuration for jira_smurf.py, made with --generate-config on {run_date} from the",
+        f"# Jira project {JIRA_PROJECT}. Check each value. gantt.example.toml shows all settings.",
+        "",
+    ]
+    if story_points_field:
+        field_id, field_name = story_points_field
+        lines += [f"# The story points are in the Jira field {field_id} ({field_name}). Set",
+                  f"# JIRA_STORY_POINTS_FIELD={field_id} in .env to use it."]
+    else:
+        lines += ['# No Jira field named "Story Points" or "Story point estimate" was found. Run',
+                  "# `python jira_smurf.py fields` to find the field, and set JIRA_STORY_POINTS_FIELD in .env."]
+    lines += [
+        "",
+        f'start_date = "{run_date}"       # first day in the plan, YYYY-MM-DD',
+        'workdays = ["mon", "tue", "wed", "thu", "fri"]  # the working days of a normal week',
+        "default_hours = 40              # estimate for stories without points",
+        'issue_types = ["Story"]         # Jira issue types to plan and count in the velocity; bugs are normally overhead',
+        "velocity = 8.0                  # hours per story point; measure it with `python jira_smurf.py velocity`",
+        "holidays = []                   # days on which the whole team is unavailable, in YYYY-MM-DD format",
+        "",
+        "[team]",
+    ]
+    if members:
+        lines += [f"# The people assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days, with 8 hours",
+                  "# on each workday. Remove the people outside the team and add the ones who are missing."]
+        for name in members:
+            lines += ["", f"[team.{toml_string(name)}]"] + [f"{day} = 8" for day in DEFAULT_WORKDAYS]
+    else:
+        lines += [f"# No one was assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days. Add each",
+                  '# member as [team."Display Name"], with their hours per weekday, such as mon = 8.']
+    lines += ["", "[statuses]",
+              "# The statuses of stories in Jira, as progress percentages: statuses in the To Do category",
+              "# are at 0, statuses in the Done category at 100, and the others at 50."]
+    lines += [f"{toml_string(name)} = {STATUS_CATEGORY_PROGRESS.get(category, 50)}" for name, category in statuses]
+    lines += ["", "[epics]"]
+    if epics:
+        lines.append(f"# The epics of {JIRA_PROJECT} that are not done, in Jira rank order.")
+        lines += [f"[epics.{key}] # {' '.join(summary.split())}" for key, summary in epics]
+    else:
+        lines.append(f"# {JIRA_PROJECT} has no epics that are not done. Add them as [epics.KEY].")
+    return "\n".join(lines) + "\n"
+
+
+def generate_config(path):
+    """Write a planning configuration to path with the team, statuses, open epics and story points field from Jira.
+
+    Stops with an error when path already exists, so an existing configuration is never overwritten.
+    """
+    if os.path.exists(path):
+        print(f"Error: {path} already exists. Move it away or give another file name, such as "
+              f"--generate-config new.toml", file=sys.stderr)
+        sys.exit(1)
+    print(f"Fetching the team, statuses, open epics and fields of {JIRA_PROJECT}...", file=sys.stderr)
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        members = pool.submit(fetch_recent_assignees)
+        statuses = pool.submit(fetch_project_statuses)
+        epics = pool.submit(fetch_open_epics)
+        jira_fields = pool.submit(fetch_jira_fields)
+        members, statuses, epics = members.result(), statuses.result(), epics.result()
+        story_points_field = find_story_points_field(jira_fields.result())
+    text = config_text(members, statuses, epics, story_points_field, date.today().isoformat())
+    try:
+        # Mode "x" fails when the file was created after the check above
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(text)
+    except FileExistsError:
+        print(f"Error: {path} already exists, so it was not overwritten", file=sys.stderr)
+        sys.exit(1)
+    print(f"Wrote {path} with {len(members)} team {'member' if len(members) == 1 else 'members'}, "
+          f"{len(statuses)} statuses and {len(epics)} open {'epic' if len(epics) == 1 else 'epics'}", file=sys.stderr)
+    if not members:
+        print(f"Warning: add the team members to [team] in {path} before you use it", file=sys.stderr)
+    if story_points_field:
+        print(f"Set JIRA_STORY_POINTS_FIELD={story_points_field[0]} in .env for the story points.", file=sys.stderr)
+
+
 def run_gantt(config_path, history_dir=None, since=None):
     """Fetch the configured stories, schedule them and print a Gantt chart as HTML.
 
@@ -4252,7 +4401,10 @@ def build_parser():
         prog="jira_smurf.py",
         description="Export Jira Cloud stories as CSV or HTML, or plan them in a Gantt chart.",
     )
-    subparsers = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    parser.add_argument("--generate-config", metavar="FILE", nargs="?", const="gantt.toml",
+                        help="write a planning configuration with the team, statuses and open epics from Jira "
+                             "to FILE (default: gantt.toml); an existing file is never overwritten")
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     csv_parser = subparsers.add_parser("csv", help="export all stories of the project as CSV")
     csv_parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE instead of standard output")
@@ -4296,12 +4448,19 @@ def build_parser():
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    if args.generate_config and args.command:
+        parser.error("--generate-config cannot be combined with a command")
+    if not args.generate_config and not args.command:
+        parser.error("choose a command, or use --generate-config")
     if getattr(args, "since", None) and not args.history:
         parser.error("--since needs --history")
     if args.command == "velocity" and args.weeks < 1:
         parser.error("--weeks must be 1 or more")
     validate_config()
 
+    if args.generate_config:
+        generate_config(args.generate_config)
+        return
     if args.command == "fields":
         discover_fields()
         return
