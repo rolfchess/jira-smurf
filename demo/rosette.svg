@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 290" width="150" height="218">
+  <!-- A first-prize rosette for the README screenshot. Change the text in the two text elements. -->
+  <defs>
+    <path id="arc" d="M 40,100 A 60,60 0 0 1 160,100"/>
+  </defs>
+  <g stroke="#0b2f6b" stroke-width="2">
+    <path d="M 82,150 L 52,282 L 68,268 L 82,286 L 104,160 Z" fill="#1f5fbf"/>
+    <path d="M 118,150 L 148,282 L 132,268 L 118,286 L 96,160 Z" fill="#174ea6"/>
+    <polygon points="197.0,100.0 186.3,111.4 193.7,125.1 180.4,133.3 184.0,148.5 169.0,153.0 168.6,168.6 153.0,169.0 148.5,184.0 133.3,180.4 125.1,193.7 111.4,186.3 100.0,197.0 88.6,186.3 74.9,193.7 66.7,180.4 51.5,184.0 47.0,169.0 31.4,168.6 31.0,153.0 16.0,148.5 19.6,133.3 6.3,125.1 13.7,111.4 3.0,100.0 13.7,88.6 6.3,74.9 19.6,66.7 16.0,51.5 31.0,47.0 31.4,31.4 47.0,31.0 51.5,16.0 66.7,19.6 74.9,6.3 88.6,13.7 100.0,3.0 111.4,13.7 125.1,6.3 133.3,19.6 148.5,16.0 153.0,31.0 168.6,31.4 169.0,47.0 184.0,51.5 180.4,66.7 193.7,74.9 186.3,88.6" fill="#2a6fd6"/>
+  </g>
+  <circle cx="100" cy="100" r="76" fill="#174ea6" stroke="#f2c94c" stroke-width="5"/>
+  <circle cx="100" cy="100" r="44" fill="#fffaf0" stroke="#f2c94c" stroke-width="3"/>
+  <text font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="15" letter-spacing="1"
+        fill="#fffaf0"><textPath href="#arc" startOffset="50%" text-anchor="middle">JIRA IMPROVEMENT</textPath></text>
+  <text x="100" y="158" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="15"
+        letter-spacing="1" fill="#fffaf0" text-anchor="middle">TEAM</text>
+  <text x="100" y="108" font-family="Georgia, serif" font-weight="bold" font-size="34" fill="#174ea6"
+        text-anchor="middle">1<tspan font-size="18" dy="-12">st</tspan></text>
+  <text x="100" y="126" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="11"
+        letter-spacing="2" fill="#174ea6" text-anchor="middle">PRIZE</text>
+</svg>

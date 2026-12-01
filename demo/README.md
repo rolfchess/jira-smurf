@@ -18,7 +18,9 @@ The chart is the plan of 13 November 2026, so open it with that date in mind: th
 shows the real current day, not the day of the plan.
 
 To make the README screenshot again, install Playwright once and run the screenshot script. It
-builds the chart, sets the browser clock to 13 November 2026, and saves `example-gantt.png`.
+builds the chart, sets the browser clock to 13 November 2026, and saves `example-gantt.png`. Before
+it saves the image, it adds the prize rosette from `rosette.svg` to the top-right corner of the
+page. The text on the rosette is plain text in that file, so you can change it in a text editor.
 
 ```sh
 pip install playwright

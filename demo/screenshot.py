@@ -27,6 +27,14 @@ with sync_playwright() as playwright:
     page.click("#toolbar button:text-is('Month')")
     page.wait_for_timeout(300)
     page.evaluate("gantt.scrollTo(gantt.posFromDate(new Date(2026, 9, 26)), null)")
+    with open(os.path.join(HERE, "rosette.svg"), encoding="utf-8") as f:
+        page.evaluate("""svg => {
+            var rosette = document.createElement("div");
+            rosette.innerHTML = svg;
+            rosette.style.cssText = "position: fixed; top: 4px; right: 28px; z-index: 10000; pointer-events: none;" +
+                "filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, 0.35)); transform: rotate(8deg);";
+            document.body.appendChild(rosette);
+        }""", f.read())
     page.wait_for_timeout(400)
     page.screenshot(path=SCREENSHOT)
     browser.close()
