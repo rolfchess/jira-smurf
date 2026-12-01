@@ -4,6 +4,15 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ## Week of 2026-11-30
 
+### Changed
+
+- Only the remaining work of a started story is planned, and never before today. The done part takes
+  no time from anyone and is drawn just before the remaining work.
+- The planner works in parts of a day: a story can end during a day, and the next story of that
+  person starts at that moment. The hours left on the last day of a story are no longer lost.
+- The Moved column shows working days to one decimal.
+- The today marker is at the start of the day, where open work starts.
+
 ### Added
 
 - The `progress_from_time_spent` setting uses the hours logged in Jira as the progress of an open
