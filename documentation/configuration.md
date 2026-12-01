@@ -51,6 +51,7 @@ table below and `gantt.example.toml` show the rest.
 | `group_by_space`         | With `use_backlog_order`, group the epics under a row per Jira space; defaults to `true` |
 | `work_starts_at`         | Status at which work starts, such as `"In Progress"`                                   |
 | `implementation_status`  | Optional status used for implementation-time badges                                    |
+| `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`   |
 | `dependency_links`       | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable |
 | `auto_assign`            | Assign unowned stories to the earliest available member; `false` uses “Unassigned”     |
 | `exclude`                | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`             |
@@ -102,6 +103,14 @@ auto_assign = false
 
 Map every relevant Jira status to progress from 0 to 100. A story at 100 is done. A status that
 is missing from `[statuses]` counts as 0, and the run prints a warning that names it.
+
+Some teams track progress by the hours they log in Jira and not by status. For them, set
+`progress_from_time_spent = true`. The progress of an open story is then its time spent divided by
+its estimate in hours (`points × velocity`), so a one-point story with a velocity of 8 and 4 hours
+logged is 50% done. The time spent includes the hours logged on sub-tasks. A story without logged
+hours uses the progress of its status, and so does a story with as many hours as its estimate or
+more, because its hours no longer say how much work is left. The status still decides when a story
+is done, and a story with hours logged counts as started, whatever its status.
 
 ```toml
 [statuses]

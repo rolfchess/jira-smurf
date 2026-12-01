@@ -195,6 +195,28 @@ def get_story_points_numeric(fields):
     return None
 
 
+def get_time_spent_hours(fields):
+    """Return the hours logged on a story in Jira, with those of its sub-tasks, or 0."""
+    seconds = fields.get("aggregatetimespent") or fields.get("timespent") or 0
+    return seconds / 3600
+
+
+def story_progress(fields, total_hours, config):
+    """Return the progress of a story from 0 to 1, and whether it comes from its time spent.
+
+    A story in a status of 100% is done. With progress_from_time_spent, an open story with hours
+    logged is as far along as its time spent is of its total hours. When it has no hours logged,
+    or as many hours as its estimate or more, its status gives the progress.
+    """
+    progress = config.statuses.get(fields.get("status", {}).get("name", "").lower(), 0)
+    if progress >= 1.0 or not config.progress_from_time_spent or total_hours <= 0:
+        return progress, False
+    spent = get_time_spent_hours(fields)
+    if 0 < spent < total_hours:
+        return spent / total_hours, True
+    return progress, False
+
+
 @dataclass
 class GanttConfig:
     start_date: date
@@ -210,6 +232,7 @@ class GanttConfig:
     holidays: set  # {date, ...} — days off for the whole team
     status_colors: dict  # {lowercase_name: css_color}
     work_start_progress: float  # progress of the status where work on a story starts, 0 if not set
+    progress_from_time_spent: bool  # the progress of an open story is its time spent in Jira, when it has some
     use_backlog_order: bool  # schedule stories in Jira backlog order instead of the order of the configuration file
     group_by_space: bool  # with use_backlog_order, put the epics under a header row per Jira space
     issue_types: tuple  # the Jira issue types that are planned and counted in the velocity, such as ("Story",)
@@ -384,6 +407,13 @@ def load_gantt_config(path="gantt.toml"):
             sys.exit(1)
         work_start_progress = statuses[work_starts_at.lower()]
 
+    # With progress_from_time_spent, the progress of an open story comes from the hours logged on it
+    progress_from_time_spent = raw.get("progress_from_time_spent", False)
+    if not isinstance(progress_from_time_spent, bool):
+        print(f"Error: 'progress_from_time_spent' must be true or false, got {progress_from_time_spent!r}",
+              file=sys.stderr)
+        sys.exit(1)
+
     # This is the optional status where open stories show their days of work in a badge
     implementation_status = raw.get("implementation_status")
     if implementation_status is not None:
@@ -464,6 +494,7 @@ def load_gantt_config(path="gantt.toml"):
                        holidays=holidays,
                        status_colors=status_colors,
                        work_start_progress=work_start_progress,
+                       progress_from_time_spent=progress_from_time_spent,
                        use_backlog_order=use_backlog_order,
                        group_by_space=group_by_space,
                        issue_types=tuple(name.strip() for name in issue_types),
@@ -580,7 +611,7 @@ def parse_visuals(visuals_raw, path):
 def story_fields(start_date_field=None):
     """Return the Jira fields to fetch for a story to plan, with the Start date field when there is one."""
     fields = (f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,"
-              f"customfield_10016,duedate,created,issuetype,issuelinks")
+              f"customfield_10016,duedate,created,issuetype,issuelinks,timespent,aggregatetimespent")
     return f"{fields},{start_date_field}" if start_date_field else fields
 
 
@@ -1260,6 +1291,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
     # Plan the stories in groups, keeping the given order within a group:
     # done (so they don't inflate epic end dates), started, in the active sprint, the rest.
     # Started means at least the progress of work_starts_at in [statuses], or above 0 without it.
+    # With progress_from_time_spent, a story with hours logged has started too.
     def _group(key):
         if key not in story_data:
             return 3
@@ -1268,7 +1300,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         if progress >= 1.0:
             return 0
         started = (progress >= config.work_start_progress) if config.work_start_progress > 0 else (progress > 0)
-        if started:
+        if started or (config.progress_from_time_spent and get_time_spent_hours(fields) > 0):
             return 1
         if in_active_sprint(fields):
             return 2
@@ -1314,13 +1346,12 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         assignee_name = get_assignee(issue["fields"])
         sprint = get_sprint(issue["fields"])
 
-        # Check if story is fully done via status mapping
-        progress = config.statuses.get(status.lower(), 0)
         sp = get_story_points_numeric(issue["fields"])
         if sp is not None:
             total_hours = sp * config.velocity
         else:
             total_hours = config.default_hours
+        progress, from_time_spent = story_progress(issue["fields"], total_hours, config)
 
         # Scale down remaining hours by progress (done stories keep full estimate)
         hours = total_hours if progress >= 1.0 else total_hours * (1.0 - progress)
@@ -1330,6 +1361,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         # or what its status says is left if that is less. Over the estimate, only its status says
         # what is left. The days it was parked in an earlier status don't count as worked.
         # The hours worked are counted on the week of the Jira assignee, or a standard week.
+        # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
         work_start = None
         if progress < 1.0 and issue.get("_implementation_date"):
             work_start = date.fromisoformat(issue["_implementation_date"])
@@ -1337,7 +1369,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
             worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else date.today(),
                                       worked_week)
                          for start, end in issue.get("_implementation_stretches", []))
-            if total_hours - worked > 0:
+            if total_hours - worked > 0 and not from_time_spent:
                 hours = min(hours, total_hours - worked)
 
         member = None
@@ -1427,6 +1459,9 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
             "issue_type_icon_url": (issue["fields"].get("issuetype") or {}).get("iconUrl", ""),
             "effort": 0 if progress >= 1.0 else hours,
             "total_hours": total_hours,
+            "progress": progress,
+            # The hours logged in Jira, when the progress comes from them
+            "time_spent": get_time_spent_hours(issue["fields"]) if from_time_spent else None,
             "points": sp,
             "estimated": sp is not None,
             "start": start_date.isoformat(),
@@ -1443,7 +1478,7 @@ def plan_snapshot(scheduled, status_map, run_date):
     """
     stories = []
     for s in scheduled:
-        progress = status_map.get(s["status"].lower(), 0)
+        progress = s.get("progress", status_map.get(s["status"].lower(), 0))
         stories.append({
             "key": s["key"],
             "title": s["title"],
@@ -1869,7 +1904,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 
     def story_sort_key(s):
         epic_order = epics_seen.index(s["epic"])
-        done = 0 if status_map.get(s["status"].lower(), 0) >= 1.0 else 1
+        done = 0 if s.get("progress", status_map.get(s["status"].lower(), 0)) >= 1.0 else 1
         if keep_story_order:
             return (epic_order, done, given_position[id(s)])
         return (epic_order, done, s["start"], s["key"])
@@ -1994,7 +2029,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         epic_effort = sum(s.get("effort", 0) for s in epic_stories)
         effort_str = f"{epic_effort:.0f}h" if epic_effort == int(epic_effort) else f"{epic_effort:.1f}h"
         # The total is partly a guess when an open story in the epic has no estimate
-        epic_unestimated = any(not st.get("estimated", True) and status_map.get(st["status"].lower(), 0) < 1.0
+        epic_unestimated = any(not st.get("estimated", True)
+                               and st.get("progress", status_map.get(st["status"].lower(), 0)) < 1.0
                                for st in epic_stories)
         if epic_unestimated:
             effort_str += "?"
@@ -2003,8 +2039,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         total_weight = 0
         weighted_progress = 0
         for s in epic_stories:
-            status = s["status"].lower()
-            progress = status_map.get(status, 0)
+            progress = s.get("progress", status_map.get(s["status"].lower(), 0))
             weight = s.get("total_hours", 1)
             weighted_progress += progress * weight
             total_weight += weight
@@ -2058,12 +2093,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         task_id += 1
         story_key_to_task_id[s["key"]] = task_id
         status = s["status"].lower()
-        if status in status_map:
-            progress = status_map[status]
-        else:
-            progress = 0
-            if status:
-                unknown_statuses.add(s["status"])
+        if status not in status_map and status:
+            unknown_statuses.add(s["status"])
+        progress = s.get("progress", status_map.get(status, 0))
 
         effort = s.get("effort", 0)
         effort_str = f"{effort:.0f}h" if effort == int(effort) else f"{effort:.1f}h"
@@ -2105,6 +2137,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "implementation_parked": len(s.get("implementation_stretches", [])) > 1,
             # The estimate in working days of 8 hours, to compare with the days in implementation
             "estimate_days": round(s.get("total_hours", 0) / HOURS_PER_DAY, 1),
+            "time_spent": s.get("time_spent"),
             "icon": issue_type_icon(s.get("issue_type", "")),
             "icon_url": s.get("issue_type_icon_url", ""),
             "unestimated": unestimated,
@@ -2810,6 +2843,10 @@ gantt.templates.tooltip_text = function(start, end, task) {{
     text += task.type === "project" || gantt.hasChild(task.id)
       ? "<br/>Some stories have no estimate in Jira, so the default hours are used for them"
       : "<br/>No estimate in Jira, so the default hours are used";
+  }}
+  if (task.time_spent) {{
+    text += "<br/>Time spent in Jira: " + formatHours(task.time_spent) + " of " + formatHours(task.total_hours) +
+      ", so " + Math.round(task.progress * 100) + "% done";
   }}
   if (task.jira_start_date) {{
     text += "<br/>Start date in Jira: " + fmt(gantt.date.str_to_date("%Y-%m-%d")(task.jira_start_date));
