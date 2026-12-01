@@ -15,6 +15,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- The `demo` folder builds a chart from made-up Jira data, without a Jira connection, and makes the
+  README screenshot again with one command.
 - The `progress_from_time_spent` setting uses the hours logged in Jira as the progress of an open
   story. The tooltip shows those hours against the estimate.
 - `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open

@@ -46,6 +46,7 @@ button. Stop it with Ctrl+C.
 - [Plan history and trends](documentation/history.md)
 - [Measuring velocity](documentation/velocity.md)
 - [Sharing a chart with Google Drive](documentation/sharing.md)
+- [A demo chart without Jira, and the screenshot above](demo/README.md)
 - [Changes](CHANGES.md)
 
 ## License
