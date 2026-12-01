@@ -12,7 +12,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
   person starts at that moment. The hours left on the last day of a story are no longer lost.
 - The Moved column shows working days to one decimal.
 - Open work is planned from the moment the chart is made, not from the start of the day. The today
-  marker shows that moment, with its date as label, such as `Dec-01`.
+  marker shows that moment, with its date as label, such as `Dec-01`, and the **Today** button
+  scrolls to it.
 
 ### Added
 

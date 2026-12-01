@@ -14,8 +14,8 @@ python3 demo/demo.py
 open demo/plannings/gantt.html
 ```
 
-The chart is the plan of 13 November 2026 at 10:00, and the today marker shows that moment. The
-**Today** button and the plan comparison still use the real current day.
+The chart is the plan of 13 November 2026 at 10:00, and the today marker and the **Today** button
+show that moment. The plan comparison still uses the real current day.
 
 To make the README screenshot again, install Playwright once and run the screenshot script. It
 builds the chart, sets the browser clock to 13 November 2026, and saves `example-gantt.png`. Before

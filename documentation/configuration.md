@@ -110,7 +110,8 @@ its estimate in hours (`points × velocity`), so a one-point story with a veloci
 logged is 50% done. The time spent includes the hours logged on sub-tasks. A story without logged
 hours uses the progress of its status, and so does a story with as many hours as its estimate or
 more, because its hours no longer say how much work is left. The status still decides when a story
-is done, and a story with hours logged counts as started, whatever its status.
+is done, and a story with hours logged counts as started, whatever its status. The tooltip of such
+a story shows its hours logged against its estimate.
 
 ```toml
 [statuses]

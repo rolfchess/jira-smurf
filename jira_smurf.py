@@ -2549,7 +2549,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
-  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the current day">Today</button>
+  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
   <div id="search-wrap">
     <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
     <span id="search-count"></span>
@@ -2636,6 +2636,7 @@ function movedText(task) {{
 // The plans before today, newest first: {{date, stories: {{key: [start, end, progress, total hours,
 // remaining hours, status]}}}}. End is the moment the work is done. A date without a time is at 00:00.
 var earlierPlans = {plans_json};
+var nowMoment = parseMoment({now_json});  // the moment the chart was made, where open work starts
 var defaultComparePlan = {compare_date_json};  // the plan of --since, used when the address names none
 var comparePlan = null;  // the plan picked in the Compare with plan list
 // The working days from one moment to another, to one decimal: a part of a day counts as that part
@@ -3373,18 +3374,22 @@ function shownDates() {{
 }}
 // Scrolls the timeline so that the current day is in the middle, and grows the timeline when it does not reach that day.
 function scrollToToday() {{
-  var today = gantt.date.day_start(new Date());
-  var halfView = gantt.$task.offsetWidth / 2;
-  // A timeline that does not reach the current day grows to half a view past it, so the day can scroll to the middle
+  var today = gantt.date.day_start(nowMoment);
+  // The marker goes at a quarter of the view from the left, so most of the view shows the future
+  var before = gantt.$task.offsetWidth / 4;
+  var after = gantt.$task.offsetWidth - before;
+  // A timeline that does not reach the marker grows past it, so the marker can scroll to that place
   if (today < gantt.config.start_date || today >= gantt.config.end_date) {{
     var dayWidth = gantt.posFromDate(gantt.date.add(gantt.config.start_date, 1, "day")) -
       gantt.posFromDate(gantt.config.start_date);
-    var margin = Math.ceil(halfView / dayWidth);
-    if (today < gantt.config.start_date) gantt.config.start_date = gantt.date.add(today, -margin, "day");
-    else gantt.config.end_date = gantt.date.add(today, margin + 1, "day");
+    if (today < gantt.config.start_date) {{
+      gantt.config.start_date = gantt.date.add(today, -Math.ceil(before / dayWidth), "day");
+    }} else {{
+      gantt.config.end_date = gantt.date.add(today, Math.ceil(after / dayWidth) + 1, "day");
+    }}
     gantt.render();
   }}
-  gantt.scrollTo(Math.max(0, gantt.posFromDate(today) - halfView), null);
+  gantt.scrollTo(Math.max(0, gantt.posFromDate(nowMoment) - before), null);
 }}
 function zoomToFit() {{
   var project = shownDates();
@@ -3649,7 +3654,6 @@ gantt.attachEvent("onDataRender", fitHeight);
 window.addEventListener("resize", fitHeight);
 gantt.init("gantt_here");
 // The plan starts open work at the moment the chart was made, so the marker is there too
-var nowMoment = parseMoment({now_json});
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
 (function() {{
   var ruler = document.createElement("div");
