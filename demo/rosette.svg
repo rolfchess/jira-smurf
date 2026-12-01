@@ -2,6 +2,8 @@
   <!-- A first-prize rosette for the README screenshot. Change the text in the two text elements. -->
   <defs>
     <path id="arc" d="M 40,100 A 60,60 0 0 1 160,100"/>
+    <!-- Runs left to right through the bottom, wider, so the letters stand upright inside the ring -->
+    <path id="bottom-arc" d="M 29,100 A 71,71 0 0 0 171,100"/>
   </defs>
   <g stroke="#0b2f6b" stroke-width="2">
     <path d="M 82,150 L 52,282 L 68,268 L 82,286 L 104,160 Z" fill="#1f5fbf"/>
@@ -12,8 +14,8 @@
   <circle cx="100" cy="100" r="44" fill="#fffaf0" stroke="#f2c94c" stroke-width="3"/>
   <text font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="15" letter-spacing="1"
         fill="#fffaf0"><textPath href="#arc" startOffset="50%" text-anchor="middle">JIRA IMPROVEMENT</textPath></text>
-  <text x="100" y="158" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="15"
-        letter-spacing="1" fill="#fffaf0" text-anchor="middle">TEAM</text>
+  <text font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="15" letter-spacing="1"
+        fill="#fffaf0"><textPath href="#bottom-arc" startOffset="50%" text-anchor="middle">TEAM</textPath></text>
   <text x="100" y="108" font-family="Georgia, serif" font-weight="bold" font-size="34" fill="#174ea6"
         text-anchor="middle">1<tspan font-size="18" dy="-12">st</tspan></text>
   <text x="100" y="126" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="11"
