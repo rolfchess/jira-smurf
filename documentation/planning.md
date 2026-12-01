@@ -5,7 +5,8 @@ The planner turns story points into hours, orders the work, and assigns it to av
 ## Estimates and order
 
 Remaining hours are the estimate (`points × velocity`) multiplied by the status's remaining
-percentage. Stories without points use `default_hours`. Epic estimates are ignored; an epic spans
+percentage. With `progress_from_time_spent`, the remaining hours of an open story with hours logged
+in Jira are the estimate minus those hours. Stories without points use `default_hours`. Epic estimates are ignored; an epic spans
 its stories.
 
 The plan takes the issue types in `issue_types` from epics and sprints, which is only stories by
@@ -53,7 +54,8 @@ before the Start date. A started or done story is not moved. The tooltip shows t
 
 When `implementation_status` is configured, time already
 spent at that status or later is shown in the past and deducted from the remaining estimate. Periods
-after a story moves back to an earlier status do not count.
+after a story moves back to an earlier status do not count. When the progress of a story comes from
+its hours logged in Jira, those hours are used and the days in the status are not deducted.
 
 Done work is placed from Jira history. It starts when it first reaches `work_starts_at` or a later
 status, and ends on its last transition to 100% progress. Without `work_starts_at`, the first status

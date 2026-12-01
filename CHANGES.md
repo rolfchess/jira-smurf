@@ -6,6 +6,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- The `progress_from_time_spent` setting uses the hours logged in Jira as the progress of an open
+  story. The tooltip shows those hours against the estimate.
 - `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open
   epics and the story points field. It never overwrites an existing file.
 
