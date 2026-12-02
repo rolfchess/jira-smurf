@@ -3627,15 +3627,13 @@ function drawDueMarkers() {{
   }}
   layer.innerHTML = "";
   var parse = gantt.date.str_to_date("%Y-%m-%d");
-  var format = gantt.date.date_to_str("%d %M %Y");
   gantt.eachTask(function(task) {{
     if (!task.due_date || !gantt.isTaskVisible(task.id)) return;
-    var due = parse(task.due_date);
-    var dayAfter = gantt.date.add(due, 1, "day");
+    var dayAfter = gantt.date.add(parse(task.due_date), 1, "day");
     var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
     var marker = document.createElement("div");
     marker.className = "due-marker";
-    marker.title = "Due " + format(due);
+    marker.title = "Due " + task.due_date;
     // The marker is 12px wide with its border, so move it back by half of that
     marker.style.left = Math.round(pos.left - 6) + "px";
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
