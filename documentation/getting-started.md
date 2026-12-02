@@ -34,6 +34,19 @@ Set these values in `.env`:
 
 Use `python jira_smurf.py fields` to find the story-points field.
 
+### Rights of the API token
+
+The tool only reads from Jira; it never creates or changes anything. Create a token with **Create
+API token**, without scopes. Such a token has the same rights as the account that made it, so the
+account needs only the **Browse projects** permission on `JIRA_PROJECT`, and on any other project
+whose epics or stories are in the plan. A Jira user who may browse those projects has enough rights,
+and no write permissions are needed. To be sure that the token cannot change anything, make it with an
+account that has read-only access to those projects.
+
+A token with scopes does not work: Atlassian only accepts such a token at a different address,
+`https://api.atlassian.com/ex/jira/<cloud ID>`, and the tool uses `JIRA_URL` both for its API calls
+and for its links to Jira.
+
 ## Commands
 
 ```bash
