@@ -17,6 +17,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- Pointing at the red diamond of a due date shows the date, such as "Due 2026-12-09".
 - The `demo` folder builds a chart from made-up Jira data, without a Jira connection, and makes the
   README screenshot again with one command.
 - The `progress_from_time_spent` setting uses the hours logged in Jira as the progress of an open

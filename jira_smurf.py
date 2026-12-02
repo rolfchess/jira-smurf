@@ -2488,7 +2488,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
-    transform: rotate(45deg); pointer-events: none; z-index: 2; }}
+    transform: rotate(45deg); z-index: 2; }}
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
   .baseline-bar {{ position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
     background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }}
@@ -3633,6 +3633,7 @@ function drawDueMarkers() {{
     var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
     var marker = document.createElement("div");
     marker.className = "due-marker";
+    marker.title = "Due " + task.due_date;
     // The marker is 12px wide with its border, so move it back by half of that
     marker.style.left = Math.round(pos.left - 6) + "px";
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
