@@ -19,8 +19,12 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Add your Jira details to `.env`. Then write a first `gantt.toml` from your Jira project, or copy the
-example and adapt it:
+Add your Jira details to `.env`. The tool only reads from Jira, so give it a read-only API token:
+create it with scopes and select only the read scopes, as
+[rights of the API token](documentation/getting-started.md#rights-of-the-api-token) explains.
+
+Then let the tool generate a first `gantt.toml` from your Jira project, or copy the example and
+adapt it:
 
 ```bash
 python jira_smurf.py --generate-config     # or: cp gantt.example.toml gantt.toml
