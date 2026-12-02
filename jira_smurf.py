@@ -59,9 +59,31 @@ def validate_config():
         sys.exit(1)
 
 
+_api_url = None
+_api_url_lock = threading.Lock()
+
+
+def jira_api_url():
+    """Return the address for Jira API calls: JIRA_URL for a token without scopes, or else the Atlassian gateway."""
+    global _api_url
+    with _api_url_lock:
+        if _api_url is None:
+            resp = requests.get(f"{JIRA_URL}/rest/api/3/myself", auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
+            if resp.status_code != 401:
+                resp.raise_for_status()
+                _api_url = JIRA_URL
+            else:
+                # The cloud ID of a site is public, so this needs no login
+                tenant = requests.get(f"{JIRA_URL}/_edge/tenant_info", timeout=30)
+                tenant.raise_for_status()
+                _api_url = f"https://api.atlassian.com/ex/jira/{tenant.json()['cloudId']}"
+                print("The API token has scopes, so Jira is called through the Atlassian gateway", file=sys.stderr)
+        return _api_url
+
+
 def jira_get(path, params=None):
     """Make an authenticated GET request to the Jira REST API."""
-    url = f"{JIRA_URL}/rest/api/3/{path}"
+    url = f"{jira_api_url()}/rest/api/3/{path}"
     resp = requests.get(url, params=params, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
     resp.raise_for_status()
     return resp.json()
@@ -69,7 +91,7 @@ def jira_get(path, params=None):
 
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
-    url = f"{JIRA_URL}/rest/api/3/{path}"
+    url = f"{jira_api_url()}/rest/api/3/{path}"
     resp = requests.post(url, json=body, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=60)
     resp.raise_for_status()
     return resp.json()
@@ -1096,6 +1118,9 @@ def fetch_icon_images(urls):
     An icon that cannot be downloaded is left out, with a warning.
     """
     def download(url):
+        # An icon on the site address is fetched through the gateway too, when there is one
+        if url.startswith(JIRA_URL + "/"):
+            url = jira_api_url() + url[len(JIRA_URL):]
         try:
             resp = requests.get(url, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
             resp.raise_for_status()

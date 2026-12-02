@@ -18,6 +18,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- A read-only API token with the scope `read:jira-work` works. The tool sends its calls through the
+  Atlassian gateway when the token has scopes. The getting started page explains how to make one.
 - Pointing at the red diamond of a due date shows the date, such as "Due 2026-12-09".
 - The `demo` folder builds a chart from made-up Jira data, without a Jira connection, and makes the
   README screenshot again with one command.

@@ -36,16 +36,30 @@ Use `python jira_smurf.py fields` to find the story-points field.
 
 ### Rights of the API token
 
-The tool only reads from Jira; it never creates or changes anything. Create a token with **Create
-API token**, without scopes. Such a token has the same rights as the account that made it, so the
-account needs only the **Browse projects** permission on `JIRA_PROJECT`, and on any other project
-whose epics or stories are in the plan. A Jira user who may browse those projects has enough rights,
-and no write permissions are needed. To be sure that the token cannot change anything, make it with an
-account that has read-only access to those projects.
+The tool only reads from Jira; it never creates or changes anything. Give it a token that can only
+read, so that a leaked token cannot change your projects:
 
-A token with scopes does not work: Atlassian only accepts such a token at a different address,
-`https://api.atlassian.com/ex/jira/<cloud ID>`, and the tool uses `JIRA_URL` both for its API calls
-and for its links to Jira.
+1. Open your Atlassian account settings and go to **Security** → **API tokens** →
+   **Create and manage API tokens**, or open
+   [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) directly.
+2. Choose **Create API token with scopes**, give it a name and an expiry date, and pick the app
+   **Jira**.
+3. Show the **Classic** scopes and select all the read-only ones, such as `read:jira-work` and
+   `read:jira-user`. Select no scope that starts with `write:` or `manage:`.
+4. Copy the token into `JIRA_API_TOKEN` in `.env`. Atlassian shows it only once.
+
+Atlassian explains these steps in
+[Manage API tokens for your Atlassian account](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/),
+and lists what each scope allows in
+[Jira scopes](https://developer.atlassian.com/cloud/jira/platform/scopes-for-oauth-2-3LO-and-forge-apps/).
+
+Jira accepts a token with scopes only through the Atlassian gateway, at
+`https://api.atlassian.com/ex/jira/<cloud ID>`. The tool finds this out by itself: when the site
+does not accept the token, it looks up the cloud ID of the site and sends its API calls to the
+gateway. The links in the chart and the exports still use `JIRA_URL`.
+
+A token made with **Create API token**, without scopes, also works. It has all the rights of your
+account, however, including the right to change issues.
 
 ## Commands
 
