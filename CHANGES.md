@@ -24,7 +24,13 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - The `progress_from_time_spent` setting uses the hours logged in Jira as the progress of an open
   story. The tooltip shows those hours against the estimate.
 - `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open
-  epics and the story points field. It never overwrites an existing file.
+  epics, the story points field and the sprint field. It never overwrites an existing file.
+
+### Removed
+
+- The `csv` and `html` exports always have every story, because a hidden story is easy to miss.
+  `JIRA_EXCLUDE_STATUSES` no longer leaves statuses out, and `JIRA_HIGHLIGHT_RULES` no longer colors
+  rows. A run warns when either variable is still set.
 
 ## Week of 2026-11-23
 

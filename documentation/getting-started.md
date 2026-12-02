@@ -31,8 +31,6 @@ Set these values in `.env`:
 | `JIRA_PROJECT`            | Project key, such as `PROJ`                                                                    |
 | `JIRA_STORY_POINTS_FIELD` | Optional story-points field; defaults to `story_points`, then tries `customfield_10016`        |
 | `JIRA_SPRINT_FIELD`       | Optional sprint field; defaults to `customfield_10020`                                         |
-| `JIRA_EXCLUDE_STATUSES`   | Optional comma-separated statuses omitted from exports, such as `Done,Cancelled`               |
-| `JIRA_HIGHLIGHT_RULES`    | Optional HTML-export colors, such as `Assignee=Alice:yellow\|Status=Blocked:#ffcccc`           |
 
 Use `python jira_smurf.py fields` to find the story-points field.
 
