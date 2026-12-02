@@ -31,6 +31,8 @@ The file contains the following, and each part needs a check before you use it:
 - A comment near the top names the Jira field “Story Points”, or “Story point estimate” when there is
   no such field. Set `JIRA_STORY_POINTS_FIELD` in `.env` to that ID. When neither field exists, use
   `python jira_smurf.py fields` to find it.
+- A second comment names the sprint field of Jira Software, or a field named “Sprint”. Set
+  `JIRA_SPRINT_FIELD` in `.env` to that ID. On many sites it is the default, `customfield_10020`.
 
 The plan starts on the day you generate the file, with the default `velocity` of 8. Measure the
 real value with the [`velocity` command](velocity.md). The file has only the basic settings; the

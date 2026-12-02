@@ -37,25 +37,6 @@ JIRA_API_TOKEN = os.environ.get("JIRA_API_TOKEN", "")
 JIRA_PROJECT = os.environ.get("JIRA_PROJECT", "")
 STORY_POINTS_FIELD = os.environ.get("JIRA_STORY_POINTS_FIELD", "story_points")
 SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
-EXCLUDE_STATUSES = [
-    s.strip().lower()
-    for s in os.environ.get("JIRA_EXCLUDE_STATUSES", "").split(",")
-    if s.strip()
-]
-
-# Highlight rules: list of (column, value, color) tuples
-# The rules come from a value such as "Assignee=Alice:yellow|Status=Blocked:#ffcccc"
-HIGHLIGHT_RULES = []
-for rule in os.environ.get("JIRA_HIGHLIGHT_RULES", "").split("|"):
-    rule = rule.strip()
-    if not rule:
-        continue
-    try:
-        match_part, color = rule.rsplit(":", 1)
-        col, val = match_part.split("=", 1)
-        HIGHLIGHT_RULES.append((col.strip(), val.strip().lower(), color.strip()))
-    except ValueError:
-        print(f"Warning: ignoring invalid highlight rule: {rule}", file=sys.stderr)
 
 PAGE_SIZE = 100
 DEFAULT_ISSUE_TYPES = ("Story",)
@@ -78,9 +59,31 @@ def validate_config():
         sys.exit(1)
 
 
+_api_url = None
+_api_url_lock = threading.Lock()
+
+
+def jira_api_url():
+    """Return the address for Jira API calls: JIRA_URL for a token without scopes, or else the Atlassian gateway."""
+    global _api_url
+    with _api_url_lock:
+        if _api_url is None:
+            resp = requests.get(f"{JIRA_URL}/rest/api/3/myself", auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
+            if resp.status_code != 401:
+                resp.raise_for_status()
+                _api_url = JIRA_URL
+            else:
+                # The cloud ID of a site is public, so this needs no login
+                tenant = requests.get(f"{JIRA_URL}/_edge/tenant_info", timeout=30)
+                tenant.raise_for_status()
+                _api_url = f"https://api.atlassian.com/ex/jira/{tenant.json()['cloudId']}"
+                print("The API token has scopes, so Jira is called through the Atlassian gateway", file=sys.stderr)
+        return _api_url
+
+
 def jira_get(path, params=None):
     """Make an authenticated GET request to the Jira REST API."""
-    url = f"{JIRA_URL}/rest/api/3/{path}"
+    url = f"{jira_api_url()}/rest/api/3/{path}"
     resp = requests.get(url, params=params, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
     resp.raise_for_status()
     return resp.json()
@@ -88,7 +91,7 @@ def jira_get(path, params=None):
 
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
-    url = f"{JIRA_URL}/rest/api/3/{path}"
+    url = f"{jira_api_url()}/rest/api/3/{path}"
     resp = requests.post(url, json=body, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=60)
     resp.raise_for_status()
     return resp.json()
@@ -1115,6 +1118,9 @@ def fetch_icon_images(urls):
     An icon that cannot be downloaded is left out, with a warning.
     """
     def download(url):
+        # An icon on the site address is fetched through the gateway too, when there is one
+        if url.startswith(JIRA_URL + "/"):
+            url = jira_api_url() + url[len(JIRA_URL):]
         try:
             resp = requests.get(url, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
             resp.raise_for_status()
@@ -3816,6 +3822,7 @@ def discover_fields():
 
 
 STORY_POINTS_FIELD_NAMES = ("story points", "story point estimate")
+SPRINT_FIELD_TYPE = "com.pyxis.greenhopper.jira:gh-sprint"  # the schema type of the sprint field of Jira Software
 TEAM_LOOKBACK_DAYS = 90
 STATUS_CATEGORY_PROGRESS = {"new": 0, "done": 100}  # any other Jira status category is 50% done
 
@@ -3880,13 +3887,24 @@ def find_story_points_field(jira_fields):
     return None
 
 
+def find_sprint_field(jira_fields):
+    """Return the (id, name) of the Jira Software sprint field, or of a field named "Sprint", or None if there is none."""
+    for field in jira_fields:
+        if (field.get("schema") or {}).get("custom") == SPRINT_FIELD_TYPE:
+            return field["id"], field["name"]
+    for field in jira_fields:
+        if field.get("name", "").lower() == "sprint":
+            return field["id"], field["name"]
+    return None
+
+
 def toml_string(text):
     """Return text as a quoted TOML string."""
     return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
-def config_text(members, statuses, epics, story_points_field, run_date):
-    """Return a planning configuration in TOML for the given team, statuses, epics and story points field."""
+def config_text(members, statuses, epics, story_points_field, sprint_field, run_date):
+    """Return the text of a gantt.toml for the given team, statuses, epics, story points field and sprint field."""
     lines = [
         f"# This is the planning configuration for jira_smurf.py, made with --generate-config on {run_date}",
         f"# from the Jira project {JIRA_PROJECT}. Check each value. gantt.example.toml shows all settings.",
@@ -3899,6 +3917,13 @@ def config_text(members, statuses, epics, story_points_field, run_date):
     else:
         lines += ['# No Jira field named "Story Points" or "Story point estimate" was found. Run',
                   "# `python jira_smurf.py fields` to find the field, and set JIRA_STORY_POINTS_FIELD in .env."]
+    if sprint_field:
+        field_id, field_name = sprint_field
+        lines += [f"# The sprints are in the Jira field {field_id} ({field_name}). Set",
+                  f"# JIRA_SPRINT_FIELD={field_id} in .env to use it."]
+    else:
+        lines += ["# No sprint field was found in Jira, so the Sprint column stays empty. When there is one,",
+                  "# find its ID in /rest/api/3/field of Jira and set JIRA_SPRINT_FIELD in .env."]
     lines += [
         "",
         f'start_date = "{run_date}"       # first day in the plan, YYYY-MM-DD',
@@ -3932,7 +3957,7 @@ def config_text(members, statuses, epics, story_points_field, run_date):
 
 
 def generate_config(path):
-    """Write a planning configuration to path with the team, statuses, open epics and story points field from Jira.
+    """Write a planning configuration to path with the team, statuses, open epics, story points field and sprint field from Jira.
 
     Stops with an error when path already exists, so an existing configuration is never overwritten.
     """
@@ -3948,7 +3973,8 @@ def generate_config(path):
         jira_fields = pool.submit(fetch_jira_fields)
         members, statuses, epics = members.result(), statuses.result(), epics.result()
         story_points_field = find_story_points_field(jira_fields.result())
-    text = config_text(members, statuses, epics, story_points_field, date.today().isoformat())
+        sprint_field = find_sprint_field(jira_fields.result())
+    text = config_text(members, statuses, epics, story_points_field, sprint_field, date.today().isoformat())
     try:
         # Mode "x" fails when the file was created after the check above
         with open(path, "x", encoding="utf-8") as f:
@@ -3962,6 +3988,8 @@ def generate_config(path):
         print(f"Warning: add the team members to [team] in {path} before you use it", file=sys.stderr)
     if story_points_field:
         print(f"Set JIRA_STORY_POINTS_FIELD={story_points_field[0]} in .env for the story points.", file=sys.stderr)
+    if sprint_field:
+        print(f"Set JIRA_SPRINT_FIELD={sprint_field[0]} in .env for the sprints.", file=sys.stderr)
 
 
 def run_gantt(config_path, history_dir=None, since=None):
@@ -4309,6 +4337,10 @@ def run_velocity(config_path, weeks):
 
 def run_export(fmt):
     """Fetch all stories of the project and print them as CSV or as an HTML table."""
+    for name in ("JIRA_EXCLUDE_STATUSES", "JIRA_HIGHLIGHT_RULES"):
+        if os.environ.get(name):
+            print(f"Warning: {name} in .env is no longer read; the export has every story, without colors",
+                  file=sys.stderr)
     print(f"Fetching stories from {JIRA_PROJECT}...", file=sys.stderr)
     issues = fetch_stories()
     print(f"Found {len(issues)} stories.", file=sys.stderr)
@@ -4319,11 +4351,6 @@ def run_export(fmt):
     for issue in issues:
         key = issue["key"]
         status = issue["fields"].get("status", {}).get("name", "")
-
-        # Filter out excluded statuses
-        if EXCLUDE_STATUSES and status.lower() in EXCLUDE_STATUSES:
-            continue
-
         epic_name = resolve_epic_for_issue(issue, epic_cache)
 
         rows.append({
@@ -4365,12 +4392,7 @@ def write_html(rows, columns):
     print("<table>")
     print("<tr>" + "".join(f"<th>{html.escape(c)}</th>" for c in columns) + "</tr>")
     for row in rows:
-        bg = ""
-        for col, val, color in HIGHLIGHT_RULES:
-            if str(row.get(col, "")).lower() == val:
-                bg = f' style="background: {html.escape(color)};"'
-                break
-        print(f"<tr{bg}>", end="")
+        print("<tr>", end="")
         for col in columns:
             val = html.escape(str(row[col]))
             if col == "Story ID":
