@@ -28,7 +28,7 @@ downloaded.
   person's earlier work. The done part takes no time from anyone, so it can overlap other bars of
   the same person.
 - Story-point badges are green, or orange when implementation has exceeded the estimate.
-- Open stories show their age in days.
+- Open stories show their age in days, unless `show_age = false`.
 - With `implementation_status`, an `impl 3/2d` badge means three working days spent against a
   two-day estimate. Hover for dates and the difference.
 - Due dates appear as red diamonds. Point at a diamond to see its date. Unfinished work ending after

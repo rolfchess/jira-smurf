@@ -18,6 +18,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- The `show_age` setting hides the age badge of open stories with `show_age = false`.
 - A read-only API token with the scope `read:jira-work` works. The tool sends its calls through the
   Atlassian gateway when the token has scopes. The getting started page explains how to make one.
 - Pointing at the red diamond of a due date shows the date, such as "Due 2026-12-09".
