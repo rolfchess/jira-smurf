@@ -31,8 +31,8 @@ downloaded.
 - Open stories show their age in days.
 - With `implementation_status`, an `impl 3/2d` badge means three working days spent against a
   two-day estimate. Hover for dates and the difference.
-- Due dates appear as red diamonds. Unfinished work ending after its due date gets the configured
-  overdue outline.
+- Due dates appear as red diamonds. Point at a diamond to see its date. Unfinished work ending after
+  its due date gets the overdue outline set by `past_due_color` and `past_due_blink` in `[visuals]`.
 - Epic rows show the total points of their visible stories.
 - With `use_backlog_order` and `group_by_space`, the default, and epics in more than one Jira space,
   each space has a header row with its name and avatar above its epics. The row shows the total
