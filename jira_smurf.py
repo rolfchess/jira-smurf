@@ -569,13 +569,15 @@ def parse_badges(badges_raw, path):
 
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
-                   "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True}
+                   "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
+                   "moved_rounding": 1}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
-    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners}.
+    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
+    moved_rounding}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -604,6 +606,11 @@ def parse_visuals(visuals_raw, path):
     if visuals["holiday_icon"] not in HOLIDAY_ICONS:
         print(f"Error: 'holiday_icon' in [visuals] must be one of {', '.join(map(repr, HOLIDAY_ICONS))}, "
               f"got {visuals['holiday_icon']!r}", file=sys.stderr)
+        sys.exit(1)
+    rounding = visuals["moved_rounding"]
+    if isinstance(rounding, bool) or not isinstance(rounding, (int, float)) or rounding <= 0:
+        print(f"Error: 'moved_rounding' in [visuals] must be a number of working days above 0, such as 1 or 0.1, "
+              f"got {rounding!r}", file=sys.stderr)
         sys.exit(1)
     return visuals
 
@@ -2253,6 +2260,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 if header_visuals["enable_vacation_banners"] else [])
     days_off_json = json.dumps(days_off, separators=(",", ":"))
     holiday_icon_json = json.dumps(header_visuals["holiday_icon"])
+    moved_rounding_json = json.dumps(header_visuals["moved_rounding"])
     # The workdays as numbers of JavaScript's Date.getDay(), where Sunday is 0
     workdays_json = json.dumps([(DAY_KEYS.index(day) + 1) % 7 for day in workdays])
     icon_images_json = json.dumps(icon_images or {})
@@ -2625,13 +2633,15 @@ function signed(value, unit) {{
   var number = Math.round(Math.abs(value) * 10) / 10;
   return (value > 0 ? "+" : "\u2212") + number + unit;
 }}
+var MOVED_ROUNDING = {moved_rounding_json};  // the Moved column rounds to a multiple of this many working days
 // "NEW" for a story that is not in the baseline, or the working days its end date moved.
 function movedText(task) {{
   if (!showChanges) return "";
   if (task.is_new) return "<span class='delta-up'>NEW</span>";
-  if (!task.moved_days) return "";
-  var cls = task.moved_days > 0 ? "delta-up" : "delta-down";
-  return "<span class='" + cls + "'>" + signed(task.moved_days, "d") + "</span>";
+  var moved = Math.round((task.moved_days || 0) / MOVED_ROUNDING) * MOVED_ROUNDING;
+  if (!moved) return "";
+  var cls = moved > 0 ? "delta-up" : "delta-down";
+  return "<span class='" + cls + "'>" + signed(moved, "d") + "</span>";
 }}
 // The plans before today, newest first: {{date, stories: {{key: [start, end, progress, total hours,
 // remaining hours, status]}}}}. End is the moment the work is done. A date without a time is at 00:00.

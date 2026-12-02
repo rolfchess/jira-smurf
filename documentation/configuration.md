@@ -132,6 +132,7 @@ search_color = "#9c27b0"
 days_off_bar_from = 5
 holiday_icon = "flag"
 enable_vacation_banners = true
+moved_rounding = 1
 ```
 
 All `[visuals]` settings are optional. `past_due_blink` and `past_due_color` set the outline of a
@@ -145,7 +146,8 @@ holiday in the date header: `"flag"`, the default, `"star"`, `"calendar"` for a 
 `"dot"`, `"text"` for the letters HOL, or `"none"` for no mark. Holidays stay grey in the chart
 either way. With `enable_vacation_banners = false`, the date header shows no marks or bars for days
 off; the planning still uses the days off. When the date header has nothing left to mark, it is
-lower.
+lower. `moved_rounding` is the step in working days to which the Moved column rounds: 1 by default,
+so the column shows whole days. Use `0.5` for half days or `0.1` for one decimal.
 
 ## Epic badges
 
