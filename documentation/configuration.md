@@ -56,6 +56,7 @@ table below and `gantt.example.toml` show the rest.
 | `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`   |
 | `dependency_links`       | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable |
 | `auto_assign`            | Assign unowned stories to the earliest available member; `false` uses “Unassigned”     |
+| `show_age`               | Show the age of open stories in days in a badge; defaults to `true`                    |
 | `exclude`                | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`             |
 | `holidays`               | Dates on which the whole team is unavailable                                           |
 

@@ -242,6 +242,7 @@ class GanttConfig:
     dependency_links: list  # lowercase names of Jira link types that make a story wait for another
     auto_assign: bool  # give stories without a team member to the team; if False, plan them under "Unassigned"
     implementation_status: str  # status where open stories show their days of work in a badge, "" if not set
+    show_age: bool  # open stories show the days since they were created in a badge
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
     visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color}
@@ -455,6 +456,7 @@ def load_gantt_config(path="gantt.toml"):
     include_future_sprints = raw.get("include_future_sprints", False)
     use_backlog_order = raw.get("use_backlog_order", False)
     group_by_space = raw.get("group_by_space", True)
+    show_age = raw.get("show_age", True)
     issue_types = raw.get("issue_types", list(DEFAULT_ISSUE_TYPES))
     if (not isinstance(issue_types, list) or not issue_types
             or not all(isinstance(name, str) and name.strip() for name in issue_types)):
@@ -469,7 +471,8 @@ def load_gantt_config(path="gantt.toml"):
     for name, val in (("include_open_sprints", include_open_sprints),
                       ("include_future_sprints", include_future_sprints),
                       ("use_backlog_order", use_backlog_order),
-                      ("group_by_space", group_by_space)):
+                      ("group_by_space", group_by_space),
+                      ("show_age", show_age)):
         if not isinstance(val, bool):
             print(f"Error: '{name}' must be true or false, got {val!r}", file=sys.stderr)
             sys.exit(1)
@@ -504,6 +507,7 @@ def load_gantt_config(path="gantt.toml"):
                        dependency_links=[name.lower() for name in dependency_links],
                        auto_assign=auto_assign_team,
                        implementation_status=implementation_status or "",
+                       show_age=show_age,
                        exclude=[entry.strip().upper() for entry in exclude],
                        badges=badges,
                        visuals=visuals,
@@ -1922,7 +1926,7 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
-                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None):
+                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -1942,6 +1946,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     visuals is the [visuals] of the configuration, from parse_visuals.
     team is the [team] of the configuration. The days off of its members are marked in the date header.
     The today marker is at now, the current time by default.
+    With show_age, open stories show the days since they were created in a badge.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2175,7 +2180,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "jira_start_date": s.get("start_date", ""),
             "created": s.get("created", ""),
             # Days since the story was created, only for open stories: a done story stops ageing
-            "age_days": story_age_days(s.get("created", "")) if progress < 1.0 else None,
+            "age_days": story_age_days(s.get("created", "")) if progress < 1.0 and show_age else None,
             "implementation_date": s.get("implementation_date", ""),
             "implementation_status": s.get("implementation_status", ""),
             # Working days in the implementation status or a later one, only for open stories
@@ -4260,7 +4265,7 @@ def run_gantt(config_path, history_dir=None, since=None):
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
-                     now=now)
+                     now=now, show_age=config.show_age)
 
 
 def run_velocity(config_path, weeks):

@@ -15,6 +15,7 @@ use_backlog_order = true        # use Jira backlog order instead of the order be
 group_by_space = true           # with use_backlog_order, put the epics under a row per Jira space
 dependency_links = ["Blocks"]   # Jira link types treated as dependencies
 auto_assign = true              # set false to put unassigned work under "Unassigned"
+show_age = true                 # show the days since an open story was created in a badge
 exclude = []                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
