@@ -10,7 +10,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
   no time from anyone and is drawn just before the remaining work.
 - The planner works in parts of a day: a story can end during a day, and the next story of that
   person starts at that moment. The hours left on the last day of a story are no longer lost.
-- The Moved column shows working days to one decimal.
+- The Moved column shows whole working days. The `moved_rounding` setting in `[visuals]` sets
+  another step, such as `0.1` for one decimal.
 - Open work is planned from the moment the chart is made, not from the start of the day. The today
   marker shows that moment, with its date as label, such as `Dec-01`, and the **Today** button
   scrolls to it.
