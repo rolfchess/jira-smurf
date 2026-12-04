@@ -1,6 +1,6 @@
 """Builds the demo Gantt chart from made-up Jira data, without a Jira connection.
 
-Writes demo/plannings/gantt.html as the chart of 2026-11-13, compared with the plan of 2026-10-30.
+Writes demo/plannings/gantt.html as the chart of 2026-11-13, compared with the plan of 2026-11-10.
 """
 
 import contextlib
@@ -46,11 +46,12 @@ EPICS = {
     "SHOP-3": {"name": "Invoice export", "due": "2026-12-18", "paid": True},
     "SHOP-4": {"name": "Mobile layout", "due": ""},
     "SHOP-5": {"name": "Loyalty programme", "start": "2027-01-11", "due": "2027-02-26"},
+    "SHOP-6": {"name": "Product search", "due": ""},
 }
 
-# Epic status in Jira, and Original estimate in hours (SHOP-2 has 27 points, so 216 hours, and goes over it)
+# Epic status in Jira, and Original estimate in hours (SHOP-2 has 30 points, so 240 hours, and goes over it)
 STATUS = {"SHOP-1": "Done", "SHOP-2": "In Development", "SHOP-3": "To Do", "SHOP-4": "In Development",
-          "SHOP-5": "To Do"}
+          "SHOP-5": "To Do", "SHOP-6": "To Do"}
 ESTIMATE = {"SHOP-1": 200, "SHOP-2": 150, "SHOP-3": 170, "SHOP-4": 100}
 
 # Hours logged on each epic per week, as {Monday: hours}, made up to fit the dates of its stories
@@ -76,7 +77,7 @@ STORIES = {
                  ("2026-11-11", "Implementation")], {}),
     "SHOP-15": ("SHOP-1", "Story", "Log in with Google", 8, "Carol Dixon", "2026-10-20",
                 [("2026-11-09", "Implementation")], {"due": "2026-12-02"}),
-    "SHOP-16": ("SHOP-1", "Story", "Accept the terms of use", None, None, "2026-11-05", [], {}),
+    "SHOP-16": ("SHOP-1", "Story", "Accept the terms of use", None, None, "2026-11-12", [], {}),
     "SHOP-21": ("SHOP-2", "Story", "Cart page", 5, "Bob Carter", "2026-08-28",
                 [("2026-09-24", "In Progress"), ("2026-10-05", "Done")], {}),
     "SHOP-22": ("SHOP-2", "Story", "Change quantities in the cart", 3, "Bob Carter", "2026-08-28",
@@ -86,9 +87,11 @@ STORIES = {
     "SHOP-24": ("SHOP-2", "Story", "Save the cart for later", 3, None, "2026-09-10", [],
                 {"blocked_by": ["SHOP-23"]}),
     "SHOP-25": ("SHOP-2", "Story", "Shipping costs", 5, None, "2026-09-12", [],
-                {"points_before": ("2026-11-01", 3)}),
+                {"points_before": ("2026-11-12", 3)}),
     "SHOP-26": ("SHOP-2", "Story", "Connect the payment provider", 8, "Carol Dixon", "2026-09-12",
-                [("2026-11-10", "Blocked")], {}),
+                [("2026-11-11", "Blocked")], {}),
+    "SHOP-27": ("SHOP-2", "Story", "Order confirmation page", 3, None, "2026-09-12", [],
+                {"blocked_by": ["SHOP-26"]}),
     "SHOP-31": ("SHOP-3", "Story", "PDF invoice", 5, "Alice Baker", "2026-09-01",
                 [("2026-10-13", "In Progress"), ("2026-10-22", "Code Review"), ("2026-10-28", "Done")], {}),
     "SHOP-32": ("SHOP-3", "Story", "CSV export", 3, None, "2026-09-01",
@@ -97,14 +100,28 @@ STORIES = {
                 {"blocked_by": ["SHOP-32"]}),
     "SHOP-34": ("SHOP-3", "Story", "Credit notes", None, None, "2026-10-21", [], {"due": "2026-11-20"}),
     "SHOP-35": ("SHOP-3", "Story", "Invoice as XML", 5, None, "2026-09-01", [],
-                {"deleted": "2026-11-03"}),
+                {"deleted": "2026-11-12"}),
+    "SHOP-36": ("SHOP-3", "Story", "Payment reminders", 5, None, "2026-11-06", [], {}),
     "SHOP-41": ("SHOP-4", "Story", "Header on small screens", 2, "Dave Evans", "2026-09-05",
                 [("2026-10-01", "In Progress"), ("2026-10-08", "Done")], {}),
     "SHOP-42": ("SHOP-4", "Story", "Product grid on phones", 5, None, "2026-09-05", [], {}),
     "SHOP-43": ("SHOP-4", "Story", "Touch-friendly cart", 3, None, "2026-09-05", [],
                 {"blocked_by": ["SHOP-24"]}),
-    "SHOP-90": (None, "Bug", "Login times out after 5 minutes", 2, "Bob Carter", "2026-11-04",
+    "SHOP-44": ("SHOP-4", "Story", "Swipe through product photos", 3, None, "2026-09-05", [], {}),
+    "SHOP-51": ("SHOP-5", "Story", "Points for each order", 5, None, "2026-10-15", [], {}),
+    "SHOP-52": ("SHOP-5", "Story", "Points balance page", 3, None, "2026-10-15", [], {}),
+    "SHOP-53": ("SHOP-5", "Story", "Pay with points at checkout", 8, None, "2026-10-15", [],
+                {"blocked_by": ["SHOP-51"]}),
+    "SHOP-54": ("SHOP-5", "Story", "Loyalty emails", 3, None, "2026-10-15", [], {}),
+    "SHOP-61": ("SHOP-6", "Story", "Search box", 3, None, "2026-09-20", [], {}),
+    "SHOP-62": ("SHOP-6", "Story", "Filter by price and brand", 3, None, "2026-09-20", [],
+                {"points_before": ("2026-11-12", 8)}),
+    "SHOP-63": ("SHOP-6", "Story", "Search suggestions", 5, None, "2026-09-20", [],
+                {"blocked_by": ["SHOP-61"]}),
+    "SHOP-64": ("SHOP-6", "Story", "Sort the results", 2, None, "2026-09-20", [], {}),
+    "SHOP-90": (None, "Bug", "Login times out after 5 minutes", 2, "Bob Carter", "2026-11-11",
                 [("2026-11-11", "Implementation")], {}),
+    "SHOP-92": (None, "Bug", "Prices round to the wrong cent", 1, None, "2026-11-12", [], {}),
     "SHOP-91": (None, "Task", "Upgrade the database", 3, None, "2026-10-02", [], {}),
 }
 
@@ -157,8 +174,9 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
         epic = EPICS[key]
         fields = {"customfield_10410": {"value": "Yes" if epic.get("paid") else "No"}}
         result[key] = {"key": key, "name": epic["name"], "start": epic.get("start", ""),
-                       "space": "Webshop" if key in ("SHOP-1", "SHOP-2") else "Billing", "space_avatar": "",
-                       "due": epic["due"], "status": STATUS[key], "original_estimate": ESTIMATE.get(key),
+                       "space": "Webshop" if key in ("SHOP-1", "SHOP-2", "SHOP-5", "SHOP-6") else "Billing",
+                       "space_avatar": "", "due": epic["due"], "status": STATUS[key],
+                       "original_estimate": ESTIMATE.get(key),
                        "badges": js.epic_badges(fields, badges, field_names or {})}
     return result
 
@@ -197,11 +215,11 @@ class FakeDatetime(datetime):
 js.date = FakeDate
 js.datetime = FakeDatetime
 
-# Every run makes the plans of four earlier days again, for the comparison and the trend chart
+# Every run makes the plans of five days again, for the comparison and the trend chart
 history = os.path.join(HERE, "plannings")
 shutil.rmtree(history, ignore_errors=True)
 os.makedirs(history)
-for run_date in ("2026-10-02", "2026-10-16", "2026-10-30", "2026-11-13"):
+for run_date in ("2026-10-02", "2026-10-16", "2026-10-30", "2026-11-10", "2026-11-13"):
     AS_OF = D(run_date)
     with open(os.path.join(history, "gantt.html"), "w", encoding="utf-8") as f, contextlib.redirect_stdout(f):
-        js.run_gantt(CONFIG, history, D("2026-10-30") if run_date == "2026-11-13" else None)
+        js.run_gantt(CONFIG, history, D("2026-11-10") if run_date == "2026-11-13" else None)

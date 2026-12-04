@@ -2842,8 +2842,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   <div>Fetching the stories from Jira…</div>
 </div>
 <script>
-// The refresh button works only when the page comes from "jira_smurf.py serve", not from a file
-if (location.protocol.startsWith("http")) {{
+// The refresh button works only on the page of "jira_smurf.py serve", which runs on this computer
+if (location.protocol.startsWith("http") && ["localhost", "127.0.0.1"].includes(location.hostname)) {{
   document.getElementById("refresh-button").hidden = false;
 }}
 // The error of a failed refresh. For an HTML page, the message is its title and the detail its text.

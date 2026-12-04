@@ -1,5 +1,7 @@
 # Using the Gantt chart
 
+![Example Gantt chart](example-gantt.png)
+
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or
@@ -93,6 +95,6 @@ chart. When a refresh fails, one red line under the button shows the error; hove
 the whole message, and close it with the ×.
 
 The server binds only to `127.0.0.1`, because the chart contains Jira data. A chart opened directly
-from a file has no refresh button.
+from a file, or from another web server, has no refresh button.
 
 See [plan history and trends](history.md) or [share a chart through Google Drive](sharing.md).
