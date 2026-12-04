@@ -1779,6 +1779,89 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
     return result
 
 
+def budget_html(series, active_statuses):
+    """Return the HTML of the budget section: a small line chart per epic with Baseline, Spent and EAC.
+
+    series is the list of budget_series results and active_statuses the lowercase statuses whose cards
+    are shown while "Show done stories" is off (data-active="1"). Returns "" when no series has weeks.
+    Each week has an invisible full-height rectangle with a title, which shows the three values on hover.
+    """
+    width, height = 300, 170
+    left, right, top, bottom = 38, 8, 8, 24
+
+    def hours(value):
+        return "\u2013" if value is None else f"{value:.0f} h"
+
+    cards = []
+    for item in series:
+        weeks = item["weeks"]
+        if not weeks:
+            continue
+        baseline = item["baseline"]
+        top_value = max([baseline or 0] + list(item["spent"]) + [v for v in item["eac"] if v is not None])
+        y_max = (top_value * 1.1) or 1.0
+        plot_width, plot_height = width - left - right, height - top - bottom
+        step = plot_width / len(weeks)
+
+        def x_of(index):
+            return left + step * (index + 0.5)
+
+        def y_of(value):
+            return top + plot_height * (1 - value / y_max)
+
+        parts = [f'<svg class="budget-svg" viewBox="0 0 {width} {height}" role="img" '
+                 f'aria-label="Budget of {html.escape(item["name"])}">']
+        for tick in range(5):
+            value = y_max * tick / 4
+            parts.append(f'<line class="grid" x1="{left}" y1="{y_of(value):.1f}" x2="{width - right}" '
+                         f'y2="{y_of(value):.1f}"/>')
+            parts.append(f'<text class="axis" x="{left - 4}" y="{y_of(value) + 3:.1f}" '
+                         f'text-anchor="end">{value:.0f}</text>')
+        label_every = -(-len(weeks) // 8)
+        for index, week in enumerate(weeks):
+            if index % label_every == 0:
+                parts.append(f'<text class="axis" x="{x_of(index):.1f}" y="{height - 8}" '
+                             f'text-anchor="middle">W{week.isocalendar()[1]:02d}</text>')
+        if baseline is not None:
+            parts.append(f'<line class="budget-baseline" x1="{left}" y1="{y_of(baseline):.1f}" '
+                         f'x2="{width - right}" y2="{y_of(baseline):.1f}"/>')
+        parts.append(f'<line class="budget-now" x1="{x_of(len(weeks) - 1):.1f}" y1="{top}" '
+                     f'x2="{x_of(len(weeks) - 1):.1f}" y2="{top + plot_height}"/>')
+        spent_points = [(x_of(i), y_of(v)) for i, v in enumerate(item["spent"])]
+        eac_points = [(x_of(i), y_of(v)) for i, v in enumerate(item["eac"]) if v is not None]
+        for name, points in (("spent", spent_points), ("eac", eac_points)):
+            joined = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+            parts.append(f'<polyline class="budget-{name}" points="{joined}"/>')
+            parts.extend(f'<circle class="budget-{name}-dot" cx="{x:.1f}" cy="{y:.1f}" r="3"/>' for x, y in points)
+        for index, week in enumerate(weeks):
+            iso_year, iso_week, _ = week.isocalendar()
+            parts.append(f'<rect class="budget-hover" x="{x_of(index) - step / 2:.1f}" y="{top}" '
+                         f'width="{step:.1f}" height="{plot_height}"><title>W{iso_week:02d}-{iso_year}: '
+                         f'Baseline {hours(baseline)}, Spent {hours(item["spent"][index])}, '
+                         f'EAC {hours(item["eac"][index])}</title></rect>')
+        parts.append("</svg>")
+
+        active = "1" if item["status"].lower() in active_statuses else "0"
+        summary = (f'Baseline {hours(baseline)} \u00b7 Spent {hours(item["spent"][-1])} \u00b7 '
+                   f'EAC {hours(item["eac"][-1])}')
+        cards.append(f'<div class="budget-card" data-active="{active}">'
+                     f'<div class="budget-title">{html.escape(item["name"])} '
+                     f'<span class="budget-key">{html.escape(item["key"])}</span></div>'
+                     f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
+    if not cards:
+        return ""
+    legend = ('<div class="budget-legend">'
+              '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
+              '<span class="budget-legend-item"><span class="swatch spent"></span>Spent</span>'
+              '<span class="budget-legend-item"><span class="swatch eac"></span>EAC</span></div>')
+    return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
+
+
+def below_chart_html(trend, budget, visuals):
+    """Return the trend chart and the budget section, each when its visuals setting is on."""
+    return (trend if visuals["show_trend"] else "") + (budget if visuals["show_budget"] else "")
+
+
 def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spaces=None,
                workdays=DEFAULT_WORKDAYS):
     """Return the HTML of a milestone trend chart: the planned end of each epic at each run.
@@ -2042,7 +2125,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
-                     columns=None, budget=()):
+                     columns=None, budget=(), budget_statuses=("in development",)):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -2400,6 +2483,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     now_json = json.dumps(format_moment(now or datetime.now()))
     compare_date_json = json.dumps(compare_date)
     trend = trend_html(list(snapshots), epic_color_map, set(holidays), compare_date, epic_spaces, workdays)
+    below_chart = below_chart_html(trend, budget_html(budget, budget_statuses), visuals or DEFAULT_VISUALS)
 
     # The outline of a story or epic that ends after its due date, blinking or not
     visuals = visuals or DEFAULT_VISUALS
@@ -2662,6 +2746,33 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }}
   #trend tr.whole-plan-row td {{ font-weight: 700; }}
+  #budget {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
+  #budget[hidden] {{ display: none; }}
+  #budget h3 {{ margin: 4px 0 8px; }}
+  .budget-legend {{ margin: 8px 0; font-size: 13px; }}
+  .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
+  .budget-legend .swatch {{ display: inline-block; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
+  .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
+  .budget-legend .swatch.spent {{ border-color: #2a78d6; }}
+  .budget-legend .swatch.eac {{ border-color: #eb6834; }}
+  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }}
+  .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
+  .budget-card[hidden] {{ display: none; }}
+  .budget-title {{ font-weight: 700; }}
+  .budget-key {{ font-weight: 400; color: #666; font-size: 12px; }}
+  .budget-summary {{ font-size: 12px; color: #555; margin: 2px 0 4px; }}
+  .budget-svg {{ width: 100%; height: auto; display: block; }}
+  .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
+  .budget-svg .axis {{ font-size: 10px; fill: #666; }}
+  .budget-svg polyline {{ fill: none; stroke-width: 2; }}
+  .budget-svg .budget-baseline {{ stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }}
+  .budget-svg .budget-now {{ stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }}
+  .budget-svg .budget-spent {{ stroke: #2a78d6; }}
+  .budget-svg .budget-spent-dot {{ fill: #2a78d6; }}
+  .budget-svg .budget-eac {{ stroke: #eb6834; }}
+  .budget-svg .budget-eac-dot {{ fill: #eb6834; }}
+  .budget-svg .budget-hover {{ fill: transparent; }}
+  .budget-svg .budget-hover:hover {{ fill: rgba(0, 0, 0, 0.05); }}
   .type-icon {{ margin-right: 5px; }}
   img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
   .tree-buttons {{ margin-left: 12px; }}
@@ -2754,7 +2865,7 @@ function refreshChart() {{
 </script>
 <div id="gantt_here"></div>
 <div id="changes-summary" hidden></div>
-{trend}
+{below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
 <script>
 gantt.plugins({{ marker: true }});
@@ -3460,6 +3571,15 @@ function buildMemberFilter() {{
 }}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
+  var budgetBlock = document.getElementById("budget");
+  if (budgetBlock) {{
+    var shownCards = 0;
+    budgetBlock.querySelectorAll(".budget-card").forEach(function(card) {{
+      card.hidden = hideDone && card.dataset.active !== "1";
+      if (!card.hidden) shownCards++;
+    }});
+    budgetBlock.hidden = shownCards === 0;
+  }}
   document.getElementById("member-clear").style.display = Object.keys(selectedMembers).length ? "" : "none";
   // The epics first, as a space takes its dates from them
   gantt.eachTask(function(task) {{
@@ -4416,7 +4536,8 @@ def run_gantt(config_path, history_dir=None, since=None):
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
-                     now=now, show_age=config.show_age, columns=config.columns, budget=budget)
+                     now=now, show_age=config.show_age, columns=config.columns, budget=budget,
+                     budget_statuses=config.budget_statuses)
 
 
 def run_velocity(config_path, weeks):

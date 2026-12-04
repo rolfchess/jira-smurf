@@ -60,6 +60,26 @@ them. Search also matches epic badges. A search also shows the stories it finds 
 hides, such as done stories, until you clear the search box. The rows it finds have a frame in the
 color of the search box, violet by default, and the number of matches shows under the search box.
 
+## Budget per epic
+
+Below the Gantt chart, and below the trend chart, the **Budget per epic** section has a small line
+chart for each epic. The title shows the epic name and key. The line under it shows the current
+Baseline, Spent and EAC in hours. The x axis has the ISO weeks and the y axis the hours, from 0.
+
+- **Baseline** (dark dashed line) is the original estimate of the epic in Jira.
+- **Spent** (blue line) is the total of the worklogs on the epic, up to each week. The hours come
+  from the worklogs of the epic itself, for example the ones `import_hours.py` makes from Qics.
+- **EAC** (orange line) is Spent plus the work left at the end of that week: the story points of
+  the stories that were not done yet, times the hours per point from `[team]`. It starts in the
+  week of the first story with points. Open stories without points count as 0 and are listed in a
+  warning when the chart is made.
+
+A dotted vertical line marks the current week. Hover over a week to see its three values.
+
+Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
+Check **Show done stories** to show the charts of all epics. Turn the section off with
+`show_budget = false` in `[visuals]`, and the trend chart with `show_trend = false`.
+
 ## Refreshing in the browser
 
 ```bash

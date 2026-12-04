@@ -1,3 +1,4 @@
+import re
 import unittest
 from contextlib import redirect_stderr
 from datetime import date
@@ -96,6 +97,47 @@ class FetchEpicWorklogHoursTest(unittest.TestCase):
             result = js.fetch_epic_worklog_hours(["OK-1", "BAD-1"])
         self.assertEqual(result, {"OK-1": {W45: 1.0}, "BAD-1": {}})
         self.assertIn("Warning:", err.getvalue())
+
+
+def budget_series_entry(key="E-1", name="Epic", status="In Development", eac=(400.0, 411.0)):
+    return {"key": key, "name": name, "status": status, "baseline": 550.0, "weeks": [W46, W47],
+            "spent": [72.0, 107.0], "eac": list(eac), "unestimated": []}
+
+
+class BudgetHtmlTest(unittest.TestCase):
+    def test_budget_html_marks_active_cards(self):
+        result = js.budget_html([budget_series_entry("E-1", status="In Development"),
+                                 budget_series_entry("E-2", status="Done")], ("in development",))
+        self.assertEqual(result.count('data-active="1"'), 1)
+        self.assertEqual(result.count('data-active="0"'), 1)
+        self.assertIn("Budget per epic", result)
+        self.assertIn("Baseline 550 h \u00b7 Spent 107 h \u00b7 EAC 411 h", result)
+
+    def test_budget_html_empty_without_weeks(self):
+        empty = dict(budget_series_entry(), weeks=[], spent=[], eac=[])
+        self.assertEqual(js.budget_html([empty], ("in development",)), "")
+        self.assertEqual(js.budget_html([], ("in development",)), "")
+
+    def test_budget_html_skips_missing_eac_points(self):
+        result = js.budget_html([budget_series_entry(eac=(None, 30.0))], ("in development",))
+        match = re.search(r'<polyline class="budget-eac" points="([^"]*)"', result)
+        self.assertEqual(len(match.group(1).split()), 1)
+        self.assertIn("W46-2026: Baseline 550 h, Spent 72 h, EAC \u2013</title>", result)
+
+    def test_budget_html_escapes_names(self):
+        result = js.budget_html([budget_series_entry(name="A & <B>")], ("in development",))
+        self.assertIn("A &amp; &lt;B&gt;", result)
+        self.assertNotIn("<B>", result)
+
+
+class BelowChartHtmlTest(unittest.TestCase):
+    TREND, BUDGET = '<div id="trend"></div>', '<div id="budget"></div>'
+
+    def test_below_chart_follows_settings(self):
+        visuals = dict(js.DEFAULT_VISUALS)
+        self.assertEqual(js.below_chart_html(self.TREND, self.BUDGET, visuals), self.TREND + self.BUDGET)
+        self.assertEqual(js.below_chart_html(self.TREND, self.BUDGET, dict(visuals, show_trend=False)), self.BUDGET)
+        self.assertEqual(js.below_chart_html(self.TREND, self.BUDGET, dict(visuals, show_budget=False)), self.TREND)
 
 
 if __name__ == "__main__":
