@@ -185,26 +185,85 @@ class ApplySyncTest(unittest.TestCase):
             ih.apply_sync(plan, delete_missing=False)
 
 
+def adf(text):
+    return {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}
+
+
+def stamp(i):
+    return {"id": i, "started": "2026-11-03T09:00:00.000+0100", "timeSpentSeconds": 3600}
+
+
 class FetchTest(unittest.TestCase):
     def test_non_qics_worklogs_are_ignored(self):
-        def adf(text):
-            return {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}
-
-        def stamp(i):
-            return {"id": i, "started": "2026-11-03T09:00:00.000+0100", "timeSpentSeconds": 3600}
-
-        page = {"total": 3, "worklogs": [
+        page = {"total": 4, "worklogs": [
             {**stamp("10"), "comment": adf("Calculaties W37-2026 Tiago")},
             {**stamp("11"), "comment": adf("Jan: Work \u2014 Qics #1")},
+            {**stamp("13"), "comment": adf("See Qics #123 for the old booking")},
             stamp("12"),
         ]}
         with mock.patch.object(ih.jira_smurf, "jira_get", return_value=page) as get:
-            found = ih.fetch_qics_worklogs(["GIVA3-194"])
+            found, duplicates = ih.fetch_qics_worklogs(["GIVA3-194"])
+        self.assertEqual(duplicates, [])
         self.assertEqual(list(found), ["1"])
         self.assertEqual(found["1"].hours, 1.0)
         self.assertEqual(found["1"].epic, "GIVA3-194")
         self.assertEqual(found["1"].comment, "Jan: Work \u2014 Qics #1")
         self.assertEqual(get.call_args.args[0], "issue/GIVA3-194/worklog")
+
+    def test_marker_only_counts_at_the_end(self):
+        page = {"total": 1, "worklogs": [{**stamp("10"), "comment": adf("Jan: redo Qics #123 entry \u2014 Qics #7")}]}
+        with mock.patch.object(ih.jira_smurf, "jira_get", return_value=page):
+            found, _ = ih.fetch_qics_worklogs(["GIVA3-194"])
+        self.assertEqual(list(found), ["7"])
+
+    def test_duplicate_markers_are_collected(self):
+        pages = {"issue/GIVA3-194/worklog": {"total": 1, "worklogs": [{**stamp("10"), "comment": adf("Jan \u2014 Qics #1")}]},
+                 "issue/GIVA3-195/worklog": {"total": 1, "worklogs": [{**stamp("20"), "comment": adf("Jan \u2014 Qics #1")}]}}
+        with mock.patch.object(ih.jira_smurf, "jira_get", side_effect=lambda path, params=None: pages[path]):
+            found, duplicates = ih.fetch_qics_worklogs(["GIVA3-194", "GIVA3-195"])
+        self.assertEqual(found["1"].id, "10")
+        self.assertEqual([(kept.id, extra.id, extra.epic) for kept, extra in duplicates], [("10", "20", "GIVA3-195")])
+
+    def test_find_qics_issue_keys_paginates(self):
+        calls = []
+
+        def handler(path, params=None):
+            calls.append((path, dict(params)))
+            if "nextPageToken" not in params:
+                return {"issues": [{"key": "GIVA3-194"}], "nextPageToken": "t2"}
+            return {"issues": [{"key": "GIVA3-35"}]}
+        with mock.patch.object(ih.jira_smurf, "jira_get", side_effect=handler):
+            keys = ih.find_qics_issue_keys()
+        self.assertEqual(keys, ["GIVA3-194", "GIVA3-35"])
+        self.assertEqual(calls[0][0], "search/jql")
+        self.assertEqual(calls[0][1]["jql"], 'worklogComment ~ "Qics"')
+        self.assertEqual(calls[1][1]["nextPageToken"], "t2")
+
+
+class DuplicatePlanTest(unittest.TestCase):
+    def test_extra_copy_is_missing_and_reported(self):
+        row = qrow("1")
+        kept, extra = worklog_for(row, wid="w1"), worklog_for(row, epic="GIVA3-195", wid="w9")
+        plan = ih.plan_sync([row], CONFIG, {"1": kept}, [(kept, extra)])
+        self.assertEqual(plan.unchanged, [kept])
+        self.assertEqual(plan.missing, [extra])
+        out = StringIO()
+        with redirect_stdout(out):
+            ih.print_report(plan, applied=False)
+        self.assertIn("duplicate Qics #1 on GIVA3-194 and GIVA3-195", out.getvalue())
+        with mock.patch.object(ih, "_jira_write") as write:
+            ih.apply_sync(plan, delete_missing=False)
+        write.assert_not_called()
+        with mock.patch.object(ih, "_jira_write") as write:
+            ih.apply_sync(plan, delete_missing=True)
+        self.assertEqual(write.call_args.args[:2], ("DELETE", "issue/GIVA3-195/worklog/w9"))
+
+    def test_copy_on_mapped_epic_is_kept(self):
+        row = qrow("1")
+        first, on_epic = worklog_for(row, epic="GIVA3-100", wid="w1"), worklog_for(row, wid="w9")
+        plan = ih.plan_sync([row], CONFIG, {"1": first}, [(first, on_epic)])
+        self.assertEqual((plan.move, plan.unchanged, plan.missing), ([], [on_epic], [first]))
+        self.assertEqual(plan.duplicates, [(on_epic, first)])
 
 
 class ReportTest(unittest.TestCase):
@@ -219,11 +278,77 @@ class ReportTest(unittest.TestCase):
         self.assertIn("budget Governance / Architecture", text)
         self.assertIn("Dry run: nothing was written to Jira. Run again with --apply to write.", text)
 
+    def missing_plan(self):
+        rows = [qrow("1", started=datetime(2026, 11, 3, 9, 0, tzinfo=AMS)),
+                qrow("2", started=datetime(2026, 11, 10, 9, 0, tzinfo=AMS))]
+        existing = {r.id: worklog_for(r) for r in rows}
+        existing["8"] = worklog_for(qrow("8", started=datetime(2026, 11, 5, 9, 0, tzinfo=AMS), hours=1.5))
+        return ih.plan_sync(rows, CONFIG, existing)
+
+    def report(self, plan, applied, delete_missing):
+        out = StringIO()
+        with redirect_stdout(out):
+            ih.print_report(plan, applied=applied, delete_missing=delete_missing)
+        return out.getvalue()
+
+    def test_missing_is_kept_without_delete_missing(self):
+        for applied in (False, True):
+            text = self.report(self.missing_plan(), applied, False)
+            self.assertIn("1 missing in the export (1.5 h): kept (still counted in Jira); "
+                          "run with --apply --delete-missing to remove", text)
+            self.assertNotIn("deleted", text)
+
+    def test_missing_is_deleted_with_delete_missing(self):
+        text = self.report(self.missing_plan(), True, True)
+        self.assertIn("1 missing in the export (1.5 h): deleted", text)
+        self.assertNotIn("kept", text)
+
 
 class MainTest(unittest.TestCase):
+    def patch(self, name, **kwargs):
+        patcher = mock.patch.object(ih, name, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
     def test_delete_missing_needs_apply(self):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             ih.main(["x.xlsx", "--delete-missing"])
+
+    def test_dry_run_never_writes(self):
+        self.patch("load_hours_config", return_value=CONFIG)
+        self.patch("read_qics_rows", return_value=[qrow("1")])
+        self.patch("find_qics_issue_keys", return_value=[])
+        self.patch("fetch_qics_worklogs", return_value=({}, []))
+        apply = self.patch("apply_sync")
+        write = self.patch("_jira_write")
+        with redirect_stdout(StringIO()):
+            ih.main(["x.xlsx"])
+        apply.assert_not_called()
+        write.assert_not_called()
+
+    def test_worklog_on_unmapped_epic_is_moved_not_created(self):
+        config = ih.HoursConfig(budgets={"Treinkoppeling": "GIVA3-195"}, start_date=date(2026, 11, 2))
+        self.patch("load_hours_config", return_value=config)
+        self.patch("read_qics_rows", return_value=[qrow("1")])
+        fetched = []
+
+        def handler(path, params=None):
+            if path == "search/jql":
+                return {"issues": [{"key": "GIVA3-194"}]}
+            fetched.append(path)
+            if path == "issue/GIVA3-194/worklog":
+                return {"total": 1, "worklogs": [{"id": "w1", "started": "2026-11-03T09:00:00.000+0100",
+                                                  "timeSpentSeconds": 7200, "comment": adf("Jan: Work \u2014 Qics #1")}]}
+            return {"total": 0, "worklogs": []}
+        get = mock.patch.object(ih.jira_smurf, "jira_get", side_effect=handler)
+        self.addCleanup(get.stop)
+        get.start()
+        write = self.patch("_jira_write")
+        with redirect_stdout(StringIO()):
+            ih.main(["x.xlsx", "--apply"])
+        self.assertEqual(sorted(fetched), ["issue/GIVA3-194/worklog", "issue/GIVA3-195/worklog"])
+        self.assertEqual([c.args[:2] for c in write.call_args_list],
+                         [("DELETE", "issue/GIVA3-194/worklog/w1"), ("POST", "issue/GIVA3-195/worklog")])
 
 
 if __name__ == "__main__":

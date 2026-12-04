@@ -21,7 +21,8 @@ except ImportError:  # Python < 3.11
 TIMEZONE = ZoneInfo("Europe/Amsterdam")
 DEFAULT_START_DATE = "2026-11-02"
 JIRA_STARTED_FORMAT = "%Y-%m-%dT%H:%M:%S.000%z"
-QICS_MARKER = re.compile(r"Qics #(\d+)")
+QICS_MARKER = re.compile(r"Qics #(\d+)\s*$")
+QICS_JQL = 'worklogComment ~ "Qics"'
 REQUIRED_COLUMNS = ["ID", "Employee name", "Date", "Start time", "Quantity", "Budget"]
 
 
@@ -155,13 +156,18 @@ class Worklog:
 
 @dataclass
 class SyncPlan:
-    """What a sync would do: rows to create, update or move, and worklogs that stay or are missing."""
+    """What a sync would do: rows to create, update or move, and worklogs that stay or are missing.
+
+    missing also holds the extra copies of a duplicated Qics ID; duplicates lists them as
+    (kept worklog, extra worklog) for the report.
+    """
     create: list = field(default_factory=list)      # (epic, row)
     update: list = field(default_factory=list)      # (worklog, row)
     move: list = field(default_factory=list)        # (old worklog, new epic, row)
     unchanged: list = field(default_factory=list)   # worklogs
     missing: list = field(default_factory=list)     # worklogs
     skipped: dict = field(default_factory=dict)     # reason -> total hours
+    duplicates: list = field(default_factory=list)  # (kept worklog, extra worklog)
 
 
 def comment_for(row):
@@ -182,9 +188,33 @@ def _adf_text(node):
     return "\n".join(parts) if node.get("type") == "doc" else "".join(parts)
 
 
+def find_qics_issue_keys():
+    """Return the keys of all issues with a worklog whose comment mentions Qics.
+
+    These include epics that are no longer in [budgets], so worklogs of a remapped budget are found.
+    """
+    keys = []
+    next_page_token = None
+    while True:
+        params = {"jql": QICS_JQL, "fields": "key", "maxResults": jira_smurf.PAGE_SIZE}
+        if next_page_token:
+            params["nextPageToken"] = next_page_token
+        data = jira_smurf.jira_get("search/jql", params)
+        keys.extend(issue["key"] for issue in data.get("issues", []))
+        next_page_token = data.get("nextPageToken")
+        if not next_page_token:
+            break
+    return keys
+
+
 def fetch_qics_worklogs(epics):
-    """Fetch the worklogs of the epics whose comment holds a Qics #ID marker, keyed by Qics ID."""
+    """Fetch the worklogs of the issues whose comment ends with a Qics #ID marker.
+
+    Returns ({Qics ID: worklog}, duplicates). When two worklogs carry the same Qics ID, the first
+    one found is kept and duplicates lists (kept worklog, extra worklog) for every other copy.
+    """
     found = {}
+    duplicates = []
     for epic in epics:
         start_at = 0
         while True:
@@ -194,19 +224,31 @@ def fetch_qics_worklogs(epics):
                 comment = _adf_text(w.get("comment"))
                 match = QICS_MARKER.search(comment)
                 if match:
-                    found[match.group(1)] = Worklog(
+                    worklog = Worklog(
                         id=str(w["id"]), epic=epic,
                         started=datetime.strptime(w["started"], JIRA_STARTED_FORMAT),
                         hours=w["timeSpentSeconds"] / 3600, comment=comment, qics_id=match.group(1))
+                    if worklog.qics_id in found:
+                        duplicates.append((found[worklog.qics_id], worklog))
+                    else:
+                        found[worklog.qics_id] = worklog
             start_at += len(worklogs)
             if not worklogs or start_at >= page.get("total", 0):
                 break
-    return found
+    return found, duplicates
 
 
-def plan_sync(rows, config, existing):
-    """Compare Qics rows with the existing Qics worklogs and return what has to change."""
+def plan_sync(rows, config, existing, duplicates=()):
+    """Compare Qics rows with the existing Qics worklogs and return what has to change.
+
+    duplicates is the list from fetch_qics_worklogs; the extra copies count as missing. When a copy
+    is already on the epic its row maps to, that copy is kept instead of the first one found.
+    """
     plan = SyncPlan()
+    existing = dict(existing)
+    extras = defaultdict(list)
+    for kept, extra in duplicates:
+        extras[kept.qics_id].append(extra)
     imported = []
 
     def skip(reason, row):
@@ -225,6 +267,11 @@ def plan_sync(rows, config, existing):
     for row in imported:
         epic = config.budgets[row.budget]
         old = existing.get(row.id)
+        if old is not None and old.epic != epic:
+            on_epic = next((w for w in extras[row.id] if w.epic == epic), None)
+            if on_epic is not None:
+                extras[row.id] = [old if w is on_epic else w for w in extras[row.id]]
+                existing[row.id] = old = on_epic
         if old is None:
             plan.create.append((epic, row))
         elif old.epic != epic:
@@ -242,6 +289,10 @@ def plan_sync(rows, config, existing):
         for qics_id, w in existing.items():
             if qics_id not in ids and first <= w.started.astimezone(TIMEZONE).date() <= last:
                 plan.missing.append(w)
+    for qics_id, copies in extras.items():
+        for extra in copies:
+            plan.duplicates.append((existing[qics_id], extra))
+            plan.missing.append(extra)
     return plan
 
 
@@ -283,9 +334,10 @@ def apply_sync(plan, delete_missing):
         sys.exit(1)
 
 
-def print_report(plan, applied):
-    """Print per epic what is done, the hours per week, and the skipped totals."""
-    epics = defaultdict(lambda: {"create": 0, "update": 0, "move": 0, "unchanged": 0, "missing": 0})
+def print_report(plan, applied, delete_missing=False):
+    """Print per epic what is done, the missing worklogs, the hours per week, duplicates and skipped totals."""
+    epics = defaultdict(lambda: {"create": 0, "update": 0, "move": 0, "unchanged": 0, "missing": 0,
+                                 "missing_hours": 0.0})
     weeks = defaultdict(lambda: defaultdict(float))
 
     def week_hours(epic, started, hours):
@@ -306,14 +358,25 @@ def print_report(plan, applied):
         week_hours(w.epic, w.started, w.hours)
     for w in plan.missing:
         epics[w.epic]["missing"] += 1
+        epics[w.epic]["missing_hours"] += w.hours
 
     verb = "Done" if applied else "Planned"
+    if applied and delete_missing:
+        missing_fate = "deleted"
+    else:
+        missing_fate = "kept (still counted in Jira); run with --apply --delete-missing to remove"
     for epic in sorted(epics):
         c = epics[epic]
         print(f"{epic}: {verb} {c['create']} create, {c['update']} update, {c['move']} move, "
-              f"{c['unchanged']} unchanged, {c['missing']} missing in the export")
+              f"{c['unchanged']} unchanged")
+        if c["missing"]:
+            print(f"  {c['missing']} missing in the export ({c['missing_hours']:g} h): {missing_fate}")
         for week in sorted(weeks[epic], key=lambda k: (k[-4:], k[:3])):
             print(f"  {week}: {weeks[epic][week]:g} h")
+    if plan.duplicates:
+        print("Duplicates (the extra copy counts as missing):")
+        for kept, extra in plan.duplicates:
+            print(f"  duplicate Qics #{kept.qics_id} on {kept.epic} and {extra.epic}")
     if plan.skipped:
         print("Skipped:")
         for reason, hours in plan.skipped.items():
@@ -338,14 +401,15 @@ def main(argv):
     config = load_hours_config(args.config)
     rows = read_qics_rows(args.export)
     try:
-        existing = fetch_qics_worklogs(sorted(set(config.budgets.values())))
+        keys = sorted(set(config.budgets.values()) | set(find_qics_issue_keys()))
+        existing, duplicates = fetch_qics_worklogs(keys)
     except requests.RequestException as e:
         print(f"Error: could not read worklogs from Jira: {e}", file=sys.stderr)
         sys.exit(1)
-    plan = plan_sync(rows, config, existing)
+    plan = plan_sync(rows, config, existing, duplicates)
     if args.apply:
         apply_sync(plan, args.delete_missing)
-    print_report(plan, applied=args.apply)
+    print_report(plan, applied=args.apply, delete_missing=args.delete_missing)
 
 
 if __name__ == "__main__":
