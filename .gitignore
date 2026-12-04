@@ -6,6 +6,9 @@ publish-gantt.sh
 
 # Generated output
 plannings/
+!demo/plannings/
+demo/plannings/*
+!demo/plannings/gantt.html
 *.csv
 /*.html
 

@@ -7,7 +7,8 @@
 - compare plans over time; and
 - calculate the team's historical hours per story point.
 
-A preview of what a generated Gantt chart looks like can be viewed [here](documentation/example-gantt.png).
+A preview of what a generated Gantt chart looks like can be viewed 
+[here](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html).
 
 **Note:** We currently do not support on-premise Jira (yet), as it seems to offer different APIs.
 

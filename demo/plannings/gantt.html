@@ -1,0 +1,2910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gantt Chart — 2026-11-13</title>
+<link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.css">
+<style>
+  body { font-family: sans-serif; margin: 20px; }
+  /* Keep bar colours and row backgrounds when printing / saving as PDF */
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  #gantt_here { width: 100%; height: calc(100vh - 150px); }
+  .gantt_task_line.task-done { opacity: 0.45; filter: grayscale(60%); }
+  .gantt_task_line.task-done .gantt_task_content { text-decoration: line-through; }
+  .gantt_row.task-done-row { color: #999; }
+  .gantt_task_line .gantt_task_progress { background: rgba(0, 0, 0, 0.3); }
+  #mouse-ruler { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }
+  .weekend { background: #f0f0f0; }
+  .today-marker .gantt_marker_content { background: #e33; color: #fff; font-size: 11px; padding: 2px 6px; }
+  .today-marker { background: #e33; }
+  #toolbar { margin-bottom: 12px; display: flex; align-items: center; gap: 16px; }
+  #toolbar .zoom-buttons { display: flex; gap: 4px; }
+  #toolbar button {
+    padding: 5px 14px; border: 1px solid #ccc; border-radius: 4px;
+    background: #fff; cursor: pointer; font-size: 13px;
+  }
+  #toolbar button:hover { background: #e8e8e8; }
+  #toolbar button.active { background: #4e79a7; color: #fff; border-color: #4e79a7; }
+  #toolbar button:disabled { cursor: wait; color: #888; background: #f4f4f4; }
+  /* A failed refresh: one line under the refresh button, cut off with … ; its tooltip has the whole message */
+  #refresh-error { display: flex; align-items: center; gap: 6px; margin: -6px 0 10px; font-size: 12px; color: #c33; }
+  #refresh-error[hidden] { display: none; }
+  #refresh-error-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #refresh-error-close {
+    flex: none; padding: 0 4px; border: none; background: none; color: #c33;
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  #refresh-error-close:hover { color: #900; }
+  /* Covers the page while a refresh from Jira runs; the page reloads when it is done */
+  #refresh-overlay {
+    position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(255, 255, 255, 0.7); color: #333; font-size: 14px; cursor: wait;
+  }
+  #refresh-overlay[hidden] { display: none; }
+  #refresh-overlay .spinner {
+    width: 44px; height: 44px; border: 4px solid #d5dfeb; border-top-color: #4e79a7;
+    border-radius: 50%; animation: refresh-spin 0.8s linear infinite;
+  }
+  @keyframes refresh-spin { to { transform: rotate(360deg); } }
+  /* Marks a member the planner picked; the soft blue of the toolbar, quiet next to the grey label */
+  .auto-badge {
+    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #c9d7e8; border-radius: 7px;
+    background: #eaf0f7; color: #3d6491; font-size: 9px; font-weight: 600; line-height: 12px;
+    letter-spacing: 0.3px; text-transform: uppercase; vertical-align: 1px; cursor: help;
+  }
+  /* Days since a story was created; neutral grey so it reads as information, not as a warning */
+  .age-badge {
+    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #d6d6d6; border-radius: 7px;
+    background: #f2f2f2; color: #555; font-size: 9px; font-weight: 600; line-height: 12px;
+    vertical-align: 1px; cursor: help;
+  }
+  /* Days since a story started in the implementation status */
+  .impl-badge {
+    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #b9dcc4; border-radius: 7px;
+    background: #ebf6ee; color: #2f6b42; font-size: 9px; font-weight: 600; line-height: 12px;
+    vertical-align: 1px; cursor: help;
+  }
+  /* Longer in implementation than the estimate */
+  .impl-badge.impl-over { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  /* A [[badges]] pill on an epic row, in a light and a dark shade of the color of the badge */
+  .field-badge {
+    display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--badge-color) 55%, #fff);
+    background: color-mix(in srgb, var(--badge-color) 15%, #fff);
+    color: color-mix(in srgb, var(--badge-color) 65%, #000);
+    font-size: 9px; font-weight: 600; line-height: 12px; letter-spacing: 0.3px;
+    text-transform: uppercase; vertical-align: 1px; cursor: help;
+  }
+  /* Story points in the Points column; the green of the impl badge */
+  .points-badge {
+    display: inline-block; min-width: 14px; padding: 0 6px; border: 1px solid #b9dcc4; border-radius: 8px;
+    background: #ebf6ee; color: #2f6b42; font-size: 11px; font-weight: 600; line-height: 16px;
+    text-align: center; vertical-align: middle;
+  }
+  .points-badge.points-over { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  .gantt_row.task-done-row .points-badge { opacity: 0.6; }
+  /* Epic rows stand out from their stories */
+  #gantt_here .gantt_row.epic-row, #gantt_here .gantt_task_row.epic-row { background: #eef2f7; }
+  .gantt_row.epic-row { font-weight: 600; }
+  /* A darker shade of the blue-grey epic row background */
+  .gantt_row.epic-row .points-badge { border-color: #52677f; background: #52677f; color: #fff; }
+  /* A space row is a section heading above its epics, one shade darker than an epic row */
+  #gantt_here .gantt_row.space-row, #gantt_here .gantt_task_row.space-row { background: #dde4ec; }
+  .gantt_row.space-row { font-weight: 700; color: #34495e; }
+  .gantt_row.space-row .gantt_cell:first-child span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+  .gantt_row.space-row .points-badge { border-color: #34495e; background: #34495e; color: #fff; }
+  img.type-icon.space-avatar { border-radius: 3px; }
+  /* In the timeline a space is a thin line under the bars of its epics, not a bar of its own */
+  .gantt_task_line.space-bar { background: transparent; border: none; box-shadow: none; }
+  .gantt_task_line.space-bar .gantt_task_progress_wrapper,
+  .gantt_task_line.space-bar .gantt_task_content { display: none; }
+  .gantt_task_line.space-bar::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
+    border-radius: 2px; background: #8a9bb0;
+  }
+  #show-done-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  #today-button { margin-left: auto; }
+  #search-wrap { position: relative; }
+  #search-input {
+    padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px;
+    font-size: 13px; min-width: 220px;
+  }
+  #search-input:focus { outline: none; border-color: #4e79a7; }
+  /* While the search box has text, it and the rows it found have a frame in the search color */
+  #search-input.searching { border-color: #9c27b0; box-shadow: 0 0 0 1px #9c27b0; }
+  /* Under the search box, so a longer count does not move the box */
+  #search-count { position: absolute; top: 100%; right: 0; margin-top: 2px; font-size: 12px; color: #666; white-space: nowrap; }
+  #member-filter { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+  #member-filter .filter-label { color: #666; margin-right: 4px; }
+  .member-badge {
+    padding: 3px 10px; border: 1px solid #ccc; border-radius: 12px;
+    background: #fff; cursor: pointer; font-size: 12px;
+  }
+  .member-badge:hover { background: #e8e8e8; }
+  .member-badge.active { background: #4e79a7; color: #fff; border-color: #4e79a7; }
+  .member-badge .count { margin-left: 4px; opacity: 0.7; }
+  #member-clear { border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }
+  .gantt_task_line.search-dim { opacity: 0.2; }
+  .gantt_row.search-dim-row { opacity: 0.45; }
+  /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
+  #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid #9c27b0;
+  }
+  #gantt_here .gantt_row.search-match-row::after { border-right: none; }
+  #gantt_here .gantt_task_row.search-match-row::after { border-left: none; }
+  #gantt_here .gantt_row.change-new-row, #gantt_here .gantt_task_row.change-new-row { background: #fff3bf; }
+  /* The row under the mouse darkens in the grid and in the timeline. The row colors above have the
+     #gantt_here prefix, so they win over the grey hover of dhtmlx, and this layer darkens them. */
+  #gantt_here { --dhx-gantt-base-colors-hover-color: var(--dhx-gantt-task-row-background); }
+  /* The date row of the header has a line of marks under the date: holidays and days off. dhtmlx gives
+     the rows of the header the same height, so the date row, the last one, takes what the row above leaves. */
+  #gantt_here .gantt_task_scale { display: flex; flex-direction: column; }
+  #gantt_here .gantt_task_scale .gantt_scale_line { height: auto !important; flex: 1 1 auto; }
+  #gantt_here .gantt_task_scale .gantt_scale_line:not(:last-child) { flex: 0 0 24px; line-height: 24px !important; }
+  #gantt_here .gantt_task_scale .gantt_scale_line:last-child { line-height: normal !important; }
+  #gantt_here .gantt_scale_line:last-child .gantt_scale_cell { height: 100%; }
+  #gantt_here .gantt_scale_line:last-child .gantt_scale_cell > span { display: block; height: 100%; }
+  .marked-cell { position: relative; height: 100%; }
+  .marked-label { line-height: 16px; padding-top: 2px; }
+  .marked-marks { display: flex; justify-content: center; align-items: center; height: 16px; }
+  .holiday-flag { color: #c62828; }
+  .holiday-count { font-size: 10px; color: #c62828; font-weight: 600; margin: 0 3px 0 1px; }
+  .holiday-text { font-size: 9px; font-weight: 700; letter-spacing: 0.3px; line-height: 13px; }
+  .off-avatar { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+    border-radius: 50%; border: 1px solid #fff; box-sizing: border-box; color: #fff; font-size: 8px;
+    font-weight: 700; letter-spacing: -0.2px; text-transform: none; line-height: 1; }
+  .off-avatar + .off-avatar, .holiday-flag + .off-avatar { margin-left: -4px; }
+  .holiday-flag + .off-avatar { margin-left: 2px; }
+  .off-avatar.off-more { background: #888; }
+  /* A long absence: a bar across its days, one lane for each absence at the same time */
+  .off-bar { position: absolute; left: -1px; right: -1px; height: 9px; color: #fff; font-size: 7px; font-weight: 700;
+    line-height: 9px; padding-left: 4px; text-align: left; text-transform: none; overflow: hidden; }
+  .off-bar.bar-first { left: 2px; border-radius: 5px 0 0 5px; }
+  .off-bar.bar-last { right: 2px; border-radius: 0 5px 5px 0; }
+  .off-bar.bar-first.bar-last { border-radius: 5px; }
+  /* The info popup has the look of the dhtmlx tooltip (class gantt_tooltip); the page places it */
+  #task-popup { position: fixed; z-index: 10001; pointer-events: none; }
+  #task-popup:not(.shown) { display: none; }
+  #gantt_here .gantt_row.row-hover, #gantt_here .gantt_task_row.row-hover {
+    background-image: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07)) !important;
+  }
+  .gantt_row.change-removed-row { color: #999; text-decoration: line-through; }
+  .gantt_task_line.change-removed { opacity: 0.5; }
+  .gantt_task_line.roadmap-epic { opacity: 0.75;
+    background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.45) 0 6px, transparent 6px 12px); }
+  .gantt_task_line.no-bar { display: none; }
+  .gantt_task_line.change-late { box-shadow: 0 0 0 2px #f2c200, 0 0 6px 3px color-mix(in srgb, #f2c200 60%, transparent); }
+  .gantt_task_line.due-late { box-shadow: 0 0 0 2px #d62728; animation: due-late-glow 0.5s ease-in-out infinite; }
+  @keyframes due-late-glow {
+    0%, 100% { box-shadow: 0 0 0 2px #d62728, 0 0 2px 1px color-mix(in srgb, #d62728 30%, transparent); }
+    50% { box-shadow: 0 0 0 2px #d62728, 0 0 8px 4px color-mix(in srgb, #d62728 60%, transparent); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gantt_task_line.due-late { animation: none; }
+  }
+  .delta-up { color: #c62828; font-weight: 600; }
+  .delta-down { color: #2e7d32; font-weight: 600; }
+  .due-marker { position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
+    transform: rotate(45deg); z-index: 2; }
+  /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
+  .baseline-bar { position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
+    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }
+  #compare-plan-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  #compare-plan-wrap[hidden] { display: none; }
+  #compare-plan { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }
+  #compare-plan.comparing { border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }
+  #changes-summary[hidden] { display: none; }
+  #changes-summary, #trend { margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }
+  #changes-summary h3, #trend h3 { margin: 4px 0 8px; }
+  #changes-summary ul { margin: 6px 0; }
+  #changes-summary details, #trend details { margin: 2px 0 6px; font-size: 13px; }
+  #trend-svg { width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }
+  #trend-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
+  #trend-svg .axis { font-size: 11px; fill: #666; }
+  #trend-svg .diagonal { stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }
+  #trend-svg polyline { fill: none; stroke-width: 2; }
+  #trend-svg .whole-plan polyline { stroke-width: 3; }
+  #trend-svg circle { stroke: #fff; stroke-width: 2; }
+  #trend-svg .trend-series { transition: opacity 0.15s; }
+  #trend-svg.highlighting .trend-series { opacity: 0.15; }
+  #trend-svg.highlighting .trend-series.active { opacity: 1; }
+  #trend-legend { margin: 8px 0; font-size: 13px; }
+  .trend-legend-item { display: inline-flex; align-items: center; margin-right: 16px; cursor: default; }
+  .trend-legend-item .swatch { display: inline-block; width: 14px; height: 3px; margin-right: 6px; }
+  .trend-help { font-size: 13px; color: #555; margin: 0; }
+  #trend table { border-collapse: collapse; margin-top: 6px; }
+  #trend th, #trend td { border: 1px solid #ddd; padding: 4px 10px; text-align: left; }
+  /* The colors of the space rows of the chart */
+  #trend tr.space-row th {
+    background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+  }
+  #trend tr.whole-plan-row td { font-weight: 700; }
+  .type-icon { margin-right: 5px; }
+  img.type-icon { width: 16px; height: 16px; vertical-align: -3px; }
+  .tree-buttons { margin-left: 12px; }
+  .tree-buttons button {
+    padding: 1px 8px; margin-right: 4px; border: 1px solid #ccc; border-radius: 4px;
+    background: #fff; cursor: pointer; font-size: 11px;
+  }
+  .tree-buttons button:hover { background: #e8e8e8; }
+  #gantt_here .gantt_row.status-color-0, #gantt_here .gantt_task_row.status-color-0 { background: #ffcccc; }
+  .gantt_row.badge-stripe-0 .gantt_cell:first-child { padding-left: 6px; box-shadow: inset 4px 0 0 #d9a520; }
+</style>
+</head>
+<body>
+<h2>Gantt Chart — 2026-11-13</h2>
+<div id="toolbar">
+  <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
+  <div class="zoom-buttons">
+    <button onclick="chooseZoom('day')">Day</button>
+    <button onclick="chooseZoom('week')">Week</button>
+    <button onclick="chooseZoom('month')">Month</button>
+    <button onclick="chooseZoom('quarter')">Quarter</button>
+    <button onclick="chooseZoom(null)">Fit All</button>
+  </div>
+  <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
+    Compare with plan
+    <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
+  </label>
+  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <div id="search-wrap">
+    <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
+    <span id="search-count"></span>
+  </div>
+</div>
+<div id="refresh-error" hidden role="alert">
+  <span id="refresh-error-text"></span>
+  <button id="refresh-error-close" title="Close" aria-label="Close"
+    onclick="document.getElementById('refresh-error').hidden = true">&times;</button>
+</div>
+<div id="member-filter"></div>
+<div id="refresh-overlay" hidden role="status" aria-live="polite">
+  <div class="spinner"></div>
+  <div>Fetching the stories from Jira…</div>
+</div>
+<script>
+// The refresh button works only on the page of "jira_smurf.py serve", which runs on this computer
+if (location.protocol.startsWith("http") && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+  document.getElementById("refresh-button").hidden = false;
+}
+// The error of a failed refresh. For an HTML page, the message is its title and the detail its text.
+function refreshError(response, text) {
+  const isHtml = (response.headers.get("Content-Type") || "").includes("html") || /^\s*</.test(text);
+  if (!isHtml) return new Error(text || response.statusText);
+  const page = new DOMParser().parseFromString(text, "text/html");
+  let body = "";
+  if (page.body) {
+    page.body.querySelectorAll("script, style").forEach(element => element.remove());
+    // A space after each element keeps the words of two blocks, such as a heading and a paragraph, apart
+    page.body.querySelectorAll("*").forEach(element => element.after(" "));
+    body = page.body.textContent.replace(/\s+/g, " ").trim();
+  }
+  const title = page.title.trim();
+  const error = new Error(title || body || response.status + " " + response.statusText);
+  error.detail = title ? body : "";
+  return error;
+}
+function refreshChart() {
+  const button = document.getElementById("refresh-button");
+  const errorLine = document.getElementById("refresh-error");
+  const errorText = document.getElementById("refresh-error-text");
+  const overlay = document.getElementById("refresh-overlay");
+  button.disabled = true;
+  button.textContent = "Refreshing…";
+  errorLine.hidden = true;
+  overlay.hidden = false;
+  fetch("refresh", {method: "POST", headers: {"X-Jira-Smurf": "refresh"}})
+    .then(response => response.text().then(text => {
+      if (!response.ok) throw refreshError(response, text);
+      location.reload();
+    }))
+    .catch(error => {
+      overlay.hidden = true;
+      button.disabled = false;
+      button.textContent = "Refresh from Jira";
+      const message = "Refresh failed: " + error.message.replace(/\s+/g, " ").trim();
+      errorText.textContent = message;
+      errorText.title = error.detail ? message + "\n\n" + error.detail : message;
+      errorLine.hidden = false;
+    });
+}
+</script>
+<div id="gantt_here"></div>
+<div id="changes-summary" hidden></div>
+<div id="trend">
+<h3>Planned end date per run</h3>
+<p class="trend-help">Each line is an epic. A flat line means its planned end did not move.
+A rising line means it moved later. The gray diagonal shows where the planned end equals the run date.</p>
+<div id="trend-legend"><span class="trend-legend-item" data-epic="(No Epic)"><span class="swatch" style="background:#4e79a7"></span>(No Epic)</span><span class="trend-legend-item" data-epic="Invoice export"><span class="swatch" style="background:#f28e2b"></span>Invoice export</span><span class="trend-legend-item" data-epic="Mobile layout"><span class="swatch" style="background:#e15759"></span>Mobile layout</span><span class="trend-legend-item" data-epic="Customer sign-up"><span class="swatch" style="background:#76b7b2"></span>Customer sign-up</span><span class="trend-legend-item" data-epic="Shopping cart"><span class="swatch" style="background:#59a14f"></span>Shopping cart</span><span class="trend-legend-item" data-epic="Loyalty programme"><span class="swatch" style="background:#edc948"></span>Loyalty programme</span><span class="trend-legend-item" data-epic="Product search"><span class="swatch" style="background:#b07aa1"></span>Product search</span><span class="trend-legend-item" data-epic="Whole plan"><span class="swatch" style="background:#333"></span>Whole plan</span></div>
+<svg id="trend-svg" viewBox="0 0 900 420" role="img" aria-label="Planned end date of each epic at each run"><line class="grid" x1="90" x2="880" y1="280.3" y2="280.3"/><text class="axis" x="82" y="284.3" text-anchor="end">2026-11</text><line class="grid" x1="90" x2="880" y1="190.5" y2="190.5"/><text class="axis" x="82" y="194.5" text-anchor="end">2026-12</text><line class="grid" x1="90" x2="880" y1="97.8" y2="97.8"/><text class="axis" x="82" y="101.8" text-anchor="end">2027-01</text><line class="grid" x1="654.3" x2="654.3" y1="20" y2="370"/><text class="axis" x="654.3" y="388" text-anchor="middle">2026-11</text><text class="axis" x="485" y="414" text-anchor="middle">Run date</text><line class="diagonal" x1="90.0" y1="370.0" x2="880.0" y2="244.4"/><g class="trend-series " data-epic="(No Epic)"><polyline points="90.0,256.3 353.3,103.8 616.7,46.9 823.6,43.9 880.0,43.9" stroke="#4e79a7"><title>(No Epic)</title></polyline><circle cx="90.0" cy="256.3" r="4" fill="#4e79a7"><title>(No Epic)
+Run 2026-10-02: planned end 2026-11-09</title></circle><circle cx="353.3" cy="103.8" r="4" fill="#4e79a7"><title>(No Epic)
+Run 2026-10-16: planned end 2026-12-30</title></circle><circle cx="616.7" cy="46.9" r="4" fill="#4e79a7"><title>(No Epic)
+Run 2026-10-30: planned end 2027-01-18</title></circle><circle cx="823.6" cy="43.9" r="4" fill="#4e79a7"><title>(No Epic)
+Run 2026-11-10: planned end 2027-01-19</title></circle><circle cx="880.0" cy="43.9" r="4" fill="#4e79a7"><title>(No Epic)
+Run 2026-11-13: planned end 2027-01-19</title></circle></g><g class="trend-series " data-epic="Invoice export"><polyline points="90.0,277.3 353.3,256.3 616.7,193.5 823.6,166.6 880.0,151.6" stroke="#f28e2b"><title>Invoice export</title></polyline><circle cx="90.0" cy="277.3" r="4" fill="#f28e2b"><title>Invoice export
+Run 2026-10-02: planned end 2026-11-02</title></circle><circle cx="353.3" cy="256.3" r="4" fill="#f28e2b"><title>Invoice export
+Run 2026-10-16: planned end 2026-11-09</title></circle><circle cx="616.7" cy="193.5" r="4" fill="#f28e2b"><title>Invoice export
+Run 2026-10-30: planned end 2026-11-30</title></circle><circle cx="823.6" cy="166.6" r="4" fill="#f28e2b"><title>Invoice export
+Run 2026-11-10: planned end 2026-12-09</title></circle><circle cx="880.0" cy="151.6" r="4" fill="#f28e2b"><title>Invoice export
+Run 2026-11-13: planned end 2026-12-14</title></circle></g><g class="trend-series " data-epic="Mobile layout"><polyline points="90.0,277.3 353.3,247.4 616.7,187.5 823.6,160.6 880.0,145.6" stroke="#e15759"><title>Mobile layout</title></polyline><circle cx="90.0" cy="277.3" r="4" fill="#e15759"><title>Mobile layout
+Run 2026-10-02: planned end 2026-11-02</title></circle><circle cx="353.3" cy="247.4" r="4" fill="#e15759"><title>Mobile layout
+Run 2026-10-16: planned end 2026-11-12</title></circle><circle cx="616.7" cy="187.5" r="4" fill="#e15759"><title>Mobile layout
+Run 2026-10-30: planned end 2026-12-02</title></circle><circle cx="823.6" cy="160.6" r="4" fill="#e15759"><title>Mobile layout
+Run 2026-11-10: planned end 2026-12-11</title></circle><circle cx="880.0" cy="145.6" r="4" fill="#e15759"><title>Mobile layout
+Run 2026-11-13: planned end 2026-12-16</title></circle></g><g class="trend-series " data-epic="Customer sign-up"><polyline points="90.0,358.0 353.3,316.2 616.7,250.3 823.6,232.4 880.0,226.4" stroke="#76b7b2"><title>Customer sign-up</title></polyline><circle cx="90.0" cy="358.0" r="4" fill="#76b7b2"><title>Customer sign-up
+Run 2026-10-02: planned end 2026-10-06</title></circle><circle cx="353.3" cy="316.2" r="4" fill="#76b7b2"><title>Customer sign-up
+Run 2026-10-16: planned end 2026-10-20</title></circle><circle cx="616.7" cy="250.3" r="4" fill="#76b7b2"><title>Customer sign-up
+Run 2026-10-30: planned end 2026-11-11</title></circle><circle cx="823.6" cy="232.4" r="4" fill="#76b7b2"><title>Customer sign-up
+Run 2026-11-10: planned end 2026-11-17</title></circle><circle cx="880.0" cy="226.4" r="4" fill="#76b7b2"><title>Customer sign-up
+Run 2026-11-13: planned end 2026-11-19</title></circle></g><g class="trend-series " data-epic="Shopping cart"><polyline points="90.0,292.2 353.3,265.3 616.7,211.5 823.6,190.5 880.0,163.6" stroke="#59a14f"><title>Shopping cart</title></polyline><circle cx="90.0" cy="292.2" r="4" fill="#59a14f"><title>Shopping cart
+Run 2026-10-02: planned end 2026-10-28</title></circle><circle cx="353.3" cy="265.3" r="4" fill="#59a14f"><title>Shopping cart
+Run 2026-10-16: planned end 2026-11-06</title></circle><circle cx="616.7" cy="211.5" r="4" fill="#59a14f"><title>Shopping cart
+Run 2026-10-30: planned end 2026-11-24</title></circle><circle cx="823.6" cy="190.5" r="4" fill="#59a14f"><title>Shopping cart
+Run 2026-11-10: planned end 2026-12-01</title></circle><circle cx="880.0" cy="163.6" r="4" fill="#59a14f"><title>Shopping cart
+Run 2026-11-13: planned end 2026-12-10</title></circle></g><g class="trend-series " data-epic="Loyalty programme"><polyline points="353.3,20.0 616.7,20.0 823.6,20.0 880.0,20.0" stroke="#edc948"><title>Loyalty programme</title></polyline><circle cx="353.3" cy="20.0" r="4" fill="#edc948"><title>Loyalty programme
+Run 2026-10-16: planned end 2027-01-27</title></circle><circle cx="616.7" cy="20.0" r="4" fill="#edc948"><title>Loyalty programme
+Run 2026-10-30: planned end 2027-01-27</title></circle><circle cx="823.6" cy="20.0" r="4" fill="#edc948"><title>Loyalty programme
+Run 2026-11-10: planned end 2027-01-27</title></circle><circle cx="880.0" cy="20.0" r="4" fill="#edc948"><title>Loyalty programme
+Run 2026-11-13: planned end 2027-01-27</title></circle></g><g class="trend-series " data-epic="Product search"><polyline points="90.0,247.4 353.3,124.7 616.7,67.9 823.6,46.9 880.0,61.9" stroke="#b07aa1"><title>Product search</title></polyline><circle cx="90.0" cy="247.4" r="4" fill="#b07aa1"><title>Product search
+Run 2026-10-02: planned end 2026-11-12</title></circle><circle cx="353.3" cy="124.7" r="4" fill="#b07aa1"><title>Product search
+Run 2026-10-16: planned end 2026-12-23</title></circle><circle cx="616.7" cy="67.9" r="4" fill="#b07aa1"><title>Product search
+Run 2026-10-30: planned end 2027-01-11</title></circle><circle cx="823.6" cy="46.9" r="4" fill="#b07aa1"><title>Product search
+Run 2026-11-10: planned end 2027-01-18</title></circle><circle cx="880.0" cy="61.9" r="4" fill="#b07aa1"><title>Product search
+Run 2026-11-13: planned end 2027-01-13</title></circle></g><g class="trend-series whole-plan" data-epic="Whole plan"><polyline points="90.0,247.4 353.3,20.0 616.7,20.0 823.6,20.0 880.0,20.0" stroke="#333"><title>Whole plan</title></polyline><circle cx="90.0" cy="247.4" r="4" fill="#333"><title>Whole plan
+Run 2026-10-02: planned end 2026-11-12</title></circle><circle cx="353.3" cy="20.0" r="4" fill="#333"><title>Whole plan
+Run 2026-10-16: planned end 2027-01-27</title></circle><circle cx="616.7" cy="20.0" r="4" fill="#333"><title>Whole plan
+Run 2026-10-30: planned end 2027-01-27</title></circle><circle cx="823.6" cy="20.0" r="4" fill="#333"><title>Whole plan
+Run 2026-11-10: planned end 2027-01-27</title></circle><circle cx="880.0" cy="20.0" r="4" fill="#333"><title>Whole plan
+Run 2026-11-13: planned end 2027-01-27</title></circle></g></svg>
+<details><summary>Show as table</summary><table><tr><th>Epic</th><th>Planned end 2026-11-10</th><th>Latest planned end</th><th>Moved</th></tr><tr><td>(No Epic)</td><td>2027-01-19</td><td>2027-01-19</td><td>no change</td></tr><tr class="space-row"><th colspan="4">Billing</th></tr><tr><td>Invoice export</td><td>2026-12-09</td><td>2026-12-14</td><td>+3 working days</td></tr><tr><td>Mobile layout</td><td>2026-12-11</td><td>2026-12-16</td><td>+3 working days</td></tr><tr class="space-row"><th colspan="4">Webshop</th></tr><tr><td>Customer sign-up</td><td>2026-11-17</td><td>2026-11-19</td><td>+2 working days</td></tr><tr><td>Shopping cart</td><td>2026-12-01</td><td>2026-12-10</td><td>+7 working days</td></tr><tr><td>Loyalty programme</td><td>2027-01-27</td><td>2027-01-27</td><td>no change</td></tr><tr><td>Product search</td><td>2027-01-18</td><td>2027-01-13</td><td>−3 working days</td></tr><tr class="whole-plan-row"><td>Whole plan</td><td>2027-01-27</td><td>2027-01-27</td><td>no change</td></tr></table></details>
+</div>
+<script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
+<script>
+gantt.plugins({ marker: true });
+var WORKDAYS = new Set([1, 2, 3, 4, 5]);  // the days of the week that are workdays, as numbers of Date.getDay()
+var typeIconImages = {"https://example.atlassian.net/icons/story.svg": "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Crect%20width%3D%2716%27%20height%3D%2716%27%20rx%3D%273%27%20fill%3D%27%2363ba3c%27/%3E%3Cpath%20d%3D%27M5%204h6v8l-3-2-3%202z%27%20fill%3D%27%23fff%27/%3E%3C/svg%3E", "https://example.atlassian.net/icons/bug.svg": "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Crect%20width%3D%2716%27%20height%3D%2716%27%20rx%3D%273%27%20fill%3D%27%23e5493a%27/%3E%3Ccircle%20cx%3D%278%27%20cy%3D%278%27%20r%3D%273.5%27%20fill%3D%27%23fff%27/%3E%3C/svg%3E", "https://example.atlassian.net/icons/task.svg": "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Crect%20width%3D%2716%27%20height%3D%2716%27%20rx%3D%273%27%20fill%3D%27%234bade8%27/%3E%3Cpath%20d%3D%27M4.5%208.5l2.3%202.3%204.7-5%27%20stroke%3D%27%23fff%27%20stroke-width%3D%272%27%20fill%3D%27none%27/%3E%3C/svg%3E", "https://example.atlassian.net/icons/epic.svg": "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Crect%20width%3D%2716%27%20height%3D%2716%27%20rx%3D%273%27%20fill%3D%27%23904ee2%27/%3E%3Cpath%20d%3D%27M9%203L5%209h3l-1%204%204-6H8z%27%20fill%3D%27%23fff%27/%3E%3C/svg%3E"};  // {icon address: data URI} of the issue type icons from Jira
+var showChanges = false;  // true while a plan is picked in the Compare with plan list
+function signed(value, unit) {
+  var number = Math.round(Math.abs(value) * 10) / 10;
+  return (value > 0 ? "+" : "−") + number + unit;
+}
+var MOVED_ROUNDING = 1;  // the Moved column rounds to a multiple of this many working days
+// "NEW" for a story that is not in the baseline, or the working days its end date moved.
+function movedText(task) {
+  if (!showChanges) return "";
+  if (task.is_new) return "<span class='delta-up'>NEW</span>";
+  var moved = Math.round((task.moved_days || 0) / MOVED_ROUNDING) * MOVED_ROUNDING;
+  if (!moved) return "";
+  var cls = moved > 0 ? "delta-up" : "delta-down";
+  return "<span class='" + cls + "'>" + signed(moved, "d") + "</span>";
+}
+// The plans before today, newest first: {date, stories: {key: [start, end, progress, total hours,
+// remaining hours, status]}}. End is the moment the work is done. A date without a time is at 00:00.
+var earlierPlans = [{"date":"2026-11-10","stories":{"SHOP-11":["2026-09-07","2026-09-15",1.0,40.0,0,"Done"],"SHOP-12":["2026-09-15","2026-09-24",1.0,24.0,0,"Done"],"SHOP-13":["2026-09-16","2026-09-22",1.0,16.0,0,"Done"],"SHOP-14":["2026-11-08 19:36","2026-11-10 19:36",0.8,16.0,3.1999999999999993,"Code Review"],"SHOP-15":["2026-11-05 21:12","2026-11-17 05:12",0.4,64.0,38.4,"Implementation"],"SHOP-21":["2026-09-24","2026-10-06",1.0,40.0,0,"Done"],"SHOP-22":["2026-10-06","2026-10-15",1.0,24.0,0,"Done"],"SHOP-23":["2026-11-08 19:36","2026-11-12 19:36",0.4,24.0,14.399999999999999,"Implementation"],"SHOP-24":["2026-11-12 19:36","2026-11-17 19:36",0.0,24.0,24.0,"To Do"],"SHOP-25":["2026-11-10 19:36","2026-11-16 01:36",0.0,24.0,24.0,"To Do"],"SHOP-26":["2026-11-16 01:36","2026-11-26 07:36",0.0,64.0,64.0,"To Do"],"SHOP-27":["2026-11-26 07:36","2026-12-01 07:36",0.0,24.0,24.0,"To Do"],"SHOP-31":["2026-10-13","2026-10-29",1.0,40.0,0,"Done"],"SHOP-32":["2026-11-12 11:01","2026-11-19 14:48",0.050000000000000155,24.0,22.799999999999997,"Ready for Development"],"SHOP-33":["2026-11-19 14:48","2026-12-08 14:48",0.0,64.0,64.0,"To Do"],"SHOP-34":["2026-11-19 14:48","2026-11-26 14:48",0.0,24,24.0,"To Do"],"SHOP-35":["2026-11-26 07:36","2026-12-03 13:36",0.0,40.0,40.0,"To Do"],"SHOP-36":["2026-11-26 14:48","2026-12-09 06:48",0.0,40.0,40.0,"To Do"],"SHOP-41":["2026-10-01","2026-10-09",1.0,16.0,0,"Done"],"SHOP-42":["2026-12-03 13:36","2026-12-10 19:36",0.0,40.0,40.0,"To Do"],"SHOP-43":["2026-12-01 07:36","2026-12-08 07:36",0.0,24.0,24.0,"To Do"],"SHOP-44":["2026-12-08 14:48","2026-12-11 14:48",0.0,24.0,24.0,"To Do"],"SHOP-51":["2027-01-11","2027-01-16",0.0,40.0,40.0,"To Do"],"SHOP-52":["2027-01-11","2027-01-14",0.0,24.0,24.0,"To Do"],"SHOP-53":["2027-01-18","2027-01-28",0.0,64.0,64.0,"To Do"],"SHOP-54":["2027-01-11","2027-01-15",0.0,24.0,24.0,"To Do"],"SHOP-61":["2026-12-09 06:48","2026-12-16 06:48",0.0,24.0,24.0,"To Do"],"SHOP-62":["2026-12-16 06:48","2027-01-04 22:48",0.0,64.0,64.0,"To Do"],"SHOP-63":["2027-01-04 22:48","2027-01-14 14:48",0.0,40.0,40.0,"To Do"],"SHOP-64":["2027-01-14","2027-01-18 06:00",0.0,16.0,16.0,"To Do"],"SHOP-91":["2027-01-15","2027-01-20",0.0,24.0,24.0,"To Do"]}},{"date":"2026-10-30","stories":{"SHOP-11":["2026-09-07","2026-09-15",1.0,40.0,0,"Done"],"SHOP-12":["2026-09-15","2026-09-24",1.0,24.0,0,"Done"],"SHOP-13":["2026-09-16","2026-09-22",1.0,16.0,0,"Done"],"SHOP-14":["2026-10-30 10:00","2026-11-03 10:00",0.0,16.0,16.0,"To Do"],"SHOP-15":["2026-10-30 10:00","2026-11-11 10:00",0.0,64.0,64.0,"To Do"],"SHOP-21":["2026-09-24","2026-10-06",1.0,40.0,0,"Done"],"SHOP-22":["2026-10-06","2026-10-15",1.0,24.0,0,"Done"],"SHOP-23":["2026-10-31 09:36","2026-11-04 09:36",0.4,24.0,14.399999999999999,"Implementation"],"SHOP-24":["2026-11-04 09:36","2026-11-09 15:36",0.0,24.0,24.0,"To Do"],"SHOP-25":["2026-11-03 10:00","2026-11-09 10:00",0.0,24.0,24.0,"To Do"],"SHOP-26":["2026-11-09 15:36","2026-11-19 21:36",0.0,64.0,64.0,"To Do"],"SHOP-27":["2026-11-19 21:36","2026-11-24 21:36",0.0,24.0,24.0,"To Do"],"SHOP-31":["2026-10-13","2026-10-29",1.0,40.0,0,"Done"],"SHOP-32":["2026-11-04 01:01","2026-11-11 04:48",0.050000000000000155,24.0,22.799999999999997,"Ready for Development"],"SHOP-33":["2026-11-11 10:00","2026-11-30 10:00",0.0,64.0,64.0,"To Do"],"SHOP-34":["2026-11-11 04:48","2026-11-18 04:48",0.0,24,24.0,"To Do"],"SHOP-35":["2026-11-19 21:36","2026-11-27 04:48",0.0,40.0,40.0,"To Do"],"SHOP-41":["2026-10-01","2026-10-09",1.0,16.0,0,"Done"],"SHOP-42":["2026-11-18 04:48","2026-11-30 20:48",0.0,40.0,40.0,"To Do"],"SHOP-43":["2026-11-24 21:36","2026-11-30 21:36",0.0,24.0,24.0,"To Do"],"SHOP-44":["2026-11-27 04:48","2026-12-02 09:36",0.0,24.0,24.0,"To Do"],"SHOP-51":["2027-01-11","2027-01-16",0.0,40.0,40.0,"To Do"],"SHOP-52":["2027-01-11","2027-01-14",0.0,24.0,24.0,"To Do"],"SHOP-53":["2027-01-18","2027-01-28",0.0,64.0,64.0,"To Do"],"SHOP-54":["2027-01-11","2027-01-15",0.0,24.0,24.0,"To Do"],"SHOP-61":["2026-11-30 20:48","2026-12-07 20:48",0.0,24.0,24.0,"To Do"],"SHOP-62":["2026-12-07 20:48","2026-12-24 12:48",0.0,64.0,64.0,"To Do"],"SHOP-63":["2026-12-24 12:48","2027-01-06 04:48",0.0,40.0,40.0,"To Do"],"SHOP-64":["2027-01-06 04:48","2027-01-11 20:48",0.0,16.0,16.0,"To Do"],"SHOP-91":["2027-01-11 20:48","2027-01-18 20:48",0.0,24.0,24.0,"To Do"]}},{"date":"2026-10-16","stories":{"SHOP-11":["2026-09-07","2026-09-15",1.0,40.0,0,"Done"],"SHOP-12":["2026-09-15","2026-09-24",1.0,24.0,0,"Done"],"SHOP-13":["2026-09-16","2026-09-22",1.0,16.0,0,"Done"],"SHOP-14":["2026-10-16 10:00","2026-10-20 10:00",0.0,16.0,16.0,"To Do"],"SHOP-21":["2026-09-24","2026-10-06",1.0,40.0,0,"Done"],"SHOP-22":["2026-10-06","2026-10-15",1.0,24.0,0,"Done"],"SHOP-23":["2026-10-16 10:00","2026-10-21 10:00",0.0,24.0,24.0,"To Do"],"SHOP-24":["2026-10-21 10:00","2026-10-26 10:00",0.0,24.0,24.0,"To Do"],"SHOP-25":["2026-10-19","2026-10-23",0.0,24.0,24.0,"To Do"],"SHOP-26":["2026-10-20 10:00","2026-11-03 10:00",0.0,64.0,64.0,"To Do"],"SHOP-27":["2026-11-03 10:00","2026-11-06 10:00",0.0,24.0,24.0,"To Do"],"SHOP-31":["2026-10-14 21:08","2026-10-22 13:30",0.19999999999999996,40.0,32.0,"In Progress"],"SHOP-32":["2026-10-22 13:30","2026-10-27 19:30",0.0,24.0,24.0,"To Do"],"SHOP-33":["2026-10-27 19:30","2026-11-09 07:30",0.0,64.0,64.0,"To Do"],"SHOP-35":["2026-10-26","2026-11-04 16:00",0.0,40.0,40.0,"To Do"],"SHOP-41":["2026-10-01","2026-10-09",1.0,16.0,0,"Done"],"SHOP-42":["2026-11-03 10:00","2026-11-12 10:00",0.0,40.0,40.0,"To Do"],"SHOP-43":["2026-11-06 10:00","2026-11-11 10:00",0.0,24.0,24.0,"To Do"],"SHOP-44":["2026-11-04 16:00","2026-11-11 16:00",0.0,24.0,24.0,"To Do"],"SHOP-51":["2027-01-11","2027-01-16",0.0,40.0,40.0,"To Do"],"SHOP-52":["2027-01-11","2027-01-14",0.0,24.0,24.0,"To Do"],"SHOP-53":["2027-01-18","2027-01-28",0.0,64.0,64.0,"To Do"],"SHOP-54":["2027-01-11","2027-01-15",0.0,24.0,24.0,"To Do"],"SHOP-61":["2026-11-11 16:00","2026-11-18 16:00",0.0,24.0,24.0,"To Do"],"SHOP-62":["2026-11-18 16:00","2026-12-08 08:00",0.0,64.0,64.0,"To Do"],"SHOP-63":["2026-12-08 08:00","2026-12-18",0.0,40.0,40.0,"To Do"],"SHOP-64":["2026-12-21","2026-12-23 16:00",0.0,16.0,16.0,"To Do"],"SHOP-91":["2026-12-23 16:00","2026-12-30 16:00",0.0,24.0,24.0,"To Do"]}},{"date":"2026-10-02","stories":{"SHOP-11":["2026-09-07","2026-09-15",1.0,40.0,0,"Done"],"SHOP-12":["2026-09-15","2026-09-24",1.0,24.0,0,"Done"],"SHOP-13":["2026-09-16","2026-09-22",1.0,16.0,0,"Done"],"SHOP-14":["2026-10-02 10:00","2026-10-06 10:00",0.0,16.0,16.0,"To Do"],"SHOP-21":["2026-09-30 16:00","2026-10-09 10:00",0.19999999999999996,40.0,32.0,"In Progress"],"SHOP-22":["2026-10-02 10:00","2026-10-07 13:30",0.0,24.0,24.0,"To Do"],"SHOP-23":["2026-10-06 10:00","2026-10-09 10:00",0.0,24.0,24.0,"To Do"],"SHOP-24":["2026-10-09 10:00","2026-10-14 10:00",0.0,24.0,24.0,"To Do"],"SHOP-25":["2026-10-07 13:30","2026-10-12 19:30",0.0,24.0,24.0,"To Do"],"SHOP-26":["2026-10-12 19:30","2026-10-23 02:00",0.0,64.0,64.0,"To Do"],"SHOP-27":["2026-10-23 02:00","2026-10-28 02:00",0.0,24.0,24.0,"To Do"],"SHOP-31":["2026-10-09 10:00","2026-10-19 10:00",0.0,40.0,40.0,"To Do"],"SHOP-32":["2026-10-07 03:12","2026-10-14 03:12",0.0,24.0,24.0,"To Do"],"SHOP-33":["2026-10-19 10:00","2026-11-02 10:00",0.0,64.0,64.0,"To Do"],"SHOP-35":["2026-10-14 03:12","2026-10-26 19:12",0.0,40.0,40.0,"To Do"],"SHOP-41":["2026-10-04 11:12","2026-10-07 03:12",0.19999999999999996,16.0,12.8,"In Progress"],"SHOP-42":["2026-10-23 02:00","2026-10-30 10:00",0.0,40.0,40.0,"To Do"],"SHOP-43":["2026-10-28 02:00","2026-11-02 02:00",0.0,24.0,24.0,"To Do"],"SHOP-44":["2026-10-26 19:12","2026-11-02 19:12",0.0,24.0,24.0,"To Do"],"SHOP-61":["2026-10-30 10:00","2026-11-04 13:30",0.0,24.0,24.0,"To Do"],"SHOP-62":["2026-11-02 02:00","2026-11-12 02:00",0.0,64.0,64.0,"To Do"],"SHOP-63":["2026-11-04 13:30","2026-11-11 19:30",0.0,40.0,40.0,"To Do"],"SHOP-64":["2026-11-02 10:00","2026-11-05 10:00",0.0,16.0,16.0,"To Do"],"SHOP-91":["2026-11-02 19:12","2026-11-09 19:12",0.0,24.0,24.0,"To Do"]}}];
+var nowMoment = parseMoment("2026-11-13 10:00");  // the moment the chart was made, where open work starts
+var defaultComparePlan = "2026-11-10";  // the plan of --since, used when the address names none
+var comparePlan = null;  // the plan picked in the Compare with plan list
+// The working days from one moment to another, to one decimal: a part of a day counts as that part
+function workingDaysBetween(from, to) {
+  var sign = 1;
+  if (to < from) { var t = from; from = to; to = t; sign = -1; }
+  var days = 0;
+  for (var d = gantt.date.day_start(new Date(from)); d < to; d = gantt.date.add(d, 1, "day")) {
+    if (!WORKDAYS.has(d.getDay()) || holidays.has(dayKey(d))) continue;
+    var next = gantt.date.add(d, 1, "day");
+    days += (Math.min(to, next) - Math.max(from, d)) / (next - d);
+  }
+  return sign * Math.round(days * 10) / 10;
+}
+// The moment of a YYYY-MM-DD or YYYY-MM-DD HH:MM text. A date without a time is at 00:00.
+function parseMoment(text) {
+  return gantt.date.str_to_date("%Y-%m-%d %H:%i")(text.length > 10 ? text : text + " 00:00");
+}
+// The last day of a bar that ends at the moment end
+function lastDayOf(end) {
+  return gantt.date.day_start(new Date(end.getTime() - 60 * 1000));
+}
+function formatHours(hours) {
+  return Math.round(hours * 10) / 10 + "h";
+}
+// The latest plan on or before a date, or the oldest plan when there is none
+function planOnOrBefore(day) {
+  var plans = earlierPlans.filter(function(plan) { return plan.date <= day; });
+  return plans.length ? plans[0] : earlierPlans[earlierPlans.length - 1];
+}
+// Mark each task with its changes since the compared plan, as the Moved column, the striped lines,
+// the info popup and the summary use them, and fill in the stories that are no longer in the plan.
+function applyComparison() {
+  var plan = comparePlan;
+  showChanges = !!plan;
+  var parse = parseMoment;
+  var today = dayKey(new Date());
+  var fields = ["is_new", "base_start", "base_end", "base_open", "base_total", "hours_delta", "moved_days", "late",
+                "in_compare"];
+  var summary = { newStories: [], newHours: 0, grew: [], grewHours: 0, shrank: [], shrankHours: 0,
+                   late: [], lateHours: 0, removed: [], removedHours: 0, end: null, remaining: 0 };
+  var removedGroup = null;
+  gantt.eachTask(function(task) {
+    fields.forEach(function(field) { delete task[field]; });
+    if (task.removed && !task.parent) removedGroup = task;
+    if (!plan || task.removed || task.is_epic || task.is_space || !task.story_key) return;
+    // A story still in the plan
+    summary.remaining += task.hours || 0;
+    if (!summary.end || task.end_date > summary.end) summary.end = task.end_date;
+    var base = plan.stories[task.story_key];
+    if (!base) {
+      task.is_new = true;
+      summary.newStories.push(task);
+      summary.newHours += task.hours || 0;
+      return;
+    }
+    task.base_start = base[0];
+    task.base_end = base[1];
+    task.base_open = base[2] < 1;
+    // For a done story, the bar shows the days it was worked on, so this is how much earlier or later
+    // it finished than that plan said
+    task.moved_days = workingDaysBetween(parse(base[1]), task.end_date);
+    if (task.progress >= 1) return;
+    if (base[3] !== null && base[3] !== undefined) {
+      var delta = (task.total_hours || 0) - base[3];
+      if (Math.abs(delta) >= 0.5) {
+        task.base_total = base[3];
+        task.hours_delta = delta;
+        if (delta > 0) { summary.grew.push(task); summary.grewHours += delta; }
+        else { summary.shrank.push(task); summary.shrankHours += delta; }
+      }
+    }
+    if (base[2] < 1 && base[1] <= today) {
+      task.late = true;
+      summary.late.push(task);
+      summary.lateHours += task.hours || 0;
+    }
+  });
+  // The open stories of the compared plan that are no longer in the plan, with their dates in that plan
+  if (removedGroup) {
+    var first = null, last = null;
+    gantt.eachTask(function(task) {
+      var base = plan && plan.stories[task.story_key];
+      if (!base || base[2] >= 1) return;
+      task.in_compare = true;
+      task.start_date = parse(base[0]);
+      task.end_date = parse(base[1]);
+      task.status = base[5];
+      task.effort = formatHours(base[4]);
+      summary.removed.push(task);
+      summary.removedHours += base[4];
+      if (!first || task.start_date < first) first = task.start_date;
+      if (!last || task.end_date > last) last = task.end_date;
+    }, removedGroup.id);
+    if (first) {
+      removedGroup.in_compare = true;
+      removedGroup.start_date = first;
+      removedGroup.end_date = last;
+      removedGroup.effort = formatHours(summary.removedHours);
+    }
+  }
+  gantt.config.columns = gantt.config.columns.filter(function(column) { return column !== movedColumn; });
+  if (plan) gantt.config.columns.push(movedColumn);
+  showChangesSummary(plan, summary);
+}
+// The dates of each epic and space in the compared plan, from the same stories as its bar: those that the
+// filters show. With done stories hidden, the line of an epic so starts where its first open story was
+// planned, not where its done stories were. Call it after the filters set the dates of the bars.
+function compareGroups() {
+  if (!comparePlan) return;
+  var parse = parseMoment;
+  function span(task, children, isShown) {
+    delete task.base_start;
+    delete task.base_end;
+    delete task.moved_days;
+    var end = null;
+    children.forEach(function(child) {
+      // An epic without stories is not planned and is not in a stored plan, so it counts in neither end
+      if (!isShown(child) || child.roadmap) return;
+      if (!end || child.end_date > end) end = child.end_date;
+      if (!child.base_start) return;
+      if (!task.base_start || child.base_start < task.base_start) task.base_start = child.base_start;
+      if (!task.base_end || child.base_end > task.base_end) task.base_end = child.base_end;
+    });
+    if (task.base_end && end) task.moved_days = workingDaysBetween(parse(task.base_end), end);
+  }
+  function children(task) {
+    return gantt.getChildren(task.id).map(function(id) { return gantt.getTask(id); });
+  }
+  // The stories without an epic are a group, not one piece of work, so it gets no bar and no changes
+  gantt.eachTask(function(task) {
+    if (task.is_epic && !task.roadmap && !task.no_bar) span(task, children(task), isStoryShown);
+  });
+  gantt.eachTask(function(task) {
+    if (task.is_space) span(task, children(task), isTaskShownByFilters);
+  });
+}
+// The box under the chart that explains how the plan changed since the compared plan
+function showChangesSummary(plan, s) {
+  var box = document.getElementById("changes-summary");
+  box.hidden = !plan;
+  if (!plan) { box.innerHTML = ""; return; }
+  var parse = parseMoment;
+  function escape(text) {
+    return String(text).replace(/[&<>"']/g, function(c) {
+      return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+    });
+  }
+  function storyList(stories) {
+    if (!stories.length) return "";
+    return "<details><summary>Show stories</summary><ul>" + stories.map(function(task) {
+      // The text of a task is "KEY: title"
+      return "<li><a href='https://example.atlassian.net/browse/" + encodeURIComponent(task.story_key) + "' target='_blank'>" +
+        escape(task.story_key) + "</a>" + escape(task.text.slice(task.story_key.length)) + "</li>";
+    }).join("") + "</ul></details>";
+  }
+  function hours(value) {
+    return value ? signed(value, "h") : "0h";
+  }
+  function row(label, stories, value) {
+    var noun = stories.length === 1 ? "story" : "stories";
+    return "<li><b>" + stories.length + " " + label.replace("{noun}", noun) + "</b>: " + hours(value) +
+      storyList(stories) + "</li>";
+  }
+  var baseEnd = null, baseRemaining = 0;
+  Object.keys(plan.stories).forEach(function(key) {
+    var base = plan.stories[key];
+    if (!baseEnd || base[1] > baseEnd) baseEnd = base[1];
+    baseRemaining += base[4];
+  });
+  var lastDay = gantt.date.date_to_str("%Y-%m-%d");
+  var endLine = "";
+  if (baseEnd && s.end) {
+    var moved = workingDaysBetween(parse(baseEnd), s.end);
+    endLine = "<p>The plan end moved from <b>" + lastDay(lastDayOf(parse(baseEnd))) + "</b> to <b>" +
+      lastDay(lastDayOf(s.end)) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
+      ").</p>";
+  }
+  box.innerHTML = "<h3>Changes since the plan of " + plan.date + "</h3>" + endLine +
+    "<p>Remaining work went from " + formatHours(baseRemaining) + " to " + formatHours(s.remaining) + ".</p><ul>" +
+    row("new {noun}", s.newStories, s.newHours) +
+    row("{noun} with a larger estimate", s.grew, s.grewHours) +
+    row("{noun} with a smaller estimate", s.shrank, s.shrankHours) +
+    row("{noun} no longer in the plan", s.removed, -s.removedHours) +
+    "<li><b>" + s.late.length + " " + (s.late.length === 1 ? "story" : "stories") +
+    " planned to be done by now but still open</b>: " + formatHours(s.lateHours) + " remaining" +
+    storyList(s.late) + "</li></ul>";
+}
+// The list of earlier plans. The plan comes from ?compare= in the address, else from --since.
+function initComparePlan() {
+  if (!earlierPlans.length) return;
+  var select = document.getElementById("compare-plan");
+  earlierPlans.forEach(function(plan) {
+    var option = document.createElement("option");
+    option.value = plan.date;
+    option.textContent = plan.date;
+    select.appendChild(option);
+  });
+  document.getElementById("compare-plan-wrap").hidden = false;
+  var asked = new URLSearchParams(location.search).get("compare");
+  if (asked === "none") comparePlan = null;
+  else if (asked && /^\d{4}-\d{2}-\d{2}$/.test(asked)) comparePlan = planOnOrBefore(asked);
+  else if (defaultComparePlan) comparePlan = planOnOrBefore(defaultComparePlan);
+  select.value = comparePlan ? comparePlan.date : "";
+  select.classList.toggle("comparing", !!comparePlan);
+  applyComparison();
+}
+function onComparePlanChange() {
+  var select = document.getElementById("compare-plan");
+  comparePlan = earlierPlans.find(function(plan) { return plan.date === select.value; }) || null;
+  select.classList.toggle("comparing", !!comparePlan);
+  // Keep the choice in the address, so a reload or a shared link shows the same comparison
+  try {
+    var url = new URL(location.href);
+    url.searchParams.set("compare", select.value || "none");
+    history.replaceState(null, "", url);
+  } catch (e) {}
+  applyComparison();
+  applyFilters();
+}
+gantt.config.date_format = "%Y-%m-%d %H:%i";
+// Bars start and end at any minute, so dhtmlx must not round them to whole days
+gantt.config.duration_unit = "minute";
+gantt.config.readonly = true;
+gantt.config.grid_resize = true;
+// The titles of the [columns] of the configuration; false hides a column
+var columnTitles = {"status": "Status", "points": "Points", "sprint": "Sprint"};
+gantt.config.columns = [
+  {name: "text", width: 400, tree: true, resize: true,
+    label: "Story <span class='tree-buttons'>" +
+      "<button onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
+      "<button onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
+    template: function(task) {
+      var image = typeIconImages[task.icon_url];
+      var icon = image ? "<img class='type-icon" + (task.is_space ? " space-avatar" : "") + "' src='" + image + "' alt=''>" :
+        task.icon ? "<span class='type-icon'>" + task.icon + "</span>" : "";
+      // The badges come before the name, so a long name does not hide them
+      return icon + (task.badges_html || "") +
+        "<span>" + task.text + "</span>";
+    } },
+  {name: "status", label: columnTitles.status, align: "left", width: 120, resize: true},
+  {name: "points", label: columnTitles.points, align: "center", width: 70, resize: true,
+    template: function(task) {
+      if (!task.points) return "";
+      // Orange like the impl badge when the story is longer in implementation than its estimate
+      var over = task.implementation_days != null && task.implementation_days > task.estimate_days;
+      return "<span class='points-badge" + (over ? " points-over" : "") + "'>" + task.points + "</span>";
+    } },
+  {name: "sprint", label: columnTitles.sprint, align: "center", width: 70, resize: true,
+    template: function(task) {
+      return task.sprint ? "<span title='" + task.sprint_name.replace(/'/g, "&#39;") + "'>" + task.sprint + "</span>" : "";
+    } }
+].filter(function(column) { return column.label !== false; });
+// Shown while a plan is compared
+var movedColumn = {name: "moved", label: "Moved", align: "center", width: 70, resize: true, template: movedText};
+gantt.templates.tooltip_text = function(start, end, task) {
+  if (!task.text) return "";
+  var fmt = gantt.date.date_to_str("%d %M %Y");
+  var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
+  if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
+  if (task.unestimated) {
+    text += task.type === "project" || gantt.hasChild(task.id)
+      ? "<br/>Some stories have no estimate in Jira, so the default hours are used for them"
+      : "<br/>No estimate in Jira, so the default hours are used";
+  }
+  if (task.time_spent) {
+    text += "<br/>Time spent in Jira: " + formatHours(task.time_spent) + " of " + formatHours(task.total_hours) +
+      ", so " + Math.round(task.progress * 100) + "% done";
+  }
+  if (task.jira_start_date) {
+    text += "<br/>Start date in Jira: " + fmt(gantt.date.str_to_date("%Y-%m-%d")(task.jira_start_date));
+  }
+  if (task.due_date) {
+    var due = gantt.date.str_to_date("%Y-%m-%d")(task.due_date);
+    text += "<br/>Due: " + fmt(due) + (end > gantt.date.add(due, 1, "day") ? " (planned to end later)" : "");
+  }
+  if (!showChanges) return text;
+  var since = comparePlan.date;
+  if (task.is_new) text += "<br/>New since the plan of " + since;
+  if (task.removed && task.parent) text += "<br/>In the plan of " + since + ", no longer in the plan";
+  if (task.base_start) {
+    var parse = parseMoment;
+    var baseEnd = lastDayOf(parse(task.base_end));
+    text += "<br/>Plan of " + since + ": " + fmt(parse(task.base_start)) + " – " + fmt(baseEnd);
+    if (task.moved_days) {
+      text += " (<span class='" + (task.moved_days > 0 ? "delta-up" : "delta-down") + "'>" +
+        signed(task.moved_days, " working days") + "</span>)";
+    }
+    // A story done since that plan: when it finished against that plan, and how long it took against its
+    // estimate. Not against the days of that plan, which only has the remaining work of a story in progress.
+    if (task.progress >= 1 && task.base_open) {
+      var took = workingDaysBetween(task.start_date, task.end_date);
+      var days = function(n) { return n === 1 ? "1 working day" : n + " working days"; };
+      text += "<br/>Done " + (task.moved_days < 0 ? days(-task.moved_days) + " earlier than planned"
+                              : task.moved_days > 0 ? days(task.moved_days) + " later than planned" : "on the planned day") +
+        ". It took " + days(took) + "; its estimate is " + days(task.estimate_days) +
+        (task.points ? " (" + task.points + " SP)" : "") + ".";
+    }
+  }
+  if (task.hours_delta) text += "<br/>Estimate: " + task.base_total + "h → " + (task.base_total + task.hours_delta) + "h";
+  if (task.late) text += "<br/>Planned to be done by now";
+  return text;
+};
+gantt.config.open_tree_initial_level = 1;
+gantt.config.row_height = 32;
+gantt.config.bar_height = 24;
+gantt.config.fit_tasks = true;
+gantt.config.show_progress = true;
+// Holidays and days off in the date row of the header. At the day and week levels a day shows a flag on a
+// holiday, and the initials of each team member who is off that day. A long absence is one bar across its days.
+// At the month and quarter levels a week or month shows a flag when it has a holiday and the initials of the
+// team members who are off in it. Only the team members that the Team member filter shows are marked.
+var holidayDays = new Set(["2026-12-25", "2026-12-26", "2027-01-01"]);
+var daysOff = [{"name":"Alice Baker","initials":"AB","color":"#e15759","runs":[{"first":"2026-12-21","last":"2026-12-31","days":["2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-28","2026-12-29","2026-12-30","2026-12-31"],"lane":0}]},{"name":"Bob Carter","initials":"BC","color":"#4e79a7","runs":[{"first":"2026-12-03","last":"2026-12-03","days":["2026-12-03"],"lane":null}]},{"name":"Carol Dixon","initials":"CD","color":"#59a14f","runs":[{"first":"2026-11-23","last":"2026-11-27","days":["2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27"],"lane":0}]}];
+var HOLIDAY_ICON = "flag";  // the mark of a holiday in the date header, or "none"
+var offByDay = {};  // {"YYYY-MM-DD": [{member, run}]} for the days off of short absences
+var barLanes = 0;
+daysOff.forEach(function(member) {
+  member.runs.forEach(function(run) {
+    if (run.lane !== null) { barLanes = Math.max(barLanes, run.lane + 1); return; }
+    run.days.forEach(function(day) { (offByDay[day] = offByDay[day] || []).push({ member: member, run: run }); });
+  });
+});
+var TOP_ROW = 24, BAR_LANE = 11;
+// Without holiday flags and days off there is nothing to mark, so the date row has only the date
+var MARK_ROW = HOLIDAY_ICON !== "none" || daysOff.length > 0;
+var DAY_ROW = MARK_ROW ? 34 + barLanes * BAR_LANE : 26;  // date, marks and the bars of long absences
+var SUMMARY_ROW = MARK_ROW ? 34 : 26;
+var MAX_AVATARS = 3;
+var isoDay = gantt.date.date_to_str("%Y-%m-%d");
+var shortDay = gantt.date.date_to_str("%d %M");
+var parseDay = gantt.date.str_to_date("%Y-%m-%d");
+var HOLIDAY_MARKS = {
+  flag: "<svg class='holiday-flag' viewBox='0 0 12 14' width='11' height='13' aria-hidden='true'>" +
+    "<path d='M1.5 1v12' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/>" +
+    "<path d='M2.5 1.5h8l-2 3 2 3h-8z' fill='currentColor'/></svg>",
+  star: "<svg class='holiday-flag' viewBox='0 0 14 14' width='12' height='12' aria-hidden='true'>" +
+    "<path d='M7 1l1.8 3.9 4.2.5-3.1 2.9.8 4.2L7 10.4l-3.7 2.1.8-4.2L1 5.4l4.2-.5z' fill='currentColor'/></svg>",
+  calendar: "<svg class='holiday-flag' viewBox='0 0 12 13' width='11' height='12' aria-hidden='true'>" +
+    "<rect x='0.75' y='1.75' width='10.5' height='10.5' rx='1.5' fill='#fff' stroke='currentColor' stroke-width='1.5'/>" +
+    "<rect x='0.75' y='1.75' width='10.5' height='3' fill='currentColor'/>" +
+    "<rect x='4.5' y='7' width='3' height='3' fill='currentColor'/></svg>",
+  dot: "<svg class='holiday-flag' viewBox='0 0 10 10' width='8' height='8' aria-hidden='true'>" +
+    "<circle cx='5' cy='5' r='4' fill='currentColor'/></svg>",
+  text: "<span class='holiday-flag holiday-text'>HOL</span>"
+};
+var HOLIDAY_MARK = HOLIDAY_MARKS[HOLIDAY_ICON] || "";
+function escapeText(text) {
+  return String(text).replace(/[&<>"']/g, function(c) {
+    return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+  });
+}
+function isMemberMarked(member) {
+  return Object.keys(selectedMembers).length === 0 || !!selectedMembers[member.name];
+}
+function isWeekend(date) {
+  return !WORKDAYS.has(date.getDay());
+}
+function avatarHtml(member) {
+  return "<span class='off-avatar' style='background:" + member.color + "'>" + escapeText(member.initials) + "</span>";
+}
+// The avatars of the members, at most MAX_AVATARS and then "+N"
+function avatarStack(members) {
+  var shown = members.length > MAX_AVATARS + 1 ? members.slice(0, MAX_AVATARS) : members;
+  var html = shown.map(avatarHtml).join("");
+  if (shown.length < members.length) html += "<span class='off-avatar off-more'>+" + (members.length - shown.length) + "</span>";
+  return html;
+}
+// The cell of the date row: the date, a line with the marks and, under it, the bars. tip is the text of the popup.
+function markedCell(label, marks, tip, bars) {
+  if (!MARK_ROW) return label;
+  return "<div class='marked-cell'><div class='marked-label'>" + label + "</div>" +
+    "<div class='marked-marks'" + (tip ? " data-mark-tip='" + escapeText(tip) + "'" : "") + ">" + marks + "</div>" +
+    (bars || "") + "</div>";
+}
+function runText(member, run) {
+  var n = run.days.length;
+  return member.name + ": off " + (run.first === run.last ? shortDay(parseDay(run.first)) :
+    shortDay(parseDay(run.first)) + " to " + shortDay(parseDay(run.last))) + " (" + n + " working day" + (n === 1 ? "" : "s") + ")";
+}
+// The bars of the long absences that go over this day. The initials are on the first day and on each Monday.
+function dayBars(date, key) {
+  var html = "";
+  daysOff.forEach(function(member) {
+    if (!isMemberMarked(member)) return;
+    member.runs.forEach(function(run) {
+      if (run.lane === null || key < run.first || key > run.last) return;
+      var cls = "off-bar" + (key === run.first ? " bar-first" : "") + (key === run.last ? " bar-last" : "");
+      var label = key === run.first || date.getDay() === 1 ? escapeText(member.initials) : "";
+      html += "<div class='" + cls + "' style='background:" + member.color + ";bottom:" + (2 + run.lane * BAR_LANE) + "px'" +
+        " data-mark-tip='" + escapeText(runText(member, run)) + "'>" + label + "</div>";
+    });
+  });
+  return html;
+}
+// A weekend or a holiday in the date row is grey, as in the timeline under it
+function holidayCellClass(date) {
+  return isWeekend(date) || holidayDays.has(isoDay(date)) ? "weekend" : "";
+}
+function dayCell(format) {
+  var label = gantt.date.date_to_str(format);
+  return function(date) {
+    var key = isoDay(date);
+    var marks = "", tip = "";
+    if (holidayDays.has(key) && !isWeekend(date)) {
+      if (HOLIDAY_ICON !== "none") {
+        marks = HOLIDAY_MARK;
+        tip = "Holiday";
+      }
+    } else {
+      var members = (offByDay[key] || []).filter(function(off) { return isMemberMarked(off.member); });
+      marks = avatarStack(members.map(function(off) { return off.member; }));
+      tip = members.map(function(off) { return runText(off.member, off.run); }).join("\n");
+    }
+    return markedCell(label(date), marks, tip, dayBars(date, key));
+  };
+}
+// The cell of a week or month: a flag with the number of holidays, and the members with days off in it
+function summaryCell(format, unit) {
+  var label = gantt.date.date_to_str(format);
+  return function(date) {
+    var end = gantt.date.add(date, 1, unit);
+    var holidays = [], offDays = {};
+    for (var d = new Date(date); d < end; d = gantt.date.add(d, 1, "day")) {
+      var key = isoDay(d);
+      if (holidayDays.has(key) && !isWeekend(d)) holidays.push(shortDay(d));
+    }
+    // Per member the number of days off in this week or month, and the periods they are in, cut to it
+    var from = isoDay(date), to = isoDay(gantt.date.add(end, -1, "day"));
+    var offPeriods = {};
+    daysOff.forEach(function(member) {
+      if (!isMemberMarked(member)) return;
+      member.runs.forEach(function(run) {
+        var days = run.days.filter(function(day) { return day >= from && day <= to; });
+        if (!days.length) return;
+        offDays[member.name] = (offDays[member.name] || 0) + days.length;
+        var first = shortDay(parseDay(days[0])), last = shortDay(parseDay(days[days.length - 1]));
+        (offPeriods[member.name] = offPeriods[member.name] || []).push(first === last ? first : first + " to " + last);
+      });
+    });
+    var members = daysOff.filter(function(member) { return offDays[member.name]; });
+    var marks = "", tips = [];
+    if (holidays.length && HOLIDAY_ICON !== "none") {
+      marks += HOLIDAY_MARK + (holidays.length > 1 ? "<span class='holiday-count'>" + holidays.length + "</span>" : "");
+      tips.push((holidays.length > 1 ? "Holidays: " : "Holiday: ") + holidays.join(", "));
+    }
+    marks += avatarStack(members);
+    members.forEach(function(member) {
+      var n = offDays[member.name];
+      tips.push(member.name + ": " + n + " day" + (n === 1 ? "" : "s") + " off (" + offPeriods[member.name].join(", ") + ")");
+    });
+    return markedCell(label(date), marks, tips.join("\n"));
+  };
+}
+gantt.ext.zoom.init({
+  levels: [
+    {
+      name: "day",
+      scale_height: DAY_ROW,
+      min_column_width: 80,
+      scales: [{ unit: "day", step: 1, format: dayCell("%d %M"), sticky: false, css: holidayCellClass }]
+    },
+    {
+      name: "week",
+      scale_height: TOP_ROW + DAY_ROW,
+      min_column_width: 50,
+      scales: [
+        { unit: "week", step: 1, format: "Week %W" },
+        { unit: "day", step: 1, format: dayCell("%j %D"), sticky: false, css: holidayCellClass }
+      ]
+    },
+    {
+      name: "month",
+      scale_height: TOP_ROW + SUMMARY_ROW,
+      min_column_width: 120,
+      scales: [
+        { unit: "month", step: 1, format: "%F %Y" },
+        { unit: "week", step: 1, format: summaryCell("W%W", "week"), sticky: false }
+      ]
+    },
+    {
+      name: "quarter",
+      scale_height: TOP_ROW + SUMMARY_ROW,
+      min_column_width: 90,
+      scales: [
+        { unit: "year", step: 1, format: "%Y" },
+        { unit: "month", step: 1, format: summaryCell("%M", "month"), sticky: false }
+      ]
+    }
+  ]
+});
+gantt.ext.zoom.setLevel("week"); // initial level before fit
+// Open or close every epic, so the chart shows all stories or only the epics.
+// The spaces stay open, so their epics stay in sight.
+function setAllOpen(open) {
+  gantt.batchUpdate(function() {
+    gantt.eachTask(function(task) {
+      if (!gantt.hasChild(task.id)) return;
+      if (open || task.is_space) gantt.open(task.id);
+      else gantt.close(task.id);
+    });
+  });
+}
+function setZoom(level) {
+  gantt.ext.zoom.setLevel(level);
+  makeLabelRoom(false);
+  // Fit All picks a level itself, but its own button is the one to mark
+  var active = chosenZoom || "fit all";
+  document.querySelectorAll("#toolbar button").forEach(function(b) {
+    b.classList.toggle("active", b.textContent.toLowerCase() === active);
+  });
+}
+var LABEL_ROOM = 300;  // pixels after the last bar, for the text next to it such as the assignee and the end date
+// Sets the end of the timeline LABEL_ROOM pixels after the last shown bar, at the current scale. With onlyGrow,
+// the end does not move earlier. Returns true when the end moved.
+function makeLabelRoom(onlyGrow) {
+  var project = shownDates();
+  if (!project.end_date) return false;
+  var start = gantt.config.start_date;
+  var barsMs = gantt.date.add(project.end_date, 1, "day") - start;
+  var scale = gantt.getScale();
+  var columnMs = gantt.date.add(start, scale.step || 1, scale.unit) - start;
+  var pixelsPerMs = gantt.config.min_column_width / columnMs;
+  var area = gantt.$task.offsetWidth;
+  var totalMs = barsMs + LABEL_ROOM / pixelsPerMs;
+  // A timeline narrower than the chart gets wider columns, so keep LABEL_ROOM pixels of the chart width free
+  if (totalMs * pixelsPerMs < area && area > LABEL_ROOM) totalMs = barsMs * area / (area - LABEL_ROOM);
+  var end = new Date(start.getTime() + totalMs);
+  if (onlyGrow && end <= gantt.config.end_date) return false;
+  if (Math.abs(end - gantt.config.end_date) < 3600 * 1000) return false;
+  gantt.config.end_date = end;
+  gantt.render();
+  // dhtmlx rounds the timeline out to whole columns, which can make stretched columns narrower than computed
+  var barsEnd = new Date(start.getTime() + barsMs);
+  for (var i = 0; i < 2; i++) {
+    var missing = LABEL_ROOM - (gantt.getScale().full_width - gantt.posFromDate(barsEnd));
+    if (missing < 1) break;
+    var msPerPixel = (gantt.config.end_date - start) / gantt.posFromDate(gantt.config.end_date);
+    gantt.config.end_date = new Date(gantt.config.end_date.getTime() + missing * msPerPixel);
+    gantt.render();
+  }
+  return true;
+}
+var chosenZoom = null;  // the level picked with a zoom button, or null to fit the chart to the shown stories
+function chooseZoom(level) {
+  chosenZoom = level;
+  if (level) setZoom(level);
+  else zoomToFit();
+}
+var hideDone = false;
+var selectedMembers = {};  // {assignee: true} for the team members whose stories are shown; empty shows all
+var memberCounts = {};  // {assignee: count element} in the badges
+var epicDates = {};  // {epicId: {start_date, end_date}} with the dates from all stories
+var epicTotals = {};  // {epicId: {effort, points}} with the totals of all stories
+function isFiltering() {
+  return hideDone || Object.keys(selectedMembers).length > 0;
+}
+function isStoryShown(task) {
+  if (hideDone && task.progress >= 1) return false;
+  return Object.keys(selectedMembers).length === 0 || !!selectedMembers[task.assignee];
+}
+function isTaskShown(task) {
+  if (task.removed) return showChanges && !!task.in_compare;
+  // A search shows its matches and their epics, also when a filter hides them
+  if (searchVisibleIds[task.id]) return true;
+  return isTaskShownByFilters(task);
+}
+// Whether the filters show a story or epic that is still in the plan, apart from a search.
+function isTaskShownByFilters(task) {
+  if (!isFiltering()) return true;
+  // An epic without stories has no team member
+  if (task.roadmap) return Object.keys(selectedMembers).length === 0;
+  // A space is shown while one of its epics is
+  if (task.is_space) return gantt.getChildren(task.id).some(function(id) {
+    return isTaskShownByFilters(gantt.getTask(id));
+  });
+  if (gantt.hasChild(task.id)) return !!shownStoryDates(task.id);
+  return isStoryShown(task);
+}
+// Earliest start and latest end of the stories of an epic that pass the filters, or null.
+function shownStoryDates(epicId) {
+  var start = null, end = null;
+  gantt.eachTask(function(child) {
+    if (child.is_epic || !isStoryShown(child)) return;
+    if (!start || child.start_date < start) start = child.start_date;
+    if (!end || child.end_date > end) end = child.end_date;
+  }, epicId);
+  return start ? { start_date: start, end_date: end } : null;
+}
+// Earliest start and latest end of the epics of a space that pass the filters, or null.
+function shownEpicDates(spaceId) {
+  var start = null, end = null;
+  gantt.getChildren(spaceId).forEach(function(id) {
+    var epic = gantt.getTask(id);
+    if (!isTaskShownByFilters(epic)) return;
+    if (!start || epic.start_date < start) start = epic.start_date;
+    if (!end || epic.end_date > end) end = epic.end_date;
+  });
+  return start ? { start_date: start, end_date: end } : null;
+}
+gantt.attachEvent("onBeforeTaskDisplay", function(id, task) {
+  return isTaskShown(task);
+});
+// A click on an epic in the Story column opens or closes it, instead of selecting it and scrolling to its bar.
+// The arrow in front of the epic does this already, so a click on the arrow is left to dhtmlx.
+gantt.attachEvent("onTaskClick", function(id, e) {
+  var target = e && e.target;
+  if (!target || !target.closest(".gantt_grid_data") || target.closest(".gantt_tree_icon")) return true;
+  if (!gantt.hasChild(id)) return true;
+  if (gantt.getTask(id).$open) gantt.close(id);
+  else gantt.open(id);
+  return false;
+});
+// Remaining hours and points of the stories of an epic or space that pass the filters.
+// The hours get a "?" when one of those stories has no estimate.
+function shownStoryTotals(epicId) {
+  var hours = 0, points = 0, guess = false;
+  gantt.eachTask(function(child) {
+    if (child.is_epic || !isStoryShown(child)) return;
+    hours += child.hours || 0;
+    points += child.points_value || 0;
+    if (child.unestimated) guess = true;
+  }, epicId);
+  return {
+    effort: Math.round(hours * 10) / 10 + "h" + (guess ? "?" : ""),
+    points: points ? String(Math.round(points * 100) / 100) : "",
+  };
+}
+// Show in each badge the number of stories of that member that pass the done filter.
+function updateMemberCounts() {
+  var counts = {};
+  gantt.eachTask(function(task) {
+    if (!task.assignee || (hideDone && task.progress >= 1)) return;
+    counts[task.assignee] = (counts[task.assignee] || 0) + 1;
+  });
+  Object.keys(memberCounts).forEach(function(name) {
+    memberCounts[name].textContent = counts[name] || 0;
+  });
+}
+// One badge per assignee of the stories, "Unassigned" last. A click selects or deselects that member.
+function buildMemberFilter() {
+  var counts = {};
+  gantt.eachTask(function(task) {
+    if (task.assignee) counts[task.assignee] = (counts[task.assignee] || 0) + 1;
+  });
+  var names = Object.keys(counts).sort(function(a, b) {
+    if (a === "Unassigned" || b === "Unassigned") return a === "Unassigned" ? 1 : -1;
+    return a.localeCompare(b);
+  });
+  var bar = document.getElementById("member-filter");
+  var label = document.createElement("span");
+  label.className = "filter-label";
+  label.textContent = "Team member:";
+  bar.appendChild(label);
+  names.forEach(function(name) {
+    var badge = document.createElement("button");
+    badge.className = "member-badge";
+    badge.textContent = name;
+    var count = document.createElement("span");
+    count.className = "count";
+    memberCounts[name] = count;
+    badge.appendChild(count);
+    badge.onclick = function() {
+      if (selectedMembers[name]) delete selectedMembers[name]; else selectedMembers[name] = true;
+      badge.classList.toggle("active", !!selectedMembers[name]);
+      applyFilters();
+    };
+    bar.appendChild(badge);
+  });
+  var clear = document.createElement("button");
+  clear.id = "member-clear";
+  clear.textContent = "Show all";
+  clear.onclick = function() {
+    selectedMembers = {};
+    bar.querySelectorAll(".member-badge").forEach(function(b) { b.classList.remove("active"); });
+    applyFilters();
+  };
+  bar.appendChild(clear);
+}
+function applyFilters() {
+  hideDone = !document.getElementById("show-done").checked;
+  document.getElementById("member-clear").style.display = Object.keys(selectedMembers).length ? "" : "none";
+  // The epics first, as a space takes its dates from them
+  gantt.eachTask(function(task) {
+    if (!task.is_epic || task.removed || task.roadmap) return;
+    if (!epicDates[task.id]) epicDates[task.id] = { start_date: task.start_date, end_date: task.end_date };
+    var dates = isFiltering() ? shownStoryDates(task.id) : null;
+    // A "project" task takes its dates from all its children, so use a plain task while stories are hidden.
+    task.type = dates ? "task" : "project";
+    task.start_date = (dates || epicDates[task.id]).start_date;
+    task.end_date = (dates || epicDates[task.id]).end_date;
+    // The totals of the epic row count only the stories that are shown
+    if (!epicTotals[task.id]) epicTotals[task.id] = { effort: task.effort, points: task.points };
+    var totals = isFiltering() ? shownStoryTotals(task.id) : epicTotals[task.id];
+    task.effort = totals.effort;
+    task.points = totals.points;
+  });
+  gantt.eachTask(function(task) {
+    if (!task.is_space) return;
+    if (!epicDates[task.id]) epicDates[task.id] = { start_date: task.start_date, end_date: task.end_date };
+    var dates = isFiltering() ? shownEpicDates(task.id) : null;
+    task.type = dates ? "task" : "project";
+    task.start_date = (dates || epicDates[task.id]).start_date;
+    task.end_date = (dates || epicDates[task.id]).end_date;
+    if (!epicTotals[task.id]) epicTotals[task.id] = { effort: task.effort, points: task.points };
+    var totals = isFiltering() ? shownStoryTotals(task.id) : epicTotals[task.id];
+    task.effort = totals.effort;
+    task.points = totals.points;
+  });
+  compareGroups();
+  updateMemberCounts();
+  showShownDates();
+}
+// Keep the timeline at the chosen zoom level, or fit it to the shown stories when no level is chosen
+function showShownDates() {
+  if (!chosenZoom) {
+    zoomToFit();
+    gantt.render();
+    return;
+  }
+  // Keep the timeline and the day at its left edge. The timeline only grows, so stories that
+  // the filter shows again, such as done stories, are on it.
+  var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
+  growTimeline();
+  gantt.render();
+  gantt.scrollTo(gantt.posFromDate(leftDate), null);
+}
+function shownDates() {
+  var start = null, end = null;
+  gantt.eachTask(function(task) {
+    // Stories that left the plan have old dates, so they do not count for the shown range
+    if (!isTaskShown(task) || task.removed) return;
+    if (!start || task.start_date < start) start = task.start_date;
+    if (!end || task.end_date > end) end = task.end_date;
+  });
+  return { start_date: start, end_date: end };
+}
+// Scrolls the timeline so that the current day is in the middle, and grows the timeline when it does not reach that day.
+function scrollToToday() {
+  var today = gantt.date.day_start(nowMoment);
+  // The marker goes at a quarter of the view from the left, so most of the view shows the future
+  var before = gantt.$task.offsetWidth / 4;
+  var after = gantt.$task.offsetWidth - before;
+  // A timeline that does not reach the marker grows past it, so the marker can scroll to that place
+  if (today < gantt.config.start_date || today >= gantt.config.end_date) {
+    var dayWidth = gantt.posFromDate(gantt.date.add(gantt.config.start_date, 1, "day")) -
+      gantt.posFromDate(gantt.config.start_date);
+    if (today < gantt.config.start_date) {
+      gantt.config.start_date = gantt.date.add(today, -Math.ceil(before / dayWidth), "day");
+    } else {
+      gantt.config.end_date = gantt.date.add(today, Math.ceil(after / dayWidth) + 1, "day");
+    }
+    gantt.render();
+  }
+  gantt.scrollTo(Math.max(0, gantt.posFromDate(nowMoment) - before), null);
+}
+function zoomToFit() {
+  var project = shownDates();
+  if (!project.start_date || !project.end_date) return;
+  gantt.config.start_date = project.start_date;
+  gantt.config.end_date = gantt.date.add(project.end_date, 1, "day");
+  var areaWidth = gantt.$task.offsetWidth;
+  // The bars must fit in the space left after the text next to them
+  var barsWidth = areaWidth - LABEL_ROOM;
+  var levels = ["day", "week", "month", "quarter"];
+  // Pick the most detailed level that fits, trying "day" first
+  var best = "quarter";
+  for (var i = 0; i < levels.length; i++) {
+    gantt.ext.zoom.setLevel(levels[i]);
+    var cols = gantt.getScale().count;
+    var minWidth = gantt.config.min_column_width || 50;
+    if (cols * minWidth <= barsWidth) {
+      best = levels[i];
+      break;
+    }
+  }
+  setZoom(best);
+  // A long range does not fit even at the widest level, so make its columns narrower
+  for (var round = 0; round < 3; round++) {
+    var count = gantt.getScale().count;
+    if (count * gantt.config.min_column_width <= areaWidth) break;
+    gantt.config.min_column_width = Math.max(20, Math.floor(areaWidth / count));
+    gantt.render();
+    makeLabelRoom(false);
+  }
+}
+var searchTerm = "";
+var searchMatchIds = {};      // {taskId: true} for tasks whose own text matches
+var searchVisibleIds = {};    // {taskId: true} for matches + their ancestors (kept un-dimmed)
+function endsAfterDueDate(task) {
+  if (!task.due_date) return false;
+  var dayAfterDue = gantt.date.add(gantt.date.str_to_date("%Y-%m-%d")(task.due_date), 1, "day");
+  return task.end_date > dayAfterDue;
+}
+function changeBarClass(task) {
+  if (!showChanges) return "";
+  if (task.removed) return " change-removed";
+  return task.late ? " change-late" : "";
+}
+function changeRowClass(task) {
+  if (!showChanges) return "";
+  if (task.removed && task.parent) return "change-removed-row";
+  return task.is_new ? "change-new-row" : "";
+}
+function joinClasses() {
+  return Array.prototype.filter.call(arguments, Boolean).join(" ");
+}
+gantt.templates.task_class = function(start, end, task) {
+  // Red for ending after the due date wins over yellow for being behind the baseline
+  var pastDueDate = !task.removed && task.progress < 1 && endsAfterDueDate(task);
+  var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
+    (pastDueDate ? " due-late" : changeBarClass(task)) +
+    (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
+  if (!searchTerm || searchVisibleIds[task.id]) return base;
+  return base + " search-dim";
+};
+var statusClasses = {"blocked": "status-color-0"};  // {lowercase status: CSS class} for the row background
+function statusRowClass(task) {
+  return statusClasses[(task.status || "").toLowerCase()] || "";
+}
+function epicRowClass(task) {
+  // Not task.type: the filters turn an epic into a plain task while some of its stories are hidden
+  return task.is_epic ? "epic-row" : task.is_space ? "space-row" : "";
+}
+gantt.templates.task_row_class = function(start, end, task) {
+  return joinClasses(epicRowClass(task), statusRowClass(task), changeRowClass(task),
+    searchTerm && searchMatchIds[task.id] ? "search-match-row" : "");
+};
+gantt.templates.grid_row_class = function(start, end, task) {
+  var base = joinClasses(epicRowClass(task), task.progress >= 1 ? "task-done-row" : "",
+    statusRowClass(task), changeRowClass(task), task.stripe_class || "");
+  if (!searchTerm) return base;
+  if (searchMatchIds[task.id]) return (base + " search-match-row").trim();
+  if (searchVisibleIds[task.id]) return base;
+  return (base + " search-dim-row").trim();
+};
+function onSearchInput() {
+  var raw = document.getElementById("search-input").value.trim().toLowerCase();
+  searchTerm = raw;
+  document.getElementById("search-input").classList.toggle("searching", !!raw);
+  searchMatchIds = {};
+  searchVisibleIds = {};
+  var countEl = document.getElementById("search-count");
+  if (!raw) {
+    countEl.textContent = "";
+    gantt.refreshData();
+    return;
+  }
+  var firstMatchId = null;
+  var matchCount = 0;
+  var hiddenCount = 0;
+  var opened = {};
+  // Each gantt.open() redraws the chart, so open the epics of all matches in one batch
+  gantt.batchUpdate(function() {
+    gantt.eachTask(function(task) {
+      if (task.$search_text === undefined) {
+        task.$search_text = ((task.text || "") + " " + (task.story_key || "") + " " +
+          (task.badges_text || "")).toLowerCase();
+      }
+      if (task.$search_text.indexOf(raw) === -1) return;
+      searchMatchIds[task.id] = true;
+      searchVisibleIds[task.id] = true;
+      matchCount++;
+      if (!task.removed && !isTaskShownByFilters(task)) hiddenCount++;
+      if (firstMatchId === null) firstMatchId = task.id;
+      var p = gantt.getParent(task.id);
+      while (p && p !== gantt.config.root_id && !opened[p]) {
+        opened[p] = true;
+        searchVisibleIds[p] = true;
+        gantt.open(p);
+        p = gantt.getParent(p);
+      }
+    });
+  });
+  countEl.textContent = (matchCount === 1 ? "1 match" : matchCount + " matches") +
+    (hiddenCount ? " (" + hiddenCount + " hidden by filters)" : "");
+  gantt.refreshData();
+  // A match that a filter hides can be outside the timeline, for example a done story
+  if (hiddenCount && growTimeline()) gantt.render();
+  if (firstMatchId !== null) gantt.showTask(firstMatchId);
+}
+// Make the timeline as wide as the shown stories, without making it smaller. Return true when it grew.
+function growTimeline() {
+  var project = shownDates();
+  var grown = false;
+  if (project.start_date && project.start_date < gantt.config.start_date) {
+    gantt.config.start_date = project.start_date;
+    grown = true;
+  }
+  if (project.end_date) {
+    var end = gantt.date.add(project.end_date, 1, "day");
+    if (end > gantt.config.end_date) {
+      gantt.config.end_date = end;
+      grown = true;
+    }
+  }
+  if (grown) gantt.render();
+  if (makeLabelRoom(true)) grown = true;
+  return grown;
+}
+// Search when the typing pauses, not on every key
+var searchTimer = null;
+function onSearchTyping() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(onSearchInput, 150);
+}
+gantt.templates.task_text = function(start, end, task) {
+  if (task.removed || task.roadmap) return task.text;
+  return task.text + " " + Math.round(task.progress * 100) + "%";
+};
+gantt.templates.rightside_text = function(start, end, task) {
+  var parts = [];
+  if (task.assignee) {
+    var name = task.assignee;
+    if (task.auto_assigned) {
+      name += " <span class='auto-badge' title='Not assigned in Jira: the planner picked the team member who is free first'>auto</span>";
+    }
+    parts.push(name);
+  }
+  if (task.age_days !== null && task.age_days !== undefined) {
+    var created = gantt.date.date_to_str("%d %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(task.created));
+    var days = task.age_days === 1 ? "1 day" : task.age_days + " days";
+    parts[parts.length - 1] = (parts[parts.length - 1] || "") +
+      " <span class='age-badge' title='Created " + created + ", " + days + " ago'>" + task.age_days + "d</span>";
+  }
+  if (task.implementation_days !== null && task.implementation_days !== undefined) {
+    var moved = gantt.date.date_to_str("%d %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(task.implementation_date));
+    var plural = function(n) { return n === 1 ? "1 working day" : n + " working days"; };
+    var diff = Math.round((task.implementation_days - task.estimate_days) * 10) / 10;
+    var verdict = diff > 0 ? plural(diff) + " over the estimate"
+                : diff < 0 ? plural(-diff) + " left in the estimate" : "exactly the estimate";
+    var title = "Started in " + task.implementation_status + " on " + moved + ". " +
+      plural(task.implementation_days) + " in " + task.implementation_status + " or a later status" +
+      (task.implementation_parked ? ", not counting the days back in an earlier status" : "") +
+      ". Estimate: " + plural(task.estimate_days) +
+      (task.points ? " (" + task.points + " SP)" : "") + ", so " + verdict + ".";
+    parts[parts.length - 1] = (parts[parts.length - 1] || "") +
+      " <span class='impl-badge" + (diff > 0 ? " impl-over" : "") + "' title='" + title + "'>impl " +
+      task.implementation_days + "/" + task.estimate_days + "d</span>";
+  }
+  // end is the day after the last day of the bar, as in the info popup
+  parts.push(gantt.date.date_to_str("%d %M")(lastDayOf(end)));
+  return "<span style='font-size:11px;color:#666;'>" + parts.join(" • ") + "</span>";
+};
+var holidays = new Set(["2026-12-25", "2026-12-26", "2027-01-01"]);
+var dayKey = gantt.date.date_to_str("%Y-%m-%d");
+gantt.templates.timeline_cell_class = function(task, date) {
+  var scale = gantt.getState().scale_unit;
+  if (scale !== "day") return "";
+  if (isWeekend(date) || holidays.has(dayKey(date))) return "weekend";
+  return "";
+};
+// Thin striped lines at the dates of the compared plan, under the bars, in the dark shade of the bar color.
+function drawBaselineBars() {
+  var area = gantt.$task_data;
+  if (!area) return;
+  var layer = document.getElementById("baseline-layer");
+  if (!layer || layer.parentNode !== area) {
+    layer = document.createElement("div");
+    layer.id = "baseline-layer";
+    area.appendChild(layer);
+  }
+  layer.innerHTML = "";
+  if (!showChanges) return;
+  var parse = parseMoment;
+  gantt.eachTask(function(task) {
+    if (!task.base_start || task.no_bar || !gantt.isTaskVisible(task.id)) return;
+    var pos = gantt.getTaskPosition(task, parse(task.base_start), parse(task.base_end));
+    var bar = document.createElement("div");
+    bar.className = "baseline-bar";
+    // The same shade as the done part of a bar: the bar color under 30% black
+    if (task.color) bar.style.backgroundColor = "color-mix(in srgb, " + task.color + " 70%, black)";
+    bar.style.left = pos.left + "px";
+    bar.style.width = Math.max(pos.width, 2) + "px";
+    // pos.top is the top of the row and the bar is centered in it
+    bar.style.top = Math.round(pos.top + (pos.rowHeight + pos.height) / 2) + 1 + "px";
+    layer.appendChild(bar);
+  });
+}
+gantt.attachEvent("onDataRender", drawBaselineBars);
+// A red diamond at the end of the due day of each story with a due date in Jira.
+function drawDueMarkers() {
+  var area = gantt.$task_data;
+  if (!area) return;
+  var layer = document.getElementById("due-layer");
+  if (!layer || layer.parentNode !== area) {
+    layer = document.createElement("div");
+    layer.id = "due-layer";
+    area.appendChild(layer);
+  }
+  layer.innerHTML = "";
+  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  gantt.eachTask(function(task) {
+    if (!task.due_date || !gantt.isTaskVisible(task.id)) return;
+    var dayAfter = gantt.date.add(parse(task.due_date), 1, "day");
+    var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
+    var marker = document.createElement("div");
+    marker.className = "due-marker";
+    marker.title = "Due " + task.due_date;
+    // The marker is 12px wide with its border, so move it back by half of that
+    marker.style.left = Math.round(pos.left - 6) + "px";
+    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
+    layer.appendChild(marker);
+  });
+}
+gantt.attachEvent("onDataRender", drawDueMarkers);
+// Make the chart as tall as its shown rows, but no taller than the window.
+function fitHeight() {
+  var content = gantt.config.scale_height + gantt.getVisibleTaskCount() * gantt.config.row_height +
+    (gantt.config.scroll_size || 20) + 2;
+  var height = Math.max(150, Math.min(content, window.innerHeight - 110)) + "px";
+  var container = document.getElementById("gantt_here");
+  if (container.style.height === height) return;
+  container.style.height = height;
+  gantt.setSizes();
+}
+gantt.attachEvent("onDataRender", fitHeight);
+window.addEventListener("resize", fitHeight);
+gantt.init("gantt_here");
+// The plan starts open work at the moment the chart was made, so the marker is there too
+gantt.addMarker({ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) });
+(function() {
+  var ruler = document.createElement("div");
+  ruler.id = "mouse-ruler";
+  var taskArea = gantt.$task;
+  taskArea.style.position = "relative";
+  taskArea.appendChild(ruler);
+  taskArea.addEventListener("mousemove", function(e) {
+    var rect = taskArea.getBoundingClientRect();
+    // The ruler scrolls with the timeline, so its position counts from the start of the timeline, not the visible edge
+    ruler.style.left = (e.clientX - rect.left + taskArea.scrollLeft) + "px";
+    ruler.style.display = "block";
+  });
+  taskArea.addEventListener("mouseleave", function() {
+    ruler.style.display = "none";
+  });
+})();
+// The info popup of a story or epic. It shows over a bar and over the title in the Story column, but not
+// over the text next to a bar or over a badge, which have their own tooltips. It is placed under the row
+// and follows the mouse along the row.
+(function() {
+  var container = document.getElementById("gantt_here");
+  var popup = document.createElement("div");
+  popup.id = "task-popup";
+  popup.className = "gantt_tooltip";
+  document.body.appendChild(popup);
+  var shownId = null;
+  function hide() {
+    popup.classList.remove("shown");
+    shownId = null;
+  }
+  // A mark of a holiday or of days off in the date header: its text, under the header
+  function showMark(mark, e) {
+    var tip = mark.getAttribute("data-mark-tip");
+    if (shownId !== tip) {
+      popup.innerHTML = "<div>" + escapeText(tip).replace(/\n/g, "<br/>") + "</div>";
+      popup.classList.add("shown");
+      shownId = tip;
+    }
+    var scaleBox = gantt.$task_scale.getBoundingClientRect();
+    var left = Math.min(e.clientX + 12, window.innerWidth - popup.offsetWidth - 8);
+    popup.style.left = Math.max(8, left) + "px";
+    popup.style.top = scaleBox.bottom + 4 + "px";
+  }
+  container.addEventListener("mousemove", function(e) {
+    var mark = e.target.closest("[data-mark-tip]");
+    if (mark && mark.getAttribute("data-mark-tip")) return showMark(mark, e);
+    var spot = e.target.closest(".gantt_task_line, .gantt_grid_data .gantt_cell[data-column-name='text']");
+    if (!spot || e.target.closest(".gantt_side_content, .field-badge, .tree-buttons")) return hide();
+    var id = spot.closest("[data-task-id]").getAttribute("data-task-id");
+    if (!gantt.isTaskExists(id)) return hide();
+    if (id !== shownId) {
+      var task = gantt.getTask(id);
+      var html = gantt.templates.tooltip_text(task.start_date, task.end_date, task);
+      if (!html) return hide();
+      // One block, so that the column layout of gantt_tooltip does not turn each <br/> into a line of its own
+      popup.innerHTML = "<div>" + html + "</div>";
+      popup.classList.add("shown");
+      shownId = id;
+    }
+    var row = container.querySelector('.gantt_row[data-task-id="' + id + '"]') || spot;
+    var rowBox = row.getBoundingClientRect();
+    var gap = 4;
+    var top = rowBox.bottom + gap;
+    // Above the row when there is no room under it
+    if (top + popup.offsetHeight > window.innerHeight) top = rowBox.top - gap - popup.offsetHeight;
+    var left = Math.min(e.clientX + 12, window.innerWidth - popup.offsetWidth - 8);
+    popup.style.left = Math.max(8, left) + "px";
+    popup.style.top = top + "px";
+  });
+  container.addEventListener("mouseleave", hide);
+  gantt.attachEvent("onGanttScroll", hide);
+})();
+// Mark both halves of the row under the mouse, the grid row and the timeline row, with row-hover
+(function() {
+  var container = document.getElementById("gantt_here");
+  var hoverId = null;
+  function markRow(id) {
+    hoverId = id;
+    container.querySelectorAll(".row-hover").forEach(function(el) { el.classList.remove("row-hover"); });
+    if (id === null) return;
+    container.querySelectorAll('.gantt_row[data-task-id="' + id + '"], .gantt_task_row[data-task-id="' + id + '"]')
+      .forEach(function(el) { el.classList.add("row-hover"); });
+  }
+  container.addEventListener("mouseover", function(e) {
+    var el = e.target.closest("[data-task-id]");
+    var id = el ? el.getAttribute("data-task-id") : null;
+    if (id !== hoverId) markRow(id);
+  });
+  container.addEventListener("mouseleave", function() { markRow(null); });
+  // A redraw makes new row elements, so mark the row under the mouse again
+  gantt.attachEvent("onDataRender", function() { if (hoverId !== null) markRow(hoverId); });
+})();
+gantt.parse({ data: [
+  {
+    "id": 1,
+    "text": "(No Epic)",
+    "start_date": "2026-11-12 00:00",
+    "end_date": "2027-01-19 06:00",
+    "points": "6",
+    "effort": "36.7h",
+    "status": "",
+    "color": "#4e79a7",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": true,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": false,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "",
+    "due_date": "",
+    "jira_start_date": "",
+    "progress": 0.23611111111111113,
+    "hours": 36.666666666666664,
+    "points_value": 6.0,
+    "badges_html": "",
+    "badges_text": "",
+    "stripe_class": ""
+  },
+  {
+    "id": 2,
+    "text": "Billing",
+    "effort": "238.8h?",
+    "status": "",
+    "color": "#8a9bb0",
+    "type": "project",
+    "is_space": true,
+    "open": true,
+    "icon_url": "",
+    "progress": 0,
+    "start_date": "2026-10-01 00:00",
+    "end_date": "2026-12-16 06:00",
+    "points": "34",
+    "unestimated": true
+  },
+  {
+    "id": 3,
+    "text": "Invoice export",
+    "start_date": "2026-10-13 00:00",
+    "end_date": "2026-12-14 20:48",
+    "points": "21",
+    "effort": "150.8h?",
+    "status": "",
+    "color": "#f28e2b",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": false,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": true,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "SHOP-3",
+    "due_date": "2026-12-18",
+    "jira_start_date": "",
+    "progress": 0.21458333333333335,
+    "parent": 2,
+    "hours": 150.8,
+    "points_value": 21.0,
+    "badges_html": "<span class='field-badge' style='--badge-color: #d9a520' title='Paid Feature: Yes'>Paid</span>",
+    "badges_text": "Paid Yes",
+    "stripe_class": "badge-stripe-0"
+  },
+  {
+    "id": 4,
+    "text": "Mobile layout",
+    "start_date": "2026-10-01 00:00",
+    "end_date": "2026-12-16 06:00",
+    "points": "13",
+    "effort": "88h",
+    "status": "",
+    "color": "#e15759",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": false,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": false,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "SHOP-4",
+    "due_date": "",
+    "jira_start_date": "",
+    "progress": 0.15384615384615385,
+    "parent": 2,
+    "hours": 88.0,
+    "points_value": 13.0,
+    "badges_html": "",
+    "badges_text": "",
+    "stripe_class": ""
+  },
+  {
+    "id": 5,
+    "text": "Webshop",
+    "effort": "484.7h?",
+    "status": "",
+    "color": "#8a9bb0",
+    "type": "project",
+    "is_space": true,
+    "open": true,
+    "icon_url": "",
+    "progress": 0,
+    "start_date": "2026-09-07 00:00",
+    "end_date": "2027-01-28 00:00",
+    "points": "82",
+    "unestimated": true
+  },
+  {
+    "id": 6,
+    "text": "Customer sign-up",
+    "start_date": "2026-09-07 00:00",
+    "end_date": "2026-11-19 18:18",
+    "points": "20",
+    "effort": "62.3h?",
+    "status": "",
+    "color": "#76b7b2",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": false,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": true,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "SHOP-1",
+    "due_date": "2026-12-04",
+    "jira_start_date": "",
+    "progress": 0.6615942028985508,
+    "parent": 5,
+    "hours": 62.266666666666666,
+    "points_value": 20.0,
+    "badges_html": "<span class='field-badge' style='--badge-color: #d9a520' title='Paid Feature: Yes'>Paid</span>",
+    "badges_text": "Paid Yes",
+    "stripe_class": "badge-stripe-0"
+  },
+  {
+    "id": 7,
+    "text": "Shopping cart",
+    "start_date": "2026-09-24 00:00",
+    "end_date": "2026-12-11 00:00",
+    "points": "30",
+    "effort": "166.4h",
+    "status": "",
+    "color": "#59a14f",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": false,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": false,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "SHOP-2",
+    "due_date": "",
+    "jira_start_date": "",
+    "progress": 0.30666666666666664,
+    "parent": 5,
+    "hours": 166.4,
+    "points_value": 30.0,
+    "badges_html": "",
+    "badges_text": "",
+    "stripe_class": ""
+  },
+  {
+    "id": 8,
+    "text": "Loyalty programme",
+    "start_date": "2027-01-11 00:00",
+    "end_date": "2027-01-28 00:00",
+    "points": "19",
+    "effort": "152h",
+    "status": "",
+    "color": "#edc948",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": false,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": false,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "SHOP-5",
+    "due_date": "2027-02-26",
+    "jira_start_date": "2027-01-11",
+    "progress": 0.0,
+    "parent": 5,
+    "hours": 152.0,
+    "points_value": 19.0,
+    "badges_html": "",
+    "badges_text": "",
+    "stripe_class": ""
+  },
+  {
+    "id": 9,
+    "text": "Product search",
+    "start_date": "2026-12-14 20:48",
+    "end_date": "2027-01-13 04:48",
+    "points": "13",
+    "effort": "104h",
+    "status": "",
+    "color": "#b07aa1",
+    "type": "project",
+    "is_epic": true,
+    "no_bar": false,
+    "open": true,
+    "icon": "\ud83d\udcd6",
+    "unestimated": false,
+    "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "story_key": "SHOP-6",
+    "due_date": "",
+    "jira_start_date": "",
+    "progress": 0.0,
+    "parent": 5,
+    "hours": 104.0,
+    "points_value": 13.0,
+    "badges_html": "",
+    "badges_text": "",
+    "stripe_class": ""
+  },
+  {
+    "id": 10,
+    "text": "SHOP-11: Sign-up form",
+    "assignee": "Alice Baker",
+    "auto_assigned": false,
+    "start_date": "2026-09-07 00:00",
+    "end_date": "2026-09-15 00:00",
+    "progress": 1.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#76b7b2",
+    "parent": 6,
+    "story_key": "SHOP-11",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-08-20",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 11,
+    "text": "SHOP-12: Email verification",
+    "assignee": "Bob Carter",
+    "auto_assigned": false,
+    "start_date": "2026-09-15 00:00",
+    "end_date": "2026-09-24 00:00",
+    "progress": 1.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#76b7b2",
+    "parent": 6,
+    "story_key": "SHOP-12",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-08-20",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 12,
+    "text": "SHOP-13: Password rules",
+    "assignee": "Alice Baker",
+    "auto_assigned": false,
+    "start_date": "2026-09-16 00:00",
+    "end_date": "2026-09-22 00:00",
+    "progress": 1.0,
+    "points": "2",
+    "points_value": 2.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#76b7b2",
+    "parent": 6,
+    "story_key": "SHOP-13",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-08-25",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 2.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 16.0
+  },
+  {
+    "id": 13,
+    "text": "SHOP-14: Welcome email",
+    "assignee": "Alice Baker",
+    "auto_assigned": false,
+    "start_date": "2026-11-11 04:28",
+    "end_date": "2026-11-16 18:18",
+    "progress": 0.4,
+    "points": "2",
+    "points_value": 2.0,
+    "hours": 9.6,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "9.6h",
+    "status": "Implementation",
+    "color": "#76b7b2",
+    "parent": 6,
+    "story_key": "SHOP-14",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-01",
+    "age_days": 73,
+    "implementation_date": "2026-11-03",
+    "implementation_status": "Implementation",
+    "implementation_days": 8,
+    "implementation_parked": false,
+    "estimate_days": 2.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 16.0
+  },
+  {
+    "id": 14,
+    "text": "SHOP-15: Log in with Google",
+    "assignee": "Carol Dixon",
+    "auto_assigned": false,
+    "start_date": "2026-11-06 12:50",
+    "end_date": "2026-11-19 00:00",
+    "progress": 0.5520833333333334,
+    "points": "8",
+    "points_value": 8.0,
+    "hours": 28.666666666666664,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "28.7h",
+    "status": "Implementation",
+    "color": "#76b7b2",
+    "parent": 6,
+    "story_key": "SHOP-15",
+    "due_date": "2026-12-02",
+    "jira_start_date": "",
+    "created": "2026-10-20",
+    "age_days": 24,
+    "implementation_date": "2026-11-09",
+    "implementation_status": "Implementation",
+    "implementation_days": 4,
+    "implementation_parked": false,
+    "estimate_days": 8.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 64.0
+  },
+  {
+    "id": 15,
+    "text": "SHOP-16: Accept the terms of use",
+    "assignee": "Alice Baker",
+    "auto_assigned": true,
+    "start_date": "2026-11-16 18:18",
+    "end_date": "2026-11-19 18:18",
+    "progress": 0.0,
+    "points": "",
+    "points_value": 0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h?",
+    "status": "To Do",
+    "color": "#76b7b2",
+    "parent": 6,
+    "story_key": "SHOP-16",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-11-12",
+    "age_days": 1,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": true,
+    "total_hours": 24
+  },
+  {
+    "id": 16,
+    "text": "SHOP-21: Cart page",
+    "assignee": "Bob Carter",
+    "auto_assigned": false,
+    "start_date": "2026-09-24 00:00",
+    "end_date": "2026-10-06 00:00",
+    "progress": 1.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-21",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-08-28",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 17,
+    "text": "SHOP-22: Change quantities in the cart",
+    "assignee": "Bob Carter",
+    "auto_assigned": false,
+    "start_date": "2026-10-06 00:00",
+    "end_date": "2026-10-15 00:00",
+    "progress": 1.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-22",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-08-28",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 18,
+    "text": "SHOP-23: Discount codes",
+    "assignee": "Dave Evans",
+    "auto_assigned": false,
+    "start_date": "2026-11-14 09:36",
+    "end_date": "2026-11-18 09:36",
+    "progress": 0.4,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 14.399999999999999,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "14.4h",
+    "status": "Implementation",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-23",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-10",
+    "age_days": 64,
+    "implementation_date": "2026-10-26",
+    "implementation_status": "Implementation",
+    "implementation_days": 14,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 19,
+    "text": "SHOP-24: Save the cart for later",
+    "assignee": "Bob Carter",
+    "auto_assigned": true,
+    "start_date": "2026-11-19 00:00",
+    "end_date": "2026-11-24 00:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-24",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-10",
+    "age_days": 64,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 20,
+    "text": "SHOP-25: Shipping costs",
+    "assignee": "Alice Baker",
+    "auto_assigned": true,
+    "start_date": "2026-11-19 18:18",
+    "end_date": "2026-11-27 00:24",
+    "progress": 0.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 40.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "40h",
+    "status": "To Do",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-25",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-12",
+    "age_days": 62,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 21,
+    "text": "SHOP-26: Connect the payment provider",
+    "assignee": "Carol Dixon",
+    "auto_assigned": false,
+    "start_date": "2026-11-19 00:00",
+    "end_date": "2026-12-08 00:00",
+    "progress": 0.0,
+    "points": "8",
+    "points_value": 8.0,
+    "hours": 64.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "64h",
+    "status": "Blocked",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-26",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-12",
+    "age_days": 62,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 8.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 64.0
+  },
+  {
+    "id": 22,
+    "text": "SHOP-27: Order confirmation page",
+    "assignee": "Alice Baker",
+    "auto_assigned": true,
+    "start_date": "2026-12-08 00:00",
+    "end_date": "2026-12-11 00:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#59a14f",
+    "parent": 7,
+    "story_key": "SHOP-27",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-12",
+    "age_days": 62,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 23,
+    "text": "SHOP-31: PDF invoice",
+    "assignee": "Alice Baker",
+    "auto_assigned": false,
+    "start_date": "2026-10-13 00:00",
+    "end_date": "2026-10-29 00:00",
+    "progress": 1.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#f28e2b",
+    "parent": 3,
+    "story_key": "SHOP-31",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-01",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 24,
+    "text": "SHOP-32: CSV export",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2026-11-18 01:01",
+    "end_date": "2026-11-25 04:48",
+    "progress": 0.050000000000000155,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 22.799999999999997,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "22.8h",
+    "status": "Ready for Development",
+    "color": "#f28e2b",
+    "parent": 3,
+    "story_key": "SHOP-32",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-01",
+    "age_days": 73,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 25,
+    "text": "SHOP-33: Send invoices to the accounting system",
+    "assignee": "Bob Carter",
+    "auto_assigned": true,
+    "start_date": "2026-11-26 00:00",
+    "end_date": "2026-12-11 00:00",
+    "progress": 0.0,
+    "points": "8",
+    "points_value": 8.0,
+    "hours": 64.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "64h",
+    "status": "To Do",
+    "color": "#f28e2b",
+    "parent": 3,
+    "story_key": "SHOP-33",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-01",
+    "age_days": 73,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 8.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 64.0
+  },
+  {
+    "id": 26,
+    "text": "SHOP-34: Credit notes",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2026-11-25 04:48",
+    "end_date": "2026-12-02 04:48",
+    "progress": 0.0,
+    "points": "",
+    "points_value": 0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h?",
+    "status": "To Do",
+    "color": "#f28e2b",
+    "parent": 3,
+    "story_key": "SHOP-34",
+    "due_date": "2026-11-20",
+    "jira_start_date": "",
+    "created": "2026-10-21",
+    "age_days": 23,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": true,
+    "total_hours": 24
+  },
+  {
+    "id": 27,
+    "text": "SHOP-36: Payment reminders",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2026-12-02 04:48",
+    "end_date": "2026-12-14 20:48",
+    "progress": 0.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 40.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "40h",
+    "status": "To Do",
+    "color": "#f28e2b",
+    "parent": 3,
+    "story_key": "SHOP-36",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-11-06",
+    "age_days": 7,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 28,
+    "text": "SHOP-41: Header on small screens",
+    "assignee": "Dave Evans",
+    "auto_assigned": false,
+    "start_date": "2026-10-01 00:00",
+    "end_date": "2026-10-09 00:00",
+    "progress": 1.0,
+    "points": "2",
+    "points_value": 2.0,
+    "hours": 0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "0h",
+    "status": "Done",
+    "color": "#e15759",
+    "parent": 4,
+    "story_key": "SHOP-41",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-05",
+    "age_days": null,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 2.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 16.0
+  },
+  {
+    "id": 29,
+    "text": "SHOP-42: Product grid on phones",
+    "assignee": "Carol Dixon",
+    "auto_assigned": true,
+    "start_date": "2026-12-08 00:00",
+    "end_date": "2026-12-15 00:00",
+    "progress": 0.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 40.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "40h",
+    "status": "To Do",
+    "color": "#e15759",
+    "parent": 4,
+    "story_key": "SHOP-42",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-05",
+    "age_days": 69,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 30,
+    "text": "SHOP-43: Touch-friendly cart",
+    "assignee": "Bob Carter",
+    "auto_assigned": true,
+    "start_date": "2026-12-11 00:00",
+    "end_date": "2026-12-16 00:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#e15759",
+    "parent": 4,
+    "story_key": "SHOP-43",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-05",
+    "age_days": 69,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 31,
+    "text": "SHOP-44: Swipe through product photos",
+    "assignee": "Alice Baker",
+    "auto_assigned": true,
+    "start_date": "2026-12-11 00:00",
+    "end_date": "2026-12-16 06:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#e15759",
+    "parent": 4,
+    "story_key": "SHOP-44",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-05",
+    "age_days": 69,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 32,
+    "text": "SHOP-51: Points for each order",
+    "assignee": "Carol Dixon",
+    "auto_assigned": true,
+    "start_date": "2027-01-11 00:00",
+    "end_date": "2027-01-16 00:00",
+    "progress": 0.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 40.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "40h",
+    "status": "To Do",
+    "color": "#edc948",
+    "parent": 8,
+    "story_key": "SHOP-51",
+    "due_date": "",
+    "jira_start_date": "2027-01-11",
+    "created": "2026-10-15",
+    "age_days": 29,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 33,
+    "text": "SHOP-52: Points balance page",
+    "assignee": "Alice Baker",
+    "auto_assigned": true,
+    "start_date": "2027-01-11 00:00",
+    "end_date": "2027-01-14 00:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#edc948",
+    "parent": 8,
+    "story_key": "SHOP-52",
+    "due_date": "",
+    "jira_start_date": "2027-01-11",
+    "created": "2026-10-15",
+    "age_days": 29,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 34,
+    "text": "SHOP-53: Pay with points at checkout",
+    "assignee": "Carol Dixon",
+    "auto_assigned": true,
+    "start_date": "2027-01-18 00:00",
+    "end_date": "2027-01-28 00:00",
+    "progress": 0.0,
+    "points": "8",
+    "points_value": 8.0,
+    "hours": 64.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "64h",
+    "status": "To Do",
+    "color": "#edc948",
+    "parent": 8,
+    "story_key": "SHOP-53",
+    "due_date": "",
+    "jira_start_date": "2027-01-11",
+    "created": "2026-10-15",
+    "age_days": 29,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 8.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 64.0
+  },
+  {
+    "id": 35,
+    "text": "SHOP-54: Loyalty emails",
+    "assignee": "Bob Carter",
+    "auto_assigned": true,
+    "start_date": "2027-01-11 00:00",
+    "end_date": "2027-01-15 00:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#edc948",
+    "parent": 8,
+    "story_key": "SHOP-54",
+    "due_date": "",
+    "jira_start_date": "2027-01-11",
+    "created": "2026-10-15",
+    "age_days": 29,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 36,
+    "text": "SHOP-61: Search box",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2026-12-14 20:48",
+    "end_date": "2026-12-21 20:48",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#b07aa1",
+    "parent": 9,
+    "story_key": "SHOP-61",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-20",
+    "age_days": 54,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 37,
+    "text": "SHOP-62: Filter by price and brand",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2026-12-21 20:48",
+    "end_date": "2026-12-28 20:48",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#b07aa1",
+    "parent": 9,
+    "story_key": "SHOP-62",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-20",
+    "age_days": 54,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 38,
+    "text": "SHOP-63: Search suggestions",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2026-12-28 20:48",
+    "end_date": "2027-01-07 12:48",
+    "progress": 0.0,
+    "points": "5",
+    "points_value": 5.0,
+    "hours": 40.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "40h",
+    "status": "To Do",
+    "color": "#b07aa1",
+    "parent": 9,
+    "story_key": "SHOP-63",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-20",
+    "age_days": 54,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 5.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 40.0
+  },
+  {
+    "id": 39,
+    "text": "SHOP-64: Sort the results",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2027-01-07 12:48",
+    "end_date": "2027-01-13 04:48",
+    "progress": 0.0,
+    "points": "2",
+    "points_value": 2.0,
+    "hours": 16.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "16h",
+    "status": "To Do",
+    "color": "#b07aa1",
+    "parent": 9,
+    "story_key": "SHOP-64",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-09-20",
+    "age_days": 54,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 2.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "unestimated": false,
+    "total_hours": 16.0
+  },
+  {
+    "id": 40,
+    "text": "SHOP-90: Login times out after 5 minutes",
+    "assignee": "Bob Carter",
+    "auto_assigned": false,
+    "start_date": "2026-11-12 00:00",
+    "end_date": "2026-11-14 00:00",
+    "progress": 0.7083333333333334,
+    "points": "2",
+    "points_value": 2.0,
+    "hours": 4.666666666666666,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "4.7h",
+    "status": "Implementation",
+    "color": "#4e79a7",
+    "parent": 1,
+    "story_key": "SHOP-90",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-11-11",
+    "age_days": 2,
+    "implementation_date": "2026-11-11",
+    "implementation_status": "Implementation",
+    "implementation_days": 2,
+    "implementation_parked": false,
+    "estimate_days": 2.0,
+    "time_spent": null,
+    "icon": "\ud83d\udc1b",
+    "icon_url": "https://example.atlassian.net/icons/bug.svg",
+    "unestimated": false,
+    "total_hours": 16.0
+  },
+  {
+    "id": 41,
+    "text": "SHOP-91: Upgrade the database",
+    "assignee": "Alice Baker",
+    "auto_assigned": true,
+    "start_date": "2027-01-14 00:00",
+    "end_date": "2027-01-19 06:00",
+    "progress": 0.0,
+    "points": "3",
+    "points_value": 3.0,
+    "hours": 24.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "24h",
+    "status": "To Do",
+    "color": "#4e79a7",
+    "parent": 1,
+    "story_key": "SHOP-91",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-10-02",
+    "age_days": 42,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 3.0,
+    "time_spent": null,
+    "icon": "\ud83d\udd27",
+    "icon_url": "https://example.atlassian.net/icons/task.svg",
+    "unestimated": false,
+    "total_hours": 24.0
+  },
+  {
+    "id": 42,
+    "text": "SHOP-92: Prices round to the wrong cent",
+    "assignee": "Dave Evans",
+    "auto_assigned": true,
+    "start_date": "2027-01-13 04:48",
+    "end_date": "2027-01-14 12:48",
+    "progress": 0.0,
+    "points": "1",
+    "points_value": 1.0,
+    "hours": 8.0,
+    "sprint": "",
+    "sprint_name": "",
+    "effort": "8h",
+    "status": "To Do",
+    "color": "#4e79a7",
+    "parent": 1,
+    "story_key": "SHOP-92",
+    "due_date": "",
+    "jira_start_date": "",
+    "created": "2026-11-12",
+    "age_days": 1,
+    "implementation_date": "",
+    "implementation_status": "Implementation",
+    "implementation_days": null,
+    "implementation_parked": false,
+    "estimate_days": 1.0,
+    "time_spent": null,
+    "icon": "\ud83d\udc1b",
+    "icon_url": "https://example.atlassian.net/icons/bug.svg",
+    "unestimated": false,
+    "total_hours": 8.0
+  },
+  {
+    "id": 43,
+    "text": "No longer in the plan",
+    "start_date": "2026-11-26 07:36",
+    "end_date": "2026-12-03 13:36",
+    "effort": "40h",
+    "status": "",
+    "color": "#bbb",
+    "type": "task",
+    "open": true,
+    "progress": 0,
+    "removed": true
+  },
+  {
+    "id": 44,
+    "text": "SHOP-35: Invoice as XML (Invoice export)",
+    "icon": "\ud83d\udd16",
+    "icon_url": "https://example.atlassian.net/icons/story.svg",
+    "start_date": "2026-11-26 07:36",
+    "end_date": "2026-12-03 13:36",
+    "progress": 0,
+    "effort": "40h",
+    "status": "To Do",
+    "color": "#bbb",
+    "parent": 43,
+    "story_key": "SHOP-35",
+    "removed": true
+  }
+], links: [
+  {
+    "id": 1,
+    "source": 18,
+    "target": 19,
+    "type": "0"
+  },
+  {
+    "id": 2,
+    "source": 21,
+    "target": 22,
+    "type": "0"
+  },
+  {
+    "id": 3,
+    "source": 24,
+    "target": 25,
+    "type": "0"
+  },
+  {
+    "id": 4,
+    "source": 19,
+    "target": 30,
+    "type": "0"
+  },
+  {
+    "id": 5,
+    "source": 32,
+    "target": 34,
+    "type": "0"
+  },
+  {
+    "id": 6,
+    "source": 36,
+    "target": 38,
+    "type": "0"
+  }
+] });
+initComparePlan();
+buildMemberFilter();
+applyFilters();
+(function() {
+  var svg = document.getElementById("trend-svg");
+  if (!svg) return;
+  function highlight(epic) {
+    svg.classList.toggle("highlighting", !!epic);
+    svg.querySelectorAll(".trend-series").forEach(function(g) {
+      g.classList.toggle("active", g.getAttribute("data-epic") === epic);
+    });
+  }
+  document.querySelectorAll(".trend-legend-item, #trend-svg .trend-series").forEach(function(el) {
+    el.addEventListener("mouseenter", function() { highlight(el.getAttribute("data-epic")); });
+    el.addEventListener("mouseleave", function() { highlight(null); });
+  });
+})();
+document.getElementById("gantt_here").addEventListener("click", function(e) {
+  var bar = e.target.closest(".gantt_task_line");
+  // The labels next to a bar are inside its element, but only the bar itself opens the story
+  if (!bar || e.target.closest(".gantt_side_content")) return;
+  var id = bar.getAttribute("task_id");
+  if (!id) return;
+  try {
+    var task = gantt.getTask(id);
+    if (task.story_key) {
+      window.open("https://example.atlassian.net/browse/" + task.story_key, "_blank");
+    }
+  } catch(ex) {}
+});
+</script>
+</body>
+</html>
