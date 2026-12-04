@@ -243,10 +243,11 @@ class GanttConfig:
     auto_assign: bool  # give stories without a team member to the team; if False, plan them under "Unassigned"
     implementation_status: str  # status where open stories show their days of work in a badge, "" if not set
     show_age: bool  # open stories show the days since they were created in a badge
+    budget_statuses: tuple  # lowercase Jira statuses of the epics that get a budget chart, such as ("in development",)
     columns: dict  # {status, points, sprint}: the title of each column of the table, or False to hide it
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
-    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color}
+    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
 
 
@@ -478,6 +479,13 @@ def load_gantt_config(path="gantt.toml"):
             print(f"Error: '{name}' must be true or false, got {val!r}", file=sys.stderr)
             sys.exit(1)
 
+    budget_statuses = raw.get("budget_statuses", ["In Development"])
+    if (not isinstance(budget_statuses, list)
+            or not all(isinstance(name, str) and name.strip() for name in budget_statuses)):
+        print(f"Error: 'budget_statuses' must be a list of Jira status names such as [\"In Development\"], "
+              f"got {budget_statuses!r}", file=sys.stderr)
+        sys.exit(1)
+
     # Stories or whole projects to leave out of the chart, such as issues of another team
     exclude = raw.get("exclude", [])
     if not isinstance(exclude, list) or not all(isinstance(entry, str) and entry.strip() for entry in exclude):
@@ -510,6 +518,7 @@ def load_gantt_config(path="gantt.toml"):
                        auto_assign=auto_assign_team,
                        implementation_status=implementation_status or "",
                        show_age=show_age,
+                       budget_statuses=tuple(name.strip().lower() for name in budget_statuses),
                        columns=columns,
                        exclude=[entry.strip().upper() for entry in exclude],
                        badges=badges,
@@ -580,14 +589,14 @@ def parse_badges(badges_raw, path):
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
-                   "moved_rounding": 1}
+                   "moved_rounding": 1, "show_trend": True, "show_budget": True}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding}.
+    moved_rounding, show_trend, show_budget}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -599,7 +608,8 @@ def parse_visuals(visuals_raw, path):
         print(f"Error: [visuals] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
-    for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners"):
+    for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
+                 "show_trend", "show_budget"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -1092,15 +1102,17 @@ def epic_badges(fields, badges, field_names):
 
 
 def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
-    """Return {epic key: {key, name, space, start, due, badges}} for the given epics.
+    """Return {epic key: {key, name, space, start, due, badges, status, original_estimate}} for the given epics.
 
     space is the name of the Jira space (project) of the epic, and space_avatar the address of its
     avatar image, or "".
 
     start and due are YYYY-MM-DD strings, or "" when the epic has no such date in Jira.
     badges is the list from epic_badges for the [[badges]] of the configuration.
+    status is the name of the Jira status, or "". original_estimate is the Original estimate in hours,
+    or None when the epic has none.
     """
-    fields = ",".join(["summary", "duedate", "project"] + ([start_date_field] if start_date_field else [])
+    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate"] + ([start_date_field] if start_date_field else [])
                       + [badge["field"] for badge in badges])
     jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
@@ -1120,6 +1132,9 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                 "start": (f.get(start_date_field) or "")[:10] if start_date_field else "",
                 "due": (f.get("duedate") or "")[:10],
                 "badges": epic_badges(f, badges, field_names or {}),
+                "status": (f.get("status") or {}).get("name", ""),
+                "original_estimate": (f["timeoriginalestimate"] / 3600
+                                      if f.get("timeoriginalestimate") is not None else None),
             }
         next_page_token = data.get("nextPageToken")
         if not next_page_token:

@@ -48,6 +48,11 @@ EPICS = {
     "SHOP-5": {"name": "Loyalty programme", "start": "2027-01-11", "due": "2027-02-26"},
 }
 
+# Epic status in Jira, and Original estimate in hours (SHOP-2 has 27 points, so 216 hours, and goes over it)
+STATUS = {"SHOP-1": "Done", "SHOP-2": "In Development", "SHOP-3": "To Do", "SHOP-4": "In Development",
+          "SHOP-5": "To Do"}
+ESTIMATE = {"SHOP-1": 200, "SHOP-2": 150, "SHOP-3": 170, "SHOP-4": 100}
+
 # key: (epic, type, title, points, assignee, created, status history, options)
 STORIES = {
     "SHOP-11": ("SHOP-1", "Story", "Sign-up form", 5, "Alice Baker", "2026-08-20",
@@ -143,7 +148,8 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
         fields = {"customfield_10410": {"value": "Yes" if epic.get("paid") else "No"}}
         result[key] = {"key": key, "name": epic["name"], "start": epic.get("start", ""),
                        "space": "Webshop" if key in ("SHOP-1", "SHOP-2") else "Billing", "space_avatar": "",
-                       "due": epic["due"], "badges": js.epic_badges(fields, badges, field_names or {})}
+                       "due": epic["due"], "status": STATUS[key], "original_estimate": ESTIMATE.get(key),
+                       "badges": js.epic_badges(fields, badges, field_names or {})}
     return result
 
 
