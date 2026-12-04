@@ -1,14 +1,15 @@
-# jira-smurf
+![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)
 
-![Example Gantt chart](example-gantt.png)
-
-`jira-smurf` is a command-line tool for Jira Cloud. Jira Server and Data Center use another API,
-so they do not work with it yet. It can:
+`jira-smurf` is a command-line tool to provide a clear overview of your Jira Cloud project(s). It can:
 
 - export a project's stories as CSV or HTML;
 - schedule stories across a team and create an interactive Gantt chart;
 - compare plans over time; and
 - calculate the team's historical hours per story point.
+
+A preview of what a generated Gantt chart looks like can be viewed ![here](documentation/example-gantt.png).
+
+**Note:** We currently do not support on-premise Jira (yet), as it seems to offer different APIs.
 
 ## Quick start
 
