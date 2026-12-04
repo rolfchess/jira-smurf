@@ -66,4 +66,4 @@ button. Stop it with Ctrl+C.
 
 [MIT](LICENSE)
 
-You can also read readme and all documents [github pages](https://github.com/rolfchess/jira-smurf)
+You can also read readme and all documents [github pages](https://rolfchess.github.io/jira-smurf/).
