@@ -243,6 +243,7 @@ class GanttConfig:
     auto_assign: bool  # give stories without a team member to the team; if False, plan them under "Unassigned"
     implementation_status: str  # status where open stories show their days of work in a badge, "" if not set
     show_age: bool  # open stories show the days since they were created in a badge
+    columns: dict  # {status, points, sprint}: the title of each column of the table, or False to hide it
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
     visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color}
@@ -485,6 +486,7 @@ def load_gantt_config(path="gantt.toml"):
 
     badges = parse_badges(raw.get("badges", []), path)
     visuals = parse_visuals(raw.get("visuals", {}), path)
+    columns = parse_columns(raw.get("columns", {}), path)
 
     if not epic_keys and not story_keys and not include_open_sprints and not include_future_sprints:
         print(f"Error: [epics] and [stories] are missing or empty in {path}, "
@@ -508,6 +510,7 @@ def load_gantt_config(path="gantt.toml"):
                        auto_assign=auto_assign_team,
                        implementation_status=implementation_status or "",
                        show_age=show_age,
+                       columns=columns,
                        exclude=[entry.strip().upper() for entry in exclude],
                        badges=badges,
                        visuals=visuals,
@@ -620,6 +623,31 @@ def parse_visuals(visuals_raw, path):
               f"got {rounding!r}", file=sys.stderr)
         sys.exit(1)
     return visuals
+
+
+DEFAULT_COLUMNS = {"status": "Status", "points": "Points", "sprint": "Sprint"}
+
+
+def parse_columns(columns_raw, path):
+    """Return the [columns] of the configuration as {status, points, sprint}.
+
+    Each value is the title of that column of the table, or False to hide the column. A column
+    that is left out keeps its title from DEFAULT_COLUMNS.
+    """
+    if not isinstance(columns_raw, dict):
+        print(f"Error: [columns] in {path} must be a table", file=sys.stderr)
+        sys.exit(1)
+    unknown = set(columns_raw) - set(DEFAULT_COLUMNS)
+    if unknown:
+        print(f"Error: [columns] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
+        sys.exit(1)
+    columns = dict(DEFAULT_COLUMNS, **columns_raw)
+    for name, title in columns.items():
+        if title is not False and not (isinstance(title, str) and title.strip()):
+            print(f"Error: '{name}' in [columns] must be a title such as \"{DEFAULT_COLUMNS[name]}\", "
+                  f"or false to hide the column, got {title!r}", file=sys.stderr)
+            sys.exit(1)
+    return {name: title if title is False else title.strip() for name, title in columns.items()}
 
 
 def story_fields(start_date_field=None):
@@ -1926,7 +1954,8 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
-                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True):
+                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
+                     columns=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -1947,6 +1976,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     team is the [team] of the configuration. The days off of its members are marked in the date header.
     The today marker is at now, the current time by default.
     With show_age, open stories show the days since they were created in a badge.
+    columns is the [columns] of the configuration, from parse_columns.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2272,6 +2302,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     days_off_json = json.dumps(days_off, separators=(",", ":"))
     holiday_icon_json = json.dumps(header_visuals["holiday_icon"])
     moved_rounding_json = json.dumps(header_visuals["moved_rounding"])
+    # The titles are HTML in the header of the table; a hidden column stays False
+    column_titles_json = json.dumps({name: title if title is False else html.escape(title)
+                                     for name, title in (columns or DEFAULT_COLUMNS).items()})
     # The workdays as numbers of JavaScript's Date.getDay(), where Sunday is 0
     workdays_json = json.dumps([(DAY_KEYS.index(day) + 1) % 7 for day in workdays])
     icon_images_json = json.dumps(icon_images or {})
@@ -2883,6 +2916,8 @@ gantt.config.date_format = "%Y-%m-%d %H:%i";
 gantt.config.duration_unit = "minute";
 gantt.config.readonly = true;
 gantt.config.grid_resize = true;
+// The titles of the [columns] of the configuration; false hides a column
+var columnTitles = {column_titles_json};
 gantt.config.columns = [
   {{name: "text", width: 400, tree: true, resize: true,
     label: "Story <span class='tree-buttons'>" +
@@ -2896,19 +2931,19 @@ gantt.config.columns = [
       return icon + (task.badges_html || "") +
         "<span>" + task.text + "</span>";
     }} }},
-  {{name: "status", label: "Status", align: "left", width: 120, resize: true}},
-  {{name: "points", label: "Points", align: "center", width: 70, resize: true,
+  {{name: "status", label: columnTitles.status, align: "left", width: 120, resize: true}},
+  {{name: "points", label: columnTitles.points, align: "center", width: 70, resize: true,
     template: function(task) {{
       if (!task.points) return "";
       // Orange like the impl badge when the story is longer in implementation than its estimate
       var over = task.implementation_days != null && task.implementation_days > task.estimate_days;
       return "<span class='points-badge" + (over ? " points-over" : "") + "'>" + task.points + "</span>";
     }} }},
-  {{name: "sprint", label: "Sprint", align: "center", width: 70, resize: true,
+  {{name: "sprint", label: columnTitles.sprint, align: "center", width: 70, resize: true,
     template: function(task) {{
       return task.sprint ? "<span title='" + task.sprint_name.replace(/'/g, "&#39;") + "'>" + task.sprint + "</span>" : "";
     }} }}
-];
+].filter(function(column) {{ return column.label !== false; }});
 // Shown while a plan is compared
 var movedColumn = {{name: "moved", label: "Moved", align: "center", width: 70, resize: true, template: movedText}};
 gantt.templates.tooltip_text = function(start, end, task) {{
@@ -4265,7 +4300,7 @@ def run_gantt(config_path, history_dir=None, since=None):
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
-                     now=now, show_age=config.show_age)
+                     now=now, show_age=config.show_age, columns=config.columns)
 
 
 def run_velocity(config_path, weeks):
