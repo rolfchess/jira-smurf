@@ -10,6 +10,29 @@ python3 import_hours.py Production-2026-12-04.xlsx --config hours.toml
 The script reads xlsx files with `openpyxl`, which is new in `requirements.txt`: an existing install
 must run `pip install -r requirements.txt` again first.
 
+## Write access to Jira
+
+Unlike the Gantt chart, which only reads, `--apply` writes worklogs to Jira. The dry run only reads,
+so a read-only token is enough to try it. To write, you need:
+
+- An API token that may write. A token with scopes needs `write:jira-work` besides the read scopes
+  of [rights of the API token](getting-started.md#rights-of-the-api-token); a token without scopes
+  has all the rights of your account.
+- In the Jira project, the permissions to log work (**Work on issues**) and to edit and delete your
+  own worklogs (**Edit Own Worklogs**, **Delete Own Worklogs**). The script changes and deletes
+  only worklogs that it wrote itself, so it does not need the right to change the worklogs of
+  others.
+
+Every worklog gets the account of the token as its author; the comment names the person who
+booked the hours in Qics.
+
+To keep the read-only token in `.env` for the Gantt chart, give the write token only to the import.
+A variable that is set in the shell wins over `.env`:
+
+```
+JIRA_API_TOKEN=<write token> python3 import_hours.py Production-2026-12-04.xlsx --apply
+```
+
 ## hours.toml
 
 Copy `hours.example.toml` to `hours.toml` and adjust it.
