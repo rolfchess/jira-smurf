@@ -31,6 +31,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open
   epics, the story points field and the sprint field. It never overwrites an existing file.
 
+### Fixed
+
+- A chart on another web server than `serve`, such as a Google Apps Script web app, no longer shows
+  the **Refresh from Jira** button, which did not work there.
+
 ### Removed
 
 - The `csv` and `html` exports always have every story, because a hidden story is easy to miss.
