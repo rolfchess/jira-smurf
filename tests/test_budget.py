@@ -1,0 +1,102 @@
+import unittest
+from contextlib import redirect_stderr
+from datetime import date
+from io import StringIO
+
+import requests
+
+from tests.helpers import js
+
+W44, W45, W46, W47 = date(2026, 10, 26), date(2026, 11, 2), date(2026, 11, 9), date(2026, 11, 16)
+TODAY = date(2026, 11, 18)  # a Wednesday in W47
+EPIC = {"key": "E-1", "name": "Epic", "status": "In Development", "original_estimate": 100.0}
+
+
+def story(key, created, points=None, status="To Do"):
+    fields = {"created": created + "T10:15:00.000+0100", "status": {"name": status}}
+    if points is not None:
+        fields["customfield_10016"] = points
+    return {"key": key, "fields": fields}
+
+
+def series(stories=(), worklogs=None, done_days=None, today=TODAY, velocity=1.0):
+    return js.budget_series(EPIC, list(stories), done_days or {}, worklogs or {}, velocity, today)
+
+
+class BudgetSeriesTest(unittest.TestCase):
+    def test_spent_is_cumulative_per_week(self):
+        result = series(worklogs={W45: 10, W47: 5})
+        self.assertEqual(result["weeks"], [W45, W46, W47])
+        self.assertEqual(result["spent"], [10, 10, 15])
+        self.assertEqual((result["key"], result["name"], result["status"], result["baseline"]),
+                         ("E-1", "Epic", "In Development", 100.0))
+
+    def test_etc_drops_when_story_is_done(self):
+        stories = [story("A", "2026-11-02", 8, "Done"), story("B", "2026-11-02", 16)]
+        result = series(stories, {W45: 4, W46: 8}, {"A": date(2026, 11, 11)})
+        self.assertEqual(result["spent"], [4, 12, 12])
+        self.assertEqual(result["eac"], [28, 28, 28])
+
+    def test_eac_starts_at_first_estimated_story(self):
+        result = series([story("A", "2026-11-11", 5)], {W44: 2})
+        self.assertEqual(result["weeks"][0], W44)
+        self.assertEqual(result["eac"][0:2], [None, None])
+        self.assertEqual(result["eac"][2], 2 + 5)
+
+    def test_unestimated_story_counts_zero_and_is_reported(self):
+        stories = [story("OPEN", "2026-11-02"), story("DONE", "2026-11-02", None, "Done"),
+                   story("B", "2026-11-02", 3)]
+        result = series(stories, {W45: 1}, {"DONE": date(2026, 11, 4)})
+        self.assertEqual(result["unestimated"], ["OPEN"])
+        self.assertEqual(result["eac"][0], 4)
+
+    def test_epic_without_data_has_no_weeks(self):
+        result = series()
+        self.assertEqual((result["weeks"], result["spent"], result["eac"]), ([], [], []))
+
+    def test_epic_worklogs_do_not_change_story_progress(self):
+        config = type("C", (), {"statuses": {"to do": 0.0}, "progress_from_time_spent": True})()
+        fields = {"status": {"name": "To Do"}, "aggregatetimespent": None}
+        before = js.story_progress(fields, 16, config)
+        series([story("A", "2026-11-02", 2)], {W45: 50})
+        self.assertEqual(js.story_progress(fields, 16, config), before)
+
+
+class FetchEpicWorklogHoursTest(unittest.TestCase):
+    def fake(self, handler):
+        original = js.jira_get
+        js.jira_get = handler
+        self.addCleanup(setattr, js, "jira_get", original)
+
+    def test_sums_all_worklogs_per_monday_and_paginates(self):
+        logs = [{"started": "2026-11-03T09:00:00.000+0100", "timeSpentSeconds": 3600},
+                {"started": "2026-11-08T09:00:00.000+0100", "timeSpentSeconds": 7200},
+                {"started": "2026-11-09T09:00:00.000+0100", "timeSpentSeconds": 1800}]
+        calls = []
+
+        def handler(path, params=None):
+            calls.append((path, dict(params)))
+            start = params["startAt"]
+            return {"worklogs": logs[start:start + 2], "total": 3, "startAt": start}
+        self.fake(handler)
+        result = js.fetch_epic_worklog_hours(["E-1"])
+        self.assertEqual(result, {"E-1": {W45: 3.0, W46: 0.5}})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][0], "issue/E-1/worklog")
+
+    def test_request_error_warns_and_returns_nothing_for_that_epic(self):
+        def handler(path, params=None):
+            if "BAD" in path:
+                raise requests.RequestException("boom")
+            return {"worklogs": [{"started": "2026-11-03T09:00:00.000+0100", "timeSpentSeconds": 3600}],
+                    "total": 1}
+        self.fake(handler)
+        err = StringIO()
+        with redirect_stderr(err):
+            result = js.fetch_epic_worklog_hours(["OK-1", "BAD-1"])
+        self.assertEqual(result, {"OK-1": {W45: 1.0}, "BAD-1": {}})
+        self.assertIn("Warning:", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

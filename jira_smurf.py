@@ -1707,6 +1707,78 @@ def format_signed(value, unit):
     return f"{sign}{number}{unit}"
 
 
+def fetch_epic_worklog_hours(epic_keys):
+    """Return {epic key: {Monday: hours}} of all the worklogs on the given epics.
+
+    The hours of a worklog count in the week, as its Monday, of the day it started. All worklogs
+    count, whoever logged them. The epics are fetched PARALLEL_CALLS at a time. When a request
+    fails, this prints a warning and gives {} for that epic.
+    """
+    def fetch(epic_key):
+        hours = {}
+        start_at = 0
+        try:
+            while True:
+                data = jira_get(f"issue/{epic_key}/worklog", params={"startAt": start_at, "maxResults": 1000})
+                found = data.get("worklogs", [])
+                for worklog in found:
+                    day = date.fromisoformat(worklog["started"][:10])
+                    monday = day - timedelta(days=day.weekday())
+                    hours[monday] = hours.get(monday, 0.0) + worklog.get("timeSpentSeconds", 0) / 3600
+                start_at += len(found)
+                if not found or start_at >= data.get("total", 0):
+                    return hours
+        except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+            print(f"Warning: could not read the worklogs of epic {epic_key} ({e}), so it has no budget chart",
+                  file=sys.stderr)
+            return {}
+
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        return dict(zip(epic_keys, pool.map(fetch, epic_keys)))
+
+
+def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
+    """Return the weekly Spent and EAC of an epic, for its budget chart.
+
+    epic is an entry of fetch_epics and stories are the Jira issues of the epic. done_days is
+    {story key: day it became done}, with the day of creation for a done story without a day.
+    worklog_hours is {Monday: hours} from fetch_epic_worklog_hours, and velocity the hours per story point.
+    The weeks run by Monday from the first worklog or story up to the week of today. spent is the
+    cumulative worklog hours. The ETC of a week is the points times the velocity of the stories that
+    exist and are not done at the end of that week, and eac is spent plus ETC, or None before the
+    first week with a story with points. unestimated lists the open stories without points, which count as 0.
+    """
+    def monday(day):
+        return day - timedelta(days=day.weekday())
+
+    created = {story["key"]: date.fromisoformat(story["fields"]["created"][:10]) for story in stories}
+    firsts = list(worklog_hours) + [monday(day) for day in created.values()]
+    result = {"key": epic["key"], "name": epic["name"], "status": epic["status"],
+              "baseline": epic["original_estimate"], "weeks": [], "spent": [], "eac": [], "unestimated": []}
+    if not firsts:
+        return result
+    weeks = []
+    week = min(firsts)
+    while week <= monday(today):
+        weeks.append(week)
+        week += timedelta(days=7)
+
+    points = {story["key"]: get_story_points_numeric(story["fields"]) for story in stories}
+    done = done_days
+    first_estimate = min((created[key] for key in points if points[key] is not None), default=None)
+    spent = 0.0
+    for week in weeks:
+        end = week + timedelta(days=6)
+        spent += worklog_hours.get(week, 0.0)
+        etc = sum((points[key] or 0) * velocity for key in created
+                  if created[key] <= end and not (key in done and done[key] <= end))
+        result["weeks"].append(week)
+        result["spent"].append(spent)
+        result["eac"].append(spent + etc if first_estimate is not None and end >= first_estimate else None)
+    result["unestimated"] = [key for key in created if points[key] is None and key not in done]
+    return result
+
+
 def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spaces=None,
                workdays=DEFAULT_WORKDAYS):
     """Return the HTML of a milestone trend chart: the planned end of each epic at each run.
@@ -1970,7 +2042,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
-                     columns=None):
+                     columns=None, budget=()):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -1992,6 +2064,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     The today marker is at now, the current time by default.
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
+    budget is the list of budget_series, one per charted epic.
     """
     # Assign colors to epics
     epics_seen = []
@@ -4215,6 +4288,34 @@ def run_gantt(config_path, history_dir=None, since=None):
         print(f"  {missing} done {'story has' if missing == 1 else 'stories have'} no change to a done status "
               f"in the history, so the plan start is used", file=sys.stderr)
 
+    # The weekly Spent and EAC of each charted epic. A done story left the ETC on the day it was done.
+    budget = []
+    if config.visuals["show_budget"]:
+        budget_keys = [key for key in config.epics if key in epics_info]
+        if budget_keys:
+            print(f"Fetching the worklogs of {len(budget_keys)} {'epic' if len(budget_keys) == 1 else 'epics'}...",
+                  file=sys.stderr)
+            worklog_hours = fetch_epic_worklog_hours(budget_keys)
+            today = date.today()
+            for epic_key in budget_keys:
+                epic_stories = [story_data[key] for key in ordered_keys
+                                if story_data[key].get("_epic_key") == epic_key]
+                done_days = {}
+                for story in epic_stories:
+                    if story["key"] in done_keys:
+                        found = work_dates(status_changes[story["key"]], config.statuses, config.work_start_progress)
+                        done_days[story["key"]] = found[1] if found else date.fromisoformat(
+                            story["fields"]["created"][:10])
+                budget.append(budget_series(epics_info[epic_key], epic_stories, done_days,
+                                            worklog_hours.get(epic_key, {}), config.velocity, today))
+            unestimated = [key for series in budget
+                           if series["status"].lower() in config.budget_statuses for key in series["unestimated"]]
+            if unestimated:
+                print(f"Warning: {len(unestimated)} open {'story' if len(unestimated) == 1 else 'stories'} of "
+                      f"charted epics {'has' if len(unestimated) == 1 else 'have'} no estimate, so the budget charts "
+                      f"count {'it' if len(unestimated) == 1 else 'them'} as 0 hours: {', '.join(unestimated)}",
+                      file=sys.stderr)
+
     # Find the stretches open stories spent in the implementation status or a later one
     for key in open_keys:
         stretches = implementation_stretches(status_changes[key], config.implementation_status, config.statuses)
@@ -4315,7 +4416,7 @@ def run_gantt(config_path, history_dir=None, since=None):
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
-                     now=now, show_age=config.show_age, columns=config.columns)
+                     now=now, show_age=config.show_age, columns=config.columns, budget=budget)
 
 
 def run_velocity(config_path, weeks):
