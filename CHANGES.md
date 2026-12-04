@@ -18,6 +18,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- `import_hours.py` copies the hours of a Qics export to Jira worklogs on epics. It makes a dry run
+  unless `--apply` is given. Rows before 2 November 2026 are never imported.
 - The `[columns]` table sets the titles of the Status, Points and Sprint columns, or hides a column
   with `false`.
 - The `show_age` setting hides the age badge of open stories with `show_age = false`.
