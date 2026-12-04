@@ -1712,7 +1712,7 @@ def fetch_epic_worklog_hours(epic_keys):
 
     The hours of a worklog count in the week, as its Monday, of the day it started. All worklogs
     count, whoever logged them. The epics are fetched PARALLEL_CALLS at a time. When a request
-    fails, this prints a warning and gives {} for that epic.
+    fails, this prints a warning and gives None for that epic, which then has no budget chart.
     """
     def fetch(epic_key):
         hours = {}
@@ -1731,7 +1731,7 @@ def fetch_epic_worklog_hours(epic_keys):
         except (requests.RequestException, ValueError, KeyError, TypeError) as e:
             print(f"Warning: could not read the worklogs of epic {epic_key} ({e}), so it has no budget chart",
                   file=sys.stderr)
-            return {}
+            return None
 
     with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
         return dict(zip(epic_keys, pool.map(fetch, epic_keys)))
@@ -1779,6 +1779,24 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
     return result
 
 
+def budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours, velocity, today):
+    """Return the budget_series of each epic of stories_by_epic, {epic key: [stories]}, in that order.
+
+    worklog_hours is the result of fetch_epic_worklog_hours. An epic whose worklogs could not be read
+    (None) is left out, so it has no budget chart.
+    """
+    return [budget_series(epics_info[key], stories, done_days, worklog_hours[key], velocity, today)
+            for key, stories in stories_by_epic.items() if worklog_hours.get(key) is not None]
+
+
+def nice_ceiling(value):
+    """Return the smallest number of 1, 2 or 5 times a power of ten that is at least value (at least 1)."""
+    power = 1
+    while power * 10 < value:
+        power *= 10
+    return next(factor * power for factor in (1, 2, 5, 10) if factor * power >= value)
+
+
 def budget_html(series, active_statuses):
     """Return the HTML of the budget section: a small line chart per epic with Baseline, Spent and EAC.
 
@@ -1799,7 +1817,7 @@ def budget_html(series, active_statuses):
             continue
         baseline = item["baseline"]
         top_value = max([baseline or 0] + list(item["spent"]) + [v for v in item["eac"] if v is not None])
-        y_max = (top_value * 1.1) or 1.0
+        y_max = 4 * nice_ceiling(top_value * 1.1 / 4)
         plot_width, plot_height = width - left - right, height - top - bottom
         step = plot_width / len(weeks)
 
@@ -1812,7 +1830,7 @@ def budget_html(series, active_statuses):
         parts = [f'<svg class="budget-svg" viewBox="0 0 {width} {height}" role="img" '
                  f'aria-label="Budget of {html.escape(item["name"])}">']
         for tick in range(5):
-            value = y_max * tick / 4
+            value = y_max * tick // 4
             parts.append(f'<line class="grid" x1="{left}" y1="{y_of(value):.1f}" x2="{width - right}" '
                          f'y2="{y_of(value):.1f}"/>')
             parts.append(f'<text class="axis" x="{left - 4}" y="{y_of(value) + 3:.1f}" '
@@ -1832,7 +1850,10 @@ def budget_html(series, active_statuses):
         for name, points in (("spent", spent_points), ("eac", eac_points)):
             joined = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
             parts.append(f'<polyline class="budget-{name}" points="{joined}"/>')
-            parts.extend(f'<circle class="budget-{name}-dot" cx="{x:.1f}" cy="{y:.1f}" r="3"/>' for x, y in points)
+        # Spent has round dots and EAC square ones, so the lines differ by more than color
+        parts.extend(f'<circle class="budget-spent-dot" cx="{x:.1f}" cy="{y:.1f}" r="3"/>' for x, y in spent_points)
+        parts.extend(f'<rect class="budget-eac-dot" x="{x - 3:.1f}" y="{y - 3:.1f}" width="6" height="6"/>'
+                     for x, y in eac_points)
         for index, week in enumerate(weeks):
             iso_year, iso_week, _ = week.isocalendar()
             parts.append(f'<rect class="budget-hover" x="{x_of(index) - step / 2:.1f}" y="{top}" '
@@ -1852,8 +1873,8 @@ def budget_html(series, active_statuses):
         return ""
     legend = ('<div class="budget-legend">'
               '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
-              '<span class="budget-legend-item"><span class="swatch spent"></span>Spent</span>'
-              '<span class="budget-legend-item"><span class="swatch eac"></span>EAC</span></div>')
+              '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
+              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></div>')
     return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
 
 
@@ -2751,10 +2772,12 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #budget h3 {{ margin: 4px 0 8px; }}
   .budget-legend {{ margin: 8px 0; font-size: 13px; }}
   .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
-  .budget-legend .swatch {{ display: inline-block; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
+  .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
+  .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
+  .budget-legend .swatch.circle::after {{ border-radius: 50%; }}
   .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
-  .budget-legend .swatch.spent {{ border-color: #2a78d6; }}
-  .budget-legend .swatch.eac {{ border-color: #eb6834; }}
+  .budget-legend .swatch.spent, .budget-legend .swatch.spent::after {{ border-color: #2a78d6; background: #2a78d6; }}
+  .budget-legend .swatch.eac, .budget-legend .swatch.eac::after {{ border-color: #eb6834; background: #eb6834; }}
   .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }}
   .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
   .budget-card[hidden] {{ display: none; }}
@@ -4416,18 +4439,18 @@ def run_gantt(config_path, history_dir=None, since=None):
             print(f"Fetching the worklogs of {len(budget_keys)} {'epic' if len(budget_keys) == 1 else 'epics'}...",
                   file=sys.stderr)
             worklog_hours = fetch_epic_worklog_hours(budget_keys)
-            today = date.today()
-            for epic_key in budget_keys:
-                epic_stories = [story_data[key] for key in ordered_keys
-                                if story_data[key].get("_epic_key") == epic_key]
-                done_days = {}
+            stories_by_epic = {epic_key: [story_data[key] for key in ordered_keys
+                                          if story_data[key].get("_epic_key") == epic_key]
+                               for epic_key in budget_keys}
+            done_days = {}
+            for epic_stories in stories_by_epic.values():
                 for story in epic_stories:
                     if story["key"] in done_keys:
                         found = work_dates(status_changes[story["key"]], config.statuses, config.work_start_progress)
                         done_days[story["key"]] = found[1] if found else date.fromisoformat(
                             story["fields"]["created"][:10])
-                budget.append(budget_series(epics_info[epic_key], epic_stories, done_days,
-                                            worklog_hours.get(epic_key, {}), config.velocity, today))
+            budget = budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours,
+                                        config.velocity, date.today())
             unestimated = [key for series in budget
                            if series["status"].lower() in config.budget_statuses for key in series["unestimated"]]
             if unestimated:

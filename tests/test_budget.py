@@ -85,7 +85,7 @@ class FetchEpicWorklogHoursTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0][0], "issue/E-1/worklog")
 
-    def test_request_error_warns_and_returns_nothing_for_that_epic(self):
+    def test_request_error_warns_and_returns_none_for_that_epic(self):
         def handler(path, params=None):
             if "BAD" in path:
                 raise requests.RequestException("boom")
@@ -95,8 +95,17 @@ class FetchEpicWorklogHoursTest(unittest.TestCase):
         err = StringIO()
         with redirect_stderr(err):
             result = js.fetch_epic_worklog_hours(["OK-1", "BAD-1"])
-        self.assertEqual(result, {"OK-1": {W45: 1.0}, "BAD-1": {}})
+        self.assertEqual(result, {"OK-1": {W45: 1.0}, "BAD-1": None})
         self.assertIn("Warning:", err.getvalue())
+
+
+class BudgetSeriesListTest(unittest.TestCase):
+    def test_epic_whose_worklogs_failed_has_no_chart(self):
+        epics = {"E-1": EPIC, "E-2": dict(EPIC, key="E-2")}
+        stories = {"E-1": [story("A", "2026-11-02", 3)], "E-2": [story("B", "2026-11-02", 3)]}
+        result = js.budget_series_list(epics, stories, {}, {"E-1": {W45: 2.0}, "E-2": None}, 1.0, TODAY)
+        self.assertEqual([item["key"] for item in result], ["E-1"])
+        self.assertEqual(result[0]["spent"], [2.0, 2.0, 2.0])
 
 
 def budget_series_entry(key="E-1", name="Epic", status="In Development", eac=(400.0, 411.0)):
@@ -123,6 +132,24 @@ class BudgetHtmlTest(unittest.TestCase):
         match = re.search(r'<polyline class="budget-eac" points="([^"]*)"', result)
         self.assertEqual(len(match.group(1).split()), 1)
         self.assertIn("W46-2026: Baseline 550 h, Spent 72 h, EAC \u2013</title>", result)
+
+    def test_eac_has_square_markers_and_spent_circles(self):
+        result = js.budget_html([budget_series_entry()], ("in development",))
+        self.assertEqual(len(re.findall(r'<rect class="budget-eac-dot"', result)), 2)
+        self.assertEqual(len(re.findall(r'<circle class="budget-spent-dot"', result)), 2)
+        self.assertNotIn('<circle class="budget-eac-dot"', result)
+        self.assertIn('<span class="swatch eac square"></span>EAC', result)
+        self.assertIn('<span class="swatch spent circle"></span>Spent', result)
+
+    def test_y_axis_ticks_are_round(self):
+        # Baseline 550 gave ticks 0/151/302/454/605 before.
+        result = js.budget_html([budget_series_entry()], ("in development",))
+        ticks = re.findall(r'<text class="axis" x="34" [^>]*text-anchor="end">([^<]*)</text>', result)
+        self.assertEqual(ticks, ["0", "200", "400", "600", "800"])
+        small = dict(budget_series_entry(), baseline=None, spent=[0.5, 1.0], eac=[None, 1.2])
+        ticks = re.findall(r'<text class="axis" x="34" [^>]*text-anchor="end">([^<]*)</text>',
+                           js.budget_html([small], ("in development",)))
+        self.assertEqual(ticks, ["0", "1", "2", "3", "4"])
 
     def test_budget_html_escapes_names(self):
         result = js.budget_html([budget_series_entry(name="A & <B>")], ("in development",))
