@@ -1,4 +1,4 @@
-![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)
+[![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://github.com/rolfchess/jira-smurf)
 
 `jira-smurf` is a command-line tool to provide a clear overview of your Jira Cloud project(s). It can:
 
@@ -14,7 +14,14 @@ A preview of what a generated Gantt chart looks like can be viewed
 
 ## Quick start
 
-You need Python 3.9 or newer.
+You need Python 3.9 or newer. Clone this repository if you haven't already done so:
+
+```bash
+git clone https://github.com/rolfchess/jira-smurf.git
+cd jira-smurf
+```
+
+Then install the dependencies and create the `.env` file:
 
 ```bash
 pip install -r requirements.txt
@@ -58,3 +65,5 @@ button. Stop it with Ctrl+C.
 ## License
 
 [MIT](LICENSE)
+
+You can also read readme and all documents [github pages](https://github.com/rolfchess/jira-smurf)
