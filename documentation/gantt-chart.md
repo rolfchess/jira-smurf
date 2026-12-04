@@ -70,7 +70,7 @@ Baseline, Spent and EAC in hours. The x axis has the ISO weeks and the y axis th
 - **Spent** (blue line) is the total of the worklogs on the epic, up to each week. The hours come
   from the worklogs of the epic itself, for example the ones `import_hours.py` makes from Qics.
 - **EAC** (orange line) is Spent plus the work left at the end of that week: the story points of
-  the stories that were not done yet, times the hours per point from `[team]`. It starts in the
+  the stories that were not done yet, times the `velocity` (hours per point). It starts in the
   week of the first story with points. Open stories without points count as 0 and are listed in a
   warning when the chart is made.
 
