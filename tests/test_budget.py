@@ -51,6 +51,16 @@ class BudgetSeriesTest(unittest.TestCase):
         self.assertEqual(result["unestimated"], ["OPEN"])
         self.assertEqual(result["eac"][0], 4)
 
+    def test_weeks_start_at_first_booked_hours(self):
+        result = series([story("A", "2026-10-26", 5)], {W46: 3})
+        self.assertEqual(result["weeks"], [W46, W47])
+        self.assertEqual(result["eac"], [3 + 5, 3 + 5])
+
+    def test_epic_without_booked_hours_has_no_weeks_but_reports_unestimated(self):
+        result = series([story("OPEN", "2026-11-02"), story("B", "2026-11-02", 3)], {W45: 0})
+        self.assertEqual((result["weeks"], result["spent"], result["eac"]), ([], [], []))
+        self.assertEqual(result["unestimated"], ["OPEN"])
+
     def test_epic_without_data_has_no_weeks(self):
         result = series()
         self.assertEqual((result["weeks"], result["spent"], result["eac"]), ([], [], []))

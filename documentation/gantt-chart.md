@@ -64,7 +64,8 @@ color of the search box, violet by default, and the number of matches shows unde
 
 Below the Gantt chart, and below the trend chart, the **Budget per epic** section has a small line
 chart for each epic. The title shows the epic name and key. The line under it shows the current
-Baseline, Spent and EAC in hours. The x axis has the ISO weeks and the y axis the hours, from 0.
+Baseline, Spent and EAC in hours. The x axis has the ISO weeks, from the first week with booked hours up to the current week, and the
+y axis the hours, from 0. An epic without booked hours has no chart yet.
 
 - **Baseline** (dark dashed line) is the original estimate of the epic in Jira.
 - **Spent** (blue line) is the total of the worklogs on the epic, up to each week. The hours come

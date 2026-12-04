@@ -1743,7 +1743,8 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
     epic is an entry of fetch_epics and stories are the Jira issues of the epic. done_days is
     {story key: day it became done}, with the day of creation for a done story without a day.
     worklog_hours is {Monday: hours} from fetch_epic_worklog_hours, and velocity the hours per story point.
-    The weeks run by Monday from the first worklog or story up to the week of today. spent is the
+    The weeks run by Monday from the first week with booked hours up to the week of today, so an epic
+    without booked hours has no weeks and no chart. spent is the
     cumulative worklog hours. The ETC of a week is the points times the velocity of the stories that
     exist and are not done at the end of that week, and eac is spent plus ETC, or None before the
     first week with a story with points. unestimated lists the open stories without points, which count as 0.
@@ -1752,18 +1753,20 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
         return day - timedelta(days=day.weekday())
 
     created = {story["key"]: date.fromisoformat(story["fields"]["created"][:10]) for story in stories}
-    firsts = list(worklog_hours) + [monday(day) for day in created.values()]
+    points = {story["key"]: get_story_points_numeric(story["fields"]) for story in stories}
+    unestimated = [key for key in created if points[key] is None and key not in done_days]
     result = {"key": epic["key"], "name": epic["name"], "status": epic["status"],
-              "baseline": epic["original_estimate"], "weeks": [], "spent": [], "eac": [], "unestimated": []}
-    if not firsts:
+              "baseline": epic["original_estimate"], "weeks": [], "spent": [], "eac": [],
+              "unestimated": unestimated}
+    booked = [week for week, hours in worklog_hours.items() if hours > 0]
+    if not booked:
         return result
     weeks = []
-    week = min(firsts)
+    week = min(booked)
     while week <= monday(today):
         weeks.append(week)
         week += timedelta(days=7)
 
-    points = {story["key"]: get_story_points_numeric(story["fields"]) for story in stories}
     done = done_days
     first_estimate = min((created[key] for key in points if points[key] is not None), default=None)
     spent = 0.0
@@ -1775,7 +1778,6 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
         result["weeks"].append(week)
         result["spent"].append(spent)
         result["eac"].append(spent + etc if first_estimate is not None and end >= first_estimate else None)
-    result["unestimated"] = [key for key in created if points[key] is None and key not in done]
     return result
 
 

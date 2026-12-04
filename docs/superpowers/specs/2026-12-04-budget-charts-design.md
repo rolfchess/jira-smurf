@@ -170,5 +170,6 @@ EAC starts at the first estimated story; light colors only; Spent checked agains
 
 - Function and module layout, how worklogs are fetched (per epic, paginated).
 - Exact chart size, number of columns in the grid, tooltip styling.
-- The x axis range: a sensible default is from the first week with worklogs or a created story of the epic
-  up to the current week.
+- The x axis range: decided by Hugo after the first import — from the first week with booked hours (worklogs)
+  up to the current week; an epic without booked hours has no chart. (Was: first worklog or created story
+  up to the current week.)
