@@ -1,5 +1,7 @@
 # Using the Gantt chart
 
+![Example Gantt chart](example-gantt.png)
+
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or

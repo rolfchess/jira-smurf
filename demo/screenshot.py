@@ -1,4 +1,4 @@
-"""Builds the demo Gantt chart and saves the README screenshot as example-gantt.png.
+"""Builds the demo Gantt chart and saves the screenshot as documentation/example-gantt.png.
 
 The script needs Playwright with Chromium: pip install playwright && playwright install chromium
 """
@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHART = os.path.join(HERE, "plannings", "gantt.html")
-SCREENSHOT = os.path.join(os.path.dirname(HERE), "example-gantt.png")
+SCREENSHOT = os.path.join(os.path.dirname(HERE), "documentation", "example-gantt.png")
 
 subprocess.run([sys.executable, os.path.join(HERE, "demo.py")], check=True)
 
@@ -27,14 +27,6 @@ with sync_playwright() as playwright:
     page.click("#toolbar button:text-is('Month')")
     page.wait_for_timeout(300)
     page.evaluate("gantt.scrollTo(gantt.posFromDate(new Date(2026, 9, 26)), null)")
-    with open(os.path.join(HERE, "rosette.svg"), encoding="utf-8") as f:
-        page.evaluate("""svg => {
-            var rosette = document.createElement("div");
-            rosette.innerHTML = svg;
-            rosette.style.cssText = "position: fixed; top: 4px; right: 28px; z-index: 10000; pointer-events: none;" +
-                "filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, 0.35)); transform: rotate(8deg);";
-            document.body.appendChild(rosette);
-        }""", f.read())
     page.wait_for_timeout(400)
     page.screenshot(path=SCREENSHOT)
     browser.close()

@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0b2a5b"/>
+    <stop offset="1" stop-color="#0c66e4"/>
+  </linearGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000" flood-opacity="0.35"/>
+  </filter>
+  <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="3" height="6" fill="#6b778c"/>
+  </pattern>
+  <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M0 0L8 4L0 8z" fill="#6b778c"/>
+  </marker>
+</defs>
+<rect width="1280" height="640" fill="url(#bg)"/>
+<line x1="0" y1="0" x2="0" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="64" y1="0" x2="64" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="128" y1="0" x2="128" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="192" y1="0" x2="192" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="256" y1="0" x2="256" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="320" y1="0" x2="320" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="384" y1="0" x2="384" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="448" y1="0" x2="448" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="512" y1="0" x2="512" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="576" y1="0" x2="576" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="640" y1="0" x2="640" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="704" y1="0" x2="704" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="768" y1="0" x2="768" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="832" y1="0" x2="832" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="896" y1="0" x2="896" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="960" y1="0" x2="960" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="1024" y1="0" x2="1024" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="1088" y1="0" x2="1088" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="1152" y1="0" x2="1152" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<line x1="1216" y1="0" x2="1216" y2="640" stroke="#ffffff" stroke-opacity="0.04"/>
+<text x="80" y="200" font-family="Inter, DejaVu Sans, sans-serif" font-size="76" font-weight="800" fill="#fff" letter-spacing="-2">jira-smurf</text>
+<text font-family="Inter, DejaVu Sans, sans-serif" font-size="30" font-weight="500" fill="#cfe1ff"><tspan x="82" y="256">Turn your Jira Cloud project</tspan><tspan x="82" y="296">into an interactive Gantt chart.</tspan></text>
+<rect x="82" y="340" width="410" height="52" rx="8" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.25"/>
+<g transform="translate(98 355) scale(1.6)"><rect x="0" y="0" width="14" height="14" rx="3" fill="#36b37e"/><path d="M4 3h6v8l-3-2-3 2z" fill="#fff"/></g>
+<text x="136" y="374" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" fill="#fff"><tspan font-weight="700" fill="#9fc3ff">SHOP-42</tspan><tspan dx="10">Product grid on phones</tspan></text>
+<circle cx="92" cy="439" r="9" fill="#36b37e"/><path d="M87.5 439l3 3 5.5-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="112" y="446" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" fill="#e6efff">Schedules stories across the team</text>
+<circle cx="92" cy="477" r="9" fill="#36b37e"/><path d="M87.5 477l3 3 5.5-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="112" y="484" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" fill="#e6efff">Compares plans week by week</text>
+<circle cx="92" cy="515" r="9" fill="#36b37e"/><path d="M87.5 515l3 3 5.5-6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="112" y="522" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" fill="#e6efff">Measures hours per story point</text>
+<g filter="url(#shadow)"><rect x="616" y="92" width="584" height="456" rx="14" fill="#fff"/></g>
+<clipPath id="card"><rect x="616" y="92" width="584" height="456" rx="14"/></clipPath>
+<g clip-path="url(#card)">
+<rect x="616" y="92" width="584" height="44" fill="#f4f5f7"/>
+<line x1="616" y1="136" x2="1200" y2="136" stroke="#dfe1e6"/>
+<text x="634" y="120" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#42526e">Story</text>
+<text x="802.1666666666666" y="120" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#6b778c">W45</text>
+<line x1="766.0" y1="92" x2="766.0" y2="548" stroke="#ebecf0"/>
+<text x="874.5" y="120" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#6b778c">W46</text>
+<line x1="838.3333333333334" y1="92" x2="838.3333333333334" y2="548" stroke="#ebecf0"/>
+<text x="946.8333333333333" y="120" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#6b778c">W47</text>
+<line x1="910.6666666666666" y1="92" x2="910.6666666666666" y2="548" stroke="#ebecf0"/>
+<text x="1019.1666666666666" y="120" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#6b778c">W48</text>
+<line x1="983.0" y1="92" x2="983.0" y2="548" stroke="#ebecf0"/>
+<text x="1091.5" y="120" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#6b778c">W49</text>
+<line x1="1055.3333333333333" y1="92" x2="1055.3333333333333" y2="548" stroke="#ebecf0"/>
+<text x="1163.8333333333333" y="120" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="500" fill="#6b778c">W50</text>
+<line x1="1127.6666666666665" y1="92" x2="1127.6666666666665" y2="548" stroke="#ebecf0"/>
+<line x1="766" y1="92" x2="766" y2="548" stroke="#dfe1e6"/>
+<rect x="616" y="136" width="584" height="34" fill="#eef2f7"/>
+<line x1="616" y1="170" x2="1200" y2="170" stroke="#f0f1f4"/>
+<rect x="630" y="146" width="14" height="14" rx="3" fill="#904ee2"/><path d="M638 148.5l-4 5h3l-1 4 4-5h-3z" fill="#fff"/>
+<text x="650" y="158" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#172b4d">Invoice export</text>
+<rect x="780.4666666666667" y="163" width="188.06666666666663" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="852.8" y="141.0" width="245.93333333333328" height="20" rx="4" fill="#f28e2b"/>
+<rect x="852.8" y="141.0" width="86.07666666666664" height="20" rx="4" fill="#ae661e"/>
+<text x="860.8" y="155.5" font-family="Inter, DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#fff">35%</text>
+<line x1="616" y1="204" x2="1200" y2="204" stroke="#f0f1f4"/>
+<rect x="646" y="180" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 183h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="192" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-32</text>
+<rect x="787.7" y="197" width="65.1" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="852.8" y="175.0" width="79.56666666666665" height="20" rx="4" fill="#f28e2b"/>
+<line x1="616" y1="238" x2="1200" y2="238" stroke="#f0f1f4"/>
+<rect x="646" y="214" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 217h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="226" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-33</text>
+<rect x="860.0333333333333" y="231" width="108.49999999999997" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="946.8333333333333" y="209.0" width="151.89999999999998" height="20" rx="4" fill="#f28e2b"/>
+<rect x="616" y="238" width="584" height="34" fill="#eef2f7"/>
+<line x1="616" y1="272" x2="1200" y2="272" stroke="#f0f1f4"/>
+<rect x="630" y="248" width="14" height="14" rx="3" fill="#904ee2"/><path d="M638 250.5l-4 5h3l-1 4 4-5h-3z" fill="#fff"/>
+<text x="650" y="260" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#172b4d">Mobile layout</text>
+<rect x="874.5" y="265" width="108.5" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="925.1333333333333" y="243.0" width="130.2" height="20" rx="4" fill="#e15759"/>
+<rect x="925.1333333333333" y="243.0" width="26.04" height="20" rx="4" fill="#a23e40"/>
+<text x="933.1333333333333" y="257.5" font-family="Inter, DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#fff">20%</text>
+<line x1="616" y1="306" x2="1200" y2="306" stroke="#f0f1f4"/>
+<rect x="646" y="282" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 285h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="294" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-42</text>
+<rect x="881.7333333333333" y="299" width="57.86666666666665" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="925.1333333333333" y="277.0" width="86.79999999999997" height="20" rx="4" fill="#e15759"/>
+<line x1="616" y1="340" x2="1200" y2="340" stroke="#f0f1f4"/>
+<rect x="646" y="316" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 319h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="328" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-43</text>
+<rect x="939.6" y="333" width="43.400000000000006" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="1011.9333333333333" y="311.0" width="43.400000000000006" height="20" rx="4" fill="#e15759"/>
+<rect x="616" y="340" width="584" height="34" fill="#eef2f7"/>
+<line x1="616" y1="374" x2="1200" y2="374" stroke="#f0f1f4"/>
+<rect x="630" y="350" width="14" height="14" rx="3" fill="#904ee2"/><path d="M638 352.5l-4 5h3l-1 4 4-5h-3z" fill="#fff"/>
+<text x="650" y="362" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#172b4d">Customer sign-up</text>
+<rect x="766.0" y="367" width="137.4333333333333" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="794.9333333333333" y="345.0" width="144.66666666666666" height="20" rx="4" fill="#76b7b2"/>
+<rect x="794.9333333333333" y="345.0" width="95.48" height="20" rx="4" fill="#548380"/>
+<text x="802.9333333333333" y="359.5" font-family="Inter, DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#fff">66%</text>
+<line x1="616" y1="408" x2="1200" y2="408" stroke="#f0f1f4"/>
+<rect x="646" y="384" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 387h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="396" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-15</text>
+<rect x="766.0" y="401" width="86.8" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="794.9333333333333" y="379.0" width="86.80000000000001" height="20" rx="4" fill="#76b7b2"/>
+<rect x="794.9333333333333" y="379.0" width="47.74000000000001" height="20" rx="4" fill="#548380"/>
+<rect x="616" y="408" width="584" height="34" fill="#eef2f7"/>
+<line x1="616" y1="442" x2="1200" y2="442" stroke="#f0f1f4"/>
+<rect x="630" y="418" width="14" height="14" rx="3" fill="#904ee2"/><path d="M638 420.5l-4 5h3l-1 4 4-5h-3z" fill="#fff"/>
+<text x="650" y="430" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="700" fill="#172b4d">Shopping cart</text>
+<rect x="809.4" y="435" width="217.0" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="881.7333333333333" y="413.0" width="238.70000000000002" height="20" rx="4" fill="#59a14f"/>
+<rect x="881.7333333333333" y="413.0" width="81.15800000000002" height="20" rx="4" fill="#407338"/>
+<text x="889.7333333333333" y="427.5" font-family="Inter, DejaVu Sans, sans-serif" font-size="11.5" font-weight="600" fill="#fff">34%</text>
+<line x1="616" y1="476" x2="1200" y2="476" stroke="#f0f1f4"/>
+<rect x="646" y="452" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 455h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="464" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-24</text>
+<rect x="809.4" y="469" width="86.80000000000001" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="881.7333333333333" y="447.0" width="101.26666666666665" height="20" rx="4" fill="#59a14f"/>
+<line x1="616" y1="510" x2="1200" y2="510" stroke="#f0f1f4"/>
+<rect x="646" y="486" width="14" height="14" rx="3" fill="#36b37e"/><path d="M650 489h6v8l-3-2-3 2z" fill="#fff"/>
+<text x="666" y="498" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" font-weight="500" fill="#172b4d">SHOP-26</text>
+<rect x="896.2" y="503" width="130.2" height="3" fill="url(#hatch)" opacity="0.8"/>
+<rect x="983.0" y="481.0" width="137.43333333333334" height="20" rx="4" fill="#59a14f"/>
+<path d="M932.3666666666667 185.0h8V219.0H945.8333333333333" stroke="#6b778c" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M1134.9 144.0l7 7-7 7-7-7z" fill="#de350b"/>
+<rect x="792.9333333333333" y="377.0" width="90.8" height="24" rx="5" fill="none" stroke="#ffc400" stroke-width="2.5"/>
+<line x1="899.8166666666666" y1="136" x2="899.8166666666666" y2="548" stroke="#de350b" stroke-width="2"/>
+<rect x="873.8166666666666" y="526" width="52" height="18" rx="3" fill="#de350b"/>
+<text x="899.8166666666666" y="539" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="11" font-weight="700" fill="#fff">Today</text>
+</g></svg>
