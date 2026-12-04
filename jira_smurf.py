@@ -2778,7 +2778,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
   .budget-legend .swatch.spent, .budget-legend .swatch.spent::after {{ border-color: #2a78d6; background: #2a78d6; }}
   .budget-legend .swatch.eac, .budget-legend .swatch.eac::after {{ border-color: #eb6834; background: #eb6834; }}
-  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }}
+  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }}
   .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
   .budget-card[hidden] {{ display: none; }}
   .budget-title {{ font-weight: 700; }}
