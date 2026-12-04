@@ -152,6 +152,16 @@ off; the planning still uses the days off. When the date header has nothing left
 lower. `moved_rounding` is the step in working days to which the Moved column rounds: 1 by default,
 so the column shows whole days. Use `0.5` for half days or `0.1` for one decimal.
 
+The optional `[columns]` table sets the titles of the Status, Points and Sprint columns of the
+table, or hides a column with `false`. A column that is left out keeps its title. A team whose story
+points field holds hours, with a `velocity` of 1, and that works without sprints can use:
+
+```toml
+[columns]
+points = "Hours"
+sprint = false
+```
+
 ## Epic badges
 
 Each `[[badges]]` table marks epics whose Jira field has a value.

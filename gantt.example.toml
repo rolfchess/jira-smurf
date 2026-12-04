@@ -100,6 +100,13 @@ holiday_icon = "flag"              # the mark of holidays in the date header: "f
 enable_vacation_banners = true     # false shows no marks or bars for days off in the date header
 moved_rounding = 1                 # the Moved column rounds to this many working days, such as 0.5 or 0.1; defaults to 1
 
+[columns]
+# The titles of the columns of the table, such as "Hours" when the story points hold hours.
+# false hides a column. A column that is left out keeps its title.
+status = "Status"
+points = "Points"
+sprint = "Sprint"                  # set false when the team works without sprints
+
 # Optional: add one [[badges]] table for each Jira field to mark on epics.
 # Field IDs vary by Jira site. Find the field under Jira settings → Issues → Custom fields.
 # A URL ending in id=10410 identifies customfield_10410. You can also use /rest/api/3/field.
