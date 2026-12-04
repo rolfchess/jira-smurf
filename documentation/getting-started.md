@@ -36,8 +36,12 @@ Use `python jira_smurf.py fields` to find the story-points field.
 
 ### Rights of the API token
 
-The tool only reads from Jira; it never creates or changes anything. Give it a token that can only
-read, so that a leaked token cannot change your projects:
+The Gantt chart only reads from Jira; it never creates or changes anything. Give it a token that can
+only read, so that a leaked token cannot change your projects. Only the separate hours import writes
+to Jira, with `--apply`; [importing hours from Qics](hours-import.md#write-access-to-jira) explains
+the rights it needs.
+
+To make a read-only token:
 
 1. Open your Atlassian account settings and go to **Security** → **API tokens** →
    **Create and manage API tokens**, or open

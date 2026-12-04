@@ -49,6 +49,21 @@ EPICS = {
     "SHOP-6": {"name": "Product search", "due": ""},
 }
 
+# Epic status in Jira, and Original estimate in hours (SHOP-2 has 30 points, so 240 hours, and goes over it)
+STATUS = {"SHOP-1": "Done", "SHOP-2": "In Development", "SHOP-3": "To Do", "SHOP-4": "In Development",
+          "SHOP-5": "To Do", "SHOP-6": "To Do"}
+ESTIMATE = {"SHOP-1": 200, "SHOP-2": 150, "SHOP-3": 170, "SHOP-4": 100}
+
+# Hours logged on each epic per week, as {Monday: hours}, made up to fit the dates of its stories
+WORKLOG_HOURS = {
+    "SHOP-1": {"2026-09-07": 30, "2026-09-14": 40, "2026-09-21": 26, "2026-09-28": 6, "2026-10-26": 4,
+               "2026-11-02": 22, "2026-11-09": 30},
+    "SHOP-2": {"2026-09-07": 18, "2026-09-14": 26, "2026-09-21": 32, "2026-09-28": 24, "2026-10-05": 20,
+               "2026-10-12": 16, "2026-10-19": 28, "2026-10-26": 24, "2026-11-02": 30, "2026-11-09": 26},
+    "SHOP-3": {"2026-09-14": 12, "2026-09-21": 16, "2026-10-12": 10, "2026-11-02": 8},
+    "SHOP-4": {"2026-09-14": 10, "2026-09-21": 14, "2026-09-28": 6, "2026-11-09": 8},
+}
+
 # key: (epic, type, title, points, assignee, created, status history, options)
 STORIES = {
     "SHOP-11": ("SHOP-1", "Story", "Sign-up form", 5, "Alice Baker", "2026-08-20",
@@ -159,8 +174,10 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
         epic = EPICS[key]
         fields = {"customfield_10410": {"value": "Yes" if epic.get("paid") else "No"}}
         result[key] = {"key": key, "name": epic["name"], "start": epic.get("start", ""),
-                       "space": "Webshop" if key in ("SHOP-1", "SHOP-2", "SHOP-5", "SHOP-6") else "Billing", "space_avatar": "",
-                       "due": epic["due"], "badges": js.epic_badges(fields, badges, field_names or {})}
+                       "space": "Webshop" if key in ("SHOP-1", "SHOP-2", "SHOP-5", "SHOP-6") else "Billing",
+                       "space_avatar": "", "due": epic["due"], "status": STATUS[key],
+                       "original_estimate": ESTIMATE.get(key),
+                       "badges": js.epic_badges(fields, badges, field_names or {})}
     return result
 
 
@@ -178,6 +195,8 @@ js.fetch_all_status_changes = lambda issues: {i["key"]: status_changes(i["key"])
 js.fetch_backlog_order = lambda keys: {key: i for i, key in enumerate(sorted(keys))}
 js.fetch_jira_fields = lambda: [{"id": "customfield_10410", "name": "Paid Feature"}]
 js.fetch_epics = fetch_epics
+js.fetch_epic_worklog_hours = lambda epic_keys: {
+    key: {D(day): float(hours) for day, hours in WORKLOG_HOURS.get(key, {}).items()} for key in epic_keys}
 js.fetch_icon_images = lambda urls: {ICON_URL[name]: uri for name, uri in ICONS.items()}
 
 

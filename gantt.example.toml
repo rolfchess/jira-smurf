@@ -16,6 +16,7 @@ group_by_space = true           # with use_backlog_order, put the epics under a 
 dependency_links = ["Blocks"]   # Jira link types treated as dependencies
 auto_assign = true              # set false to put unassigned work under "Unassigned"
 show_age = true                 # show the days since an open story was created in a badge
+budget_statuses = ["In Development"]  # Jira statuses of the epics that get a budget chart
 exclude = []                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
@@ -99,6 +100,8 @@ days_off_bar_from = 5              # days off in a row are one bar from this man
 holiday_icon = "flag"              # the mark of holidays in the date header: "flag", "star", "calendar", "dot", "text" or "none"
 enable_vacation_banners = true     # false shows no marks or bars for days off in the date header
 moved_rounding = 1                 # the Moved column rounds to this many working days, such as 0.5 or 0.1; defaults to 1
+show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
+show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
 
 [columns]
 # The titles of the columns of the table, such as "Hours" when the story points hold hours.

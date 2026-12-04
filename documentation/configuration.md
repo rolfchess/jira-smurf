@@ -57,6 +57,7 @@ table below and `gantt.example.toml` show the rest.
 | `dependency_links`       | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable |
 | `auto_assign`            | Assign unowned stories to the earliest available member; `false` uses “Unassigned”     |
 | `show_age`               | Show the age of open stories in days in a badge; defaults to `true`                    |
+| `budget_statuses`        | Jira statuses of the epics that get a budget chart; defaults to `["In Development"]`  |
 | `exclude`                | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`             |
 | `holidays`               | Dates on which the whole team is unavailable                                           |
 
@@ -136,6 +137,8 @@ days_off_bar_from = 5
 holiday_icon = "flag"
 enable_vacation_banners = true
 moved_rounding = 1
+show_trend = true
+show_budget = true
 ```
 
 All `[visuals]` settings are optional. `past_due_blink` and `past_due_color` set the outline of a
@@ -150,7 +153,9 @@ holiday in the date header: `"flag"`, the default, `"star"`, `"calendar"` for a 
 either way. With `enable_vacation_banners = false`, the date header shows no marks or bars for days
 off; the planning still uses the days off. When the date header has nothing left to mark, it is
 lower. `moved_rounding` is the step in working days to which the Moved column rounds: 1 by default,
-so the column shows whole days. Use `0.5` for half days or `0.1` for one decimal.
+so the column shows whole days. Use `0.5` for half days or `0.1` for one decimal. `show_trend` and
+`show_budget` turn the trend chart and the budget charts below the Gantt chart on or off: both are
+`true` by default.
 
 The optional `[columns]` table sets the titles of the Status, Points and Sprint columns of the
 table, or hides a column with `false`. A column that is left out keeps its title. A team whose story
