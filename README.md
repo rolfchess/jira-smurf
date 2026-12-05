@@ -28,9 +28,11 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Add your Jira details to `.env`. The tool only reads from Jira, so give it a read-only API token:
-create it with scopes and select only the read scopes, as
-[rights of the API token](documentation/getting-started.md#rights-of-the-api-token) explains.
+Add your Jira details to `.env`. The Gantt chart only reads from Jira, so give it a read-only API
+token: create it with scopes and select only the read scopes, as
+[rights of the API token](documentation/getting-started.md#rights-of-the-api-token) explains. The
+[hours import](documentation/hours-import.md#write-access-to-jira) is the exception: it needs a token
+that may write worklogs.
 
 Then let the tool generate a first `gantt.toml` from your Jira project, or copy the example and
 adapt it:
@@ -59,6 +61,7 @@ button. Stop it with Ctrl+C.
 - [Plan history and trends](documentation/history.md)
 - [Measuring velocity](documentation/velocity.md)
 - [Sharing a chart with Google Drive](documentation/sharing.md)
+- [Importing hours from Qics](documentation/hours-import.md)
 - [A demo chart without Jira, and the screenshot above](demo/README.md)
 - [Changes](CHANGES.md)
 

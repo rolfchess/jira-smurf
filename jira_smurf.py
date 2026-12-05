@@ -243,10 +243,11 @@ class GanttConfig:
     auto_assign: bool  # give stories without a team member to the team; if False, plan them under "Unassigned"
     implementation_status: str  # status where open stories show their days of work in a badge, "" if not set
     show_age: bool  # open stories show the days since they were created in a badge
+    budget_statuses: tuple  # lowercase Jira statuses of the epics that get a budget chart, such as ("in development",)
     columns: dict  # {status, points, sprint}: the title of each column of the table, or False to hide it
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
-    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color}
+    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
 
 
@@ -478,6 +479,13 @@ def load_gantt_config(path="gantt.toml"):
             print(f"Error: '{name}' must be true or false, got {val!r}", file=sys.stderr)
             sys.exit(1)
 
+    budget_statuses = raw.get("budget_statuses", ["In Development"])
+    if (not isinstance(budget_statuses, list)
+            or not all(isinstance(name, str) and name.strip() for name in budget_statuses)):
+        print(f"Error: 'budget_statuses' must be a list of Jira status names such as [\"In Development\"], "
+              f"got {budget_statuses!r}", file=sys.stderr)
+        sys.exit(1)
+
     # Stories or whole projects to leave out of the chart, such as issues of another team
     exclude = raw.get("exclude", [])
     if not isinstance(exclude, list) or not all(isinstance(entry, str) and entry.strip() for entry in exclude):
@@ -510,6 +518,7 @@ def load_gantt_config(path="gantt.toml"):
                        auto_assign=auto_assign_team,
                        implementation_status=implementation_status or "",
                        show_age=show_age,
+                       budget_statuses=tuple(name.strip().lower() for name in budget_statuses),
                        columns=columns,
                        exclude=[entry.strip().upper() for entry in exclude],
                        badges=badges,
@@ -580,14 +589,14 @@ def parse_badges(badges_raw, path):
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
-                   "moved_rounding": 1}
+                   "moved_rounding": 1, "show_trend": True, "show_budget": True}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding}.
+    moved_rounding, show_trend, show_budget}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -599,7 +608,8 @@ def parse_visuals(visuals_raw, path):
         print(f"Error: [visuals] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
-    for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners"):
+    for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
+                 "show_trend", "show_budget"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -1092,15 +1102,17 @@ def epic_badges(fields, badges, field_names):
 
 
 def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
-    """Return {epic key: {key, name, space, start, due, badges}} for the given epics.
+    """Return {epic key: {key, name, space, start, due, badges, status, original_estimate}} for the given epics.
 
     space is the name of the Jira space (project) of the epic, and space_avatar the address of its
     avatar image, or "".
 
     start and due are YYYY-MM-DD strings, or "" when the epic has no such date in Jira.
     badges is the list from epic_badges for the [[badges]] of the configuration.
+    status is the name of the Jira status, or "". original_estimate is the Original estimate in hours,
+    or None when the epic has none.
     """
-    fields = ",".join(["summary", "duedate", "project"] + ([start_date_field] if start_date_field else [])
+    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate"] + ([start_date_field] if start_date_field else [])
                       + [badge["field"] for badge in badges])
     jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
@@ -1120,6 +1132,9 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                 "start": (f.get(start_date_field) or "")[:10] if start_date_field else "",
                 "due": (f.get("duedate") or "")[:10],
                 "badges": epic_badges(f, badges, field_names or {}),
+                "status": (f.get("status") or {}).get("name", ""),
+                "original_estimate": (f["timeoriginalestimate"] / 3600
+                                      if f.get("timeoriginalestimate") is not None else None),
             }
         next_page_token = data.get("nextPageToken")
         if not next_page_token:
@@ -1692,6 +1707,184 @@ def format_signed(value, unit):
     return f"{sign}{number}{unit}"
 
 
+def fetch_epic_worklog_hours(epic_keys):
+    """Return {epic key: {Monday: hours}} of all the worklogs on the given epics.
+
+    The hours of a worklog count in the week, as its Monday, of the day it started. All worklogs
+    count, whoever logged them. The epics are fetched PARALLEL_CALLS at a time. When a request
+    fails, this prints a warning and gives None for that epic, which then has no budget chart.
+    """
+    def fetch(epic_key):
+        hours = {}
+        start_at = 0
+        try:
+            while True:
+                data = jira_get(f"issue/{epic_key}/worklog", params={"startAt": start_at, "maxResults": 1000})
+                found = data.get("worklogs", [])
+                for worklog in found:
+                    day = date.fromisoformat(worklog["started"][:10])
+                    monday = day - timedelta(days=day.weekday())
+                    hours[monday] = hours.get(monday, 0.0) + worklog.get("timeSpentSeconds", 0) / 3600
+                start_at += len(found)
+                if not found or start_at >= data.get("total", 0):
+                    return hours
+        except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+            print(f"Warning: could not read the worklogs of epic {epic_key} ({e}), so it has no budget chart",
+                  file=sys.stderr)
+            return None
+
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        return dict(zip(epic_keys, pool.map(fetch, epic_keys)))
+
+
+def budget_series(epic, stories, done_days, worklog_hours, velocity, today):
+    """Return the weekly Spent and EAC of an epic, for its budget chart.
+
+    epic is an entry of fetch_epics and stories are the Jira issues of the epic. done_days is
+    {story key: day it became done}, with the day of creation for a done story without a day.
+    worklog_hours is {Monday: hours} from fetch_epic_worklog_hours, and velocity the hours per story point.
+    The weeks run by Monday from the first week with booked hours up to the week of today, so an epic
+    without booked hours has no weeks and no chart. spent is the
+    cumulative worklog hours. The ETC of a week is the points times the velocity of the stories that
+    exist and are not done at the end of that week, and eac is spent plus ETC, or None before the
+    first week with a story with points. unestimated lists the open stories without points, which count as 0.
+    """
+    def monday(day):
+        return day - timedelta(days=day.weekday())
+
+    created = {story["key"]: date.fromisoformat(story["fields"]["created"][:10]) for story in stories}
+    points = {story["key"]: get_story_points_numeric(story["fields"]) for story in stories}
+    unestimated = [key for key in created if points[key] is None and key not in done_days]
+    result = {"key": epic["key"], "name": epic["name"], "status": epic["status"],
+              "baseline": epic["original_estimate"], "weeks": [], "spent": [], "eac": [],
+              "unestimated": unestimated}
+    booked = [week for week, hours in worklog_hours.items() if hours > 0]
+    if not booked:
+        return result
+    weeks = []
+    week = min(booked)
+    while week <= monday(today):
+        weeks.append(week)
+        week += timedelta(days=7)
+
+    done = done_days
+    first_estimate = min((created[key] for key in points if points[key] is not None), default=None)
+    spent = 0.0
+    for week in weeks:
+        end = week + timedelta(days=6)
+        spent += worklog_hours.get(week, 0.0)
+        etc = sum((points[key] or 0) * velocity for key in created
+                  if created[key] <= end and not (key in done and done[key] <= end))
+        result["weeks"].append(week)
+        result["spent"].append(spent)
+        result["eac"].append(spent + etc if first_estimate is not None and end >= first_estimate else None)
+    return result
+
+
+def budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours, velocity, today):
+    """Return the budget_series of each epic of stories_by_epic, {epic key: [stories]}, in that order.
+
+    worklog_hours is the result of fetch_epic_worklog_hours. An epic whose worklogs could not be read
+    (None) is left out, so it has no budget chart.
+    """
+    return [budget_series(epics_info[key], stories, done_days, worklog_hours[key], velocity, today)
+            for key, stories in stories_by_epic.items() if worklog_hours.get(key) is not None]
+
+
+def nice_ceiling(value):
+    """Return the smallest number of 1, 2 or 5 times a power of ten that is at least value (at least 1)."""
+    power = 1
+    while power * 10 < value:
+        power *= 10
+    return next(factor * power for factor in (1, 2, 5, 10) if factor * power >= value)
+
+
+def budget_html(series, active_statuses):
+    """Return the HTML of the budget section: a small line chart per epic with Baseline, Spent and EAC.
+
+    series is the list of budget_series results and active_statuses the lowercase statuses whose cards
+    are shown while "Show done stories" is off (data-active="1"). Returns "" when no series has weeks.
+    Each week has an invisible full-height rectangle with a title, which shows the three values on hover.
+    """
+    width, height = 300, 170
+    left, right, top, bottom = 38, 8, 8, 24
+
+    def hours(value):
+        return "\u2013" if value is None else f"{value:.0f} h"
+
+    cards = []
+    for item in series:
+        weeks = item["weeks"]
+        if not weeks:
+            continue
+        baseline = item["baseline"]
+        top_value = max([baseline or 0] + list(item["spent"]) + [v for v in item["eac"] if v is not None])
+        y_max = 4 * nice_ceiling(top_value * 1.1 / 4)
+        plot_width, plot_height = width - left - right, height - top - bottom
+        step = plot_width / len(weeks)
+
+        def x_of(index):
+            return left + step * (index + 0.5)
+
+        def y_of(value):
+            return top + plot_height * (1 - value / y_max)
+
+        parts = [f'<svg class="budget-svg" viewBox="0 0 {width} {height}" role="img" '
+                 f'aria-label="Budget of {html.escape(item["name"])}">']
+        for tick in range(5):
+            value = y_max * tick // 4
+            parts.append(f'<line class="grid" x1="{left}" y1="{y_of(value):.1f}" x2="{width - right}" '
+                         f'y2="{y_of(value):.1f}"/>')
+            parts.append(f'<text class="axis" x="{left - 4}" y="{y_of(value) + 3:.1f}" '
+                         f'text-anchor="end">{value:.0f}</text>')
+        label_every = -(-len(weeks) // 8)
+        for index, week in enumerate(weeks):
+            if index % label_every == 0:
+                parts.append(f'<text class="axis" x="{x_of(index):.1f}" y="{height - 8}" '
+                             f'text-anchor="middle">W{week.isocalendar()[1]:02d}</text>')
+        if baseline is not None:
+            parts.append(f'<line class="budget-baseline" x1="{left}" y1="{y_of(baseline):.1f}" '
+                         f'x2="{width - right}" y2="{y_of(baseline):.1f}"/>')
+        parts.append(f'<line class="budget-now" x1="{x_of(len(weeks) - 1):.1f}" y1="{top}" '
+                     f'x2="{x_of(len(weeks) - 1):.1f}" y2="{top + plot_height}"/>')
+        spent_points = [(x_of(i), y_of(v)) for i, v in enumerate(item["spent"])]
+        eac_points = [(x_of(i), y_of(v)) for i, v in enumerate(item["eac"]) if v is not None]
+        for name, points in (("spent", spent_points), ("eac", eac_points)):
+            joined = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+            parts.append(f'<polyline class="budget-{name}" points="{joined}"/>')
+        # Spent has round dots and EAC square ones, so the lines differ by more than color
+        parts.extend(f'<circle class="budget-spent-dot" cx="{x:.1f}" cy="{y:.1f}" r="3"/>' for x, y in spent_points)
+        parts.extend(f'<rect class="budget-eac-dot" x="{x - 3:.1f}" y="{y - 3:.1f}" width="6" height="6"/>'
+                     for x, y in eac_points)
+        for index, week in enumerate(weeks):
+            iso_year, iso_week, _ = week.isocalendar()
+            parts.append(f'<rect class="budget-hover" x="{x_of(index) - step / 2:.1f}" y="{top}" '
+                         f'width="{step:.1f}" height="{plot_height}"><title>W{iso_week:02d}-{iso_year}: '
+                         f'Baseline {hours(baseline)}, Spent {hours(item["spent"][index])}, '
+                         f'EAC {hours(item["eac"][index])}</title></rect>')
+        parts.append("</svg>")
+
+        active = "1" if item["status"].lower() in active_statuses else "0"
+        summary = (f'Baseline {hours(baseline)} \u00b7 Spent {hours(item["spent"][-1])} \u00b7 '
+                   f'EAC {hours(item["eac"][-1])}')
+        cards.append(f'<div class="budget-card" data-active="{active}">'
+                     f'<div class="budget-title">{html.escape(item["name"])} '
+                     f'<span class="budget-key">{html.escape(item["key"])}</span></div>'
+                     f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
+    if not cards:
+        return ""
+    legend = ('<div class="budget-legend">'
+              '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
+              '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
+              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></div>')
+    return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
+
+
+def below_chart_html(trend, budget, visuals):
+    """Return the trend chart and the budget section, each when its visuals setting is on."""
+    return (trend if visuals["show_trend"] else "") + (budget if visuals["show_budget"] else "")
+
+
 def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spaces=None,
                workdays=DEFAULT_WORKDAYS):
     """Return the HTML of a milestone trend chart: the planned end of each epic at each run.
@@ -1955,7 +2148,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
-                     columns=None):
+                     columns=None, budget=(), budget_statuses=("in development",)):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -1977,6 +2170,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     The today marker is at now, the current time by default.
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
+    budget is the list of budget_series, one per charted epic.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2312,6 +2506,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     now_json = json.dumps(format_moment(now or datetime.now()))
     compare_date_json = json.dumps(compare_date)
     trend = trend_html(list(snapshots), epic_color_map, set(holidays), compare_date, epic_spaces, workdays)
+    below_chart = below_chart_html(trend, budget_html(budget, budget_statuses), visuals or DEFAULT_VISUALS)
 
     # The outline of a story or epic that ends after its due date, blinking or not
     visuals = visuals or DEFAULT_VISUALS
@@ -2574,6 +2769,35 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }}
   #trend tr.whole-plan-row td {{ font-weight: 700; }}
+  #budget {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
+  #budget[hidden] {{ display: none; }}
+  #budget h3 {{ margin: 4px 0 8px; }}
+  .budget-legend {{ margin: 8px 0; font-size: 13px; }}
+  .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
+  .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
+  .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
+  .budget-legend .swatch.circle::after {{ border-radius: 50%; }}
+  .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
+  .budget-legend .swatch.spent, .budget-legend .swatch.spent::after {{ border-color: #2a78d6; background: #2a78d6; }}
+  .budget-legend .swatch.eac, .budget-legend .swatch.eac::after {{ border-color: #eb6834; background: #eb6834; }}
+  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }}
+  .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
+  .budget-card[hidden] {{ display: none; }}
+  .budget-title {{ font-weight: 700; }}
+  .budget-key {{ font-weight: 400; color: #666; font-size: 12px; }}
+  .budget-summary {{ font-size: 12px; color: #555; margin: 2px 0 4px; }}
+  .budget-svg {{ width: 100%; height: auto; display: block; }}
+  .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
+  .budget-svg .axis {{ font-size: 10px; fill: #666; }}
+  .budget-svg polyline {{ fill: none; stroke-width: 2; }}
+  .budget-svg .budget-baseline {{ stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }}
+  .budget-svg .budget-now {{ stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }}
+  .budget-svg .budget-spent {{ stroke: #2a78d6; }}
+  .budget-svg .budget-spent-dot {{ fill: #2a78d6; }}
+  .budget-svg .budget-eac {{ stroke: #eb6834; }}
+  .budget-svg .budget-eac-dot {{ fill: #eb6834; }}
+  .budget-svg .budget-hover {{ fill: transparent; }}
+  .budget-svg .budget-hover:hover {{ fill: rgba(0, 0, 0, 0.05); }}
   .type-icon {{ margin-right: 5px; }}
   img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
   .tree-buttons {{ margin-left: 12px; }}
@@ -2666,7 +2890,7 @@ function refreshChart() {{
 </script>
 <div id="gantt_here"></div>
 <div id="changes-summary" hidden></div>
-{trend}
+{below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
 <script>
 gantt.plugins({{ marker: true }});
@@ -3372,6 +3596,15 @@ function buildMemberFilter() {{
 }}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
+  var budgetBlock = document.getElementById("budget");
+  if (budgetBlock) {{
+    var shownCards = 0;
+    budgetBlock.querySelectorAll(".budget-card").forEach(function(card) {{
+      card.hidden = hideDone && card.dataset.active !== "1";
+      if (!card.hidden) shownCards++;
+    }});
+    budgetBlock.hidden = shownCards === 0;
+  }}
   document.getElementById("member-clear").style.display = Object.keys(selectedMembers).length ? "" : "none";
   // The epics first, as a space takes its dates from them
   gantt.eachTask(function(task) {{
@@ -4200,6 +4433,34 @@ def run_gantt(config_path, history_dir=None, since=None):
         print(f"  {missing} done {'story has' if missing == 1 else 'stories have'} no change to a done status "
               f"in the history, so the plan start is used", file=sys.stderr)
 
+    # The weekly Spent and EAC of each charted epic. A done story left the ETC on the day it was done.
+    budget = []
+    if config.visuals["show_budget"]:
+        budget_keys = [key for key in config.epics if key in epics_info]
+        if budget_keys:
+            print(f"Fetching the worklogs of {len(budget_keys)} {'epic' if len(budget_keys) == 1 else 'epics'}...",
+                  file=sys.stderr)
+            worklog_hours = fetch_epic_worklog_hours(budget_keys)
+            stories_by_epic = {epic_key: [story_data[key] for key in ordered_keys
+                                          if story_data[key].get("_epic_key") == epic_key]
+                               for epic_key in budget_keys}
+            done_days = {}
+            for epic_stories in stories_by_epic.values():
+                for story in epic_stories:
+                    if story["key"] in done_keys:
+                        found = work_dates(status_changes[story["key"]], config.statuses, config.work_start_progress)
+                        done_days[story["key"]] = found[1] if found else date.fromisoformat(
+                            story["fields"]["created"][:10])
+            budget = budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours,
+                                        config.velocity, date.today())
+            unestimated = [key for series in budget
+                           if series["status"].lower() in config.budget_statuses for key in series["unestimated"]]
+            if unestimated:
+                print(f"Warning: {len(unestimated)} open {'story' if len(unestimated) == 1 else 'stories'} of "
+                      f"charted epics {'has' if len(unestimated) == 1 else 'have'} no estimate, so the budget charts "
+                      f"count {'it' if len(unestimated) == 1 else 'them'} as 0 hours: {', '.join(unestimated)}",
+                      file=sys.stderr)
+
     # Find the stretches open stories spent in the implementation status or a later one
     for key in open_keys:
         stretches = implementation_stretches(status_changes[key], config.implementation_status, config.statuses)
@@ -4300,7 +4561,8 @@ def run_gantt(config_path, history_dir=None, since=None):
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
-                     now=now, show_age=config.show_age, columns=config.columns)
+                     now=now, show_age=config.show_age, columns=config.columns, budget=budget,
+                     budget_statuses=config.budget_statuses)
 
 
 def run_velocity(config_path, weeks):

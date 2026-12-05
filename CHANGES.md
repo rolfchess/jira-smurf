@@ -18,6 +18,12 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- Budget charts below the Gantt chart: a line chart per epic with the Baseline, Spent and EAC in
+  hours per week. Epics with a status in `budget_statuses` show a chart, and **Show done stories**
+  shows all of them. The `[visuals]` settings `show_trend` and `show_budget` turn the trend chart
+  and the budget charts off.
+- `import_hours.py` copies the hours of a Qics export to Jira worklogs on epics. It makes a dry run
+  unless `--apply` is given. Rows before 2 November 2026 are never imported.
 - The `[columns]` table sets the titles of the Status, Points and Sprint columns, or hides a column
   with `false`.
 - The `show_age` setting hides the age badge of open stories with `show_age = false`.
