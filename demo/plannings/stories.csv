@@ -1,49 +1,49 @@
-Epic;Sprint;Story ID;Title;Points;Status;Assignee
-Customer sign-up;;SHOP-11;Sign-up form;5;Done;Alice Baker
-Customer sign-up;;SHOP-12;Email verification;3;Done;Bob Carter
-Customer sign-up;;SHOP-13;Password rules;2;Done;Alice Baker
-Customer sign-up;;SHOP-14;Welcome email;2;Implementation;Alice Baker
-Customer sign-up;;SHOP-15;Log in with Google;8;Implementation;Carol Dixon
-Customer sign-up;;SHOP-16;Accept the terms of use;;To Do;Unassigned
-Invoice export;;SHOP-31;PDF invoice;5;Done;Alice Baker
-Invoice export;;SHOP-32;CSV export;3;Ready for Development;Unassigned
-Invoice export;;SHOP-33;Send invoices to the accounting system;8;To Do;Unassigned
-Invoice export;;SHOP-34;Credit notes;;To Do;Unassigned
-Invoice export;;SHOP-36;Payment reminders;5;To Do;Unassigned
-Loyalty programme;;SHOP-51;Points for each order;5;To Do;Unassigned
-Loyalty programme;;SHOP-52;Points balance page;3;To Do;Unassigned
-Loyalty programme;;SHOP-53;Pay with points at checkout;8;To Do;Unassigned
-Loyalty programme;;SHOP-54;Loyalty emails;3;To Do;Unassigned
-Mobile layout;;SHOP-41;Header on small screens;2;Done;Dave Evans
-Mobile layout;;SHOP-42;Product grid on phones;5;To Do;Unassigned
-Mobile layout;;SHOP-43;Touch-friendly cart;3;To Do;Unassigned
-Mobile layout;;SHOP-44;Swipe through product photos;3;To Do;Unassigned
-Product pages;;SHOP-71;Product page layout;5;Done;Alice Baker
-Product pages;;SHOP-72;Product photos;3;Done;Bob Carter
-Product pages;;SHOP-73;Product reviews;8;Done;Carol Dixon
-Product pages;;SHOP-74;Stock indicator;5;Done;Dave Evans
-Product pages;;SHOP-75;Size chart;2;Done;Alice Baker
-Product pages;;SHOP-76;Related products;5;Done;Bob Carter
-Product pages;;SHOP-77;Product videos;8;Done;Carol Dixon
-Product pages;;SHOP-78;Wish list;3;Done;Dave Evans
-Product pages;;SHOP-79;Share a product;5;Done;Alice Baker
-Product pages;;SHOP-80;Compare products;5;Done;Bob Carter
-Product pages;;SHOP-81;Recently viewed products;8;Done;Carol Dixon
-Product pages;;SHOP-82;Price history;3;Done;Dave Evans
-Product pages;;SHOP-83;Questions about a product;5;Done;Alice Baker
-Product pages;;SHOP-84;Delivery estimate;8;Done;Carol Dixon
-Product pages;;SHOP-85;Colour variants;5;Done;Bob Carter
-Product pages;;SHOP-86;Product badges;3;Done;Dave Evans
-Product pages;;SHOP-87;Alert when back in stock;8;Done;Carol Dixon
-Product pages;;SHOP-88;Breadcrumbs;;Done;Alice Baker
-Product search;;SHOP-61;Search box;3;To Do;Unassigned
-Product search;;SHOP-62;Filter by price and brand;3;To Do;Unassigned
-Product search;;SHOP-63;Search suggestions;5;To Do;Unassigned
-Product search;;SHOP-64;Sort the results;2;To Do;Unassigned
-Shopping cart;;SHOP-21;Cart page;5;Done;Bob Carter
-Shopping cart;;SHOP-22;Change quantities in the cart;3;Done;Bob Carter
-Shopping cart;;SHOP-23;Discount codes;3;Implementation;Dave Evans
-Shopping cart;;SHOP-24;Save the cart for later;3;To Do;Unassigned
-Shopping cart;;SHOP-25;Shipping costs;5;To Do;Unassigned
-Shopping cart;;SHOP-26;Connect the payment provider;8;Blocked;Carol Dixon
-Shopping cart;;SHOP-27;Order confirmation page;3;To Do;Unassigned
+Epic;Story ID;Title;Points;Hours;Status;Assignee
+Customer sign-up;SHOP-11;Sign-up form;5;;Done;Alice Baker
+Customer sign-up;SHOP-12;Email verification;3;;Done;Bob Carter
+Customer sign-up;SHOP-13;Password rules;2;;Done;Alice Baker
+Customer sign-up;SHOP-14;Welcome email;2;;Implementation;Alice Baker
+Customer sign-up;SHOP-15;Log in with Google;8;;Implementation;Carol Dixon
+Customer sign-up;SHOP-16;Accept the terms of use;;6;To Do;Unassigned
+Invoice export;SHOP-31;PDF invoice;5;;Done;Alice Baker
+Invoice export;SHOP-32;CSV export;3;;Ready for Development;Unassigned
+Invoice export;SHOP-33;Send invoices to the accounting system;8;;To Do;Unassigned
+Invoice export;SHOP-34;Credit notes;;12;To Do;Unassigned
+Invoice export;SHOP-36;Payment reminders;5;;To Do;Unassigned
+Loyalty programme;SHOP-51;Points for each order;5;;To Do;Unassigned
+Loyalty programme;SHOP-52;Points balance page;3;;To Do;Unassigned
+Loyalty programme;SHOP-53;Pay with points at checkout;8;;To Do;Unassigned
+Loyalty programme;SHOP-54;Loyalty emails;3;;To Do;Unassigned
+Mobile layout;SHOP-41;Header on small screens;2;;Done;Dave Evans
+Mobile layout;SHOP-42;Product grid on phones;5;32;To Do;Unassigned
+Mobile layout;SHOP-43;Touch-friendly cart;3;;To Do;Unassigned
+Mobile layout;SHOP-44;Swipe through product photos;3;;To Do;Unassigned
+Product pages;SHOP-71;Product page layout;5;;Done;Alice Baker
+Product pages;SHOP-72;Product photos;3;;Done;Bob Carter
+Product pages;SHOP-73;Product reviews;8;;Done;Carol Dixon
+Product pages;SHOP-74;Stock indicator;5;;Done;Dave Evans
+Product pages;SHOP-75;Size chart;2;;Done;Alice Baker
+Product pages;SHOP-76;Related products;5;;Done;Bob Carter
+Product pages;SHOP-77;Product videos;8;;Done;Carol Dixon
+Product pages;SHOP-78;Wish list;3;;Done;Dave Evans
+Product pages;SHOP-79;Share a product;5;;Done;Alice Baker
+Product pages;SHOP-80;Compare products;5;;Done;Bob Carter
+Product pages;SHOP-81;Recently viewed products;8;;Done;Carol Dixon
+Product pages;SHOP-82;Price history;3;;Done;Dave Evans
+Product pages;SHOP-83;Questions about a product;5;;Done;Alice Baker
+Product pages;SHOP-84;Delivery estimate;8;;Done;Carol Dixon
+Product pages;SHOP-85;Colour variants;5;;Done;Bob Carter
+Product pages;SHOP-86;Product badges;3;;Done;Dave Evans
+Product pages;SHOP-87;Alert when back in stock;8;;Done;Carol Dixon
+Product pages;SHOP-88;Breadcrumbs;;;Done;Alice Baker
+Product search;SHOP-61;Search box;3;;To Do;Unassigned
+Product search;SHOP-62;Filter by price and brand;3;;To Do;Unassigned
+Product search;SHOP-63;Search suggestions;5;;To Do;Unassigned
+Product search;SHOP-64;Sort the results;2;;To Do;Unassigned
+Shopping cart;SHOP-21;Cart page;5;;Done;Bob Carter
+Shopping cart;SHOP-22;Change quantities in the cart;3;;Done;Bob Carter
+Shopping cart;SHOP-23;Discount codes;3;;Implementation;Dave Evans
+Shopping cart;SHOP-24;Save the cart for later;3;;To Do;Unassigned
+Shopping cart;SHOP-25;Shipping costs;5;;To Do;Unassigned
+Shopping cart;SHOP-26;Connect the payment provider;8;;Blocked;Carol Dixon
+Shopping cart;SHOP-27;Order confirmation page;3;;To Do;Unassigned

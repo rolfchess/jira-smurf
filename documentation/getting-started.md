@@ -75,6 +75,7 @@ python jira_smurf.py --generate-config other.toml
 # Export stories
 python jira_smurf.py csv
 python jira_smurf.py csv -o stories.csv
+python jira_smurf.py csv -c other.toml -o stories.csv
 python jira_smurf.py html -o stories.html
 python jira_smurf.py html -c other.toml -o stories.html
 

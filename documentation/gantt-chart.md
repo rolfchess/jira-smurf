@@ -73,10 +73,10 @@ y axis the hours, from 0. An epic without booked hours has no chart yet.
 - **Baseline** (dark dashed line) is the original estimate of the epic in Jira.
 - **Spent** (blue line) is the total of the worklogs on the epic, up to each week. The hours come
   from the worklogs of the epic itself, for example the ones `import_hours.py` makes from Qics.
-- **EAC** (orange line) is Spent plus the work left at the end of that week: the story points of
-  the stories that were not done yet, times the `velocity` (hours per point). It starts in the
-  week of the first story with points. Open stories without points count as 0 and are listed in a
-  warning when the chart is made.
+- **EAC** (orange line) is Spent plus the work left at the end of that week: the estimates in hours
+  of the stories that were not done yet, the same estimates that the plan uses. It starts in the
+  week of the first story with an estimate. Open stories without points or an Original estimate
+  count as 0 and are listed in a warning when the chart is made.
 
 A dotted vertical line marks the current week. Hover over a week to see its three values.
 

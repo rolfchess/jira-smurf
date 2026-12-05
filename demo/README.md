@@ -10,6 +10,12 @@ of 10 November. Between those two plans, three stories are added and one is remo
 more points, SHOP-26 is blocked, and SHOP-62 gets fewer points, so it and the stories after it end
 earlier than planned. The settings are in `demo.toml`.
 
+Three stories also have an Original estimate in hours, the time tracking field of Jira. SHOP-16 and
+SHOP-34 have no points, so the plan uses their Original estimate. SHOP-42 has points as well, and
+those count, because `demo.toml` keeps the default `estimate_source = "points"`. Because the demo
+team works without sprints, `[columns]` in `demo.toml` shows an Hours column instead of the Sprint
+column, both in the chart and in the exports.
+
 After the plans, `demo.py` runs the other commands on the same stories, on 13 November. It writes
 the CSV export to `stories.csv`, the HTML export to `stories.html` and the output of the velocity
 command to `velocity.txt`. These exports have every story of the project, also those of the epic

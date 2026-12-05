@@ -44,8 +44,9 @@ table below and `gantt.example.toml` show the rest.
 | ------------------------ | -------------------------------------------------------------------------------------- |
 | `start_date`             | First planning day in `YYYY-MM-DD` format                                              |
 | `workdays`               | Working days of a normal week; defaults to `["mon", "tue", "wed", "thu", "fri"]`       |
-| `default_hours`          | Estimate for a story, bug or task without points                                       |
+| `default_hours`          | Estimate for a story, bug or task without points and without an Original estimate      |
 | `velocity`               | Team hours per story point                                                             |
+| `estimate_source`        | `"points"` or `"hours"`: the estimate a story with both uses; defaults to `"points"`   |
 | `issue_types`            | Jira issue types that are planned and counted in the velocity; defaults to `["Story"]` |
 | `include_open_sprints`   | Include every story in the active sprint                                               |
 | `include_future_sprints` | Include every story in future sprints                                                  |
@@ -66,6 +67,14 @@ is not a workday moves to the next workday. Stories under “Unassigned” and s
 outside `[team]` are planned with eight hours on each workday. The Moved column and the `impl` badge
 count only workdays, and the chart shades the other days grey. The hours of each member in `[team]`
 still decide on which days that member works.
+
+A story can have story points, an Original estimate in hours (the time tracking field of Jira), or
+both. Points count as `points × velocity` hours, and the Original estimate counts as its hours. A
+story with only one of them uses that one, and a story with neither uses `default_hours`. When a
+story has both, `estimate_source` decides: with the default `"points"`, the points win, so a team
+that fills in the Original estimate only for time tracking keeps the plan it had. With `"hours"`,
+the Original estimate wins. A team that estimates in hours can then fill in the Original estimate in
+Jira and keep the story points field for points.
 
 `issue_types` lists the Jira issue types that the plan takes from epics and sprints, and that the
 `velocity` command counts. The default is `["Story"]`, because bugs are normally part of the
@@ -160,15 +169,48 @@ so the column shows whole days. Use `0.5` for half days or `0.1` for one decimal
 `show_budget` turn the trend chart and the budget charts below the Gantt chart on or off: both are
 `true` by default.
 
-The optional `[columns]` table sets the titles of the Status, Points and Sprint columns of the
-table, or hides a column with `false`. A column that is left out keeps its title. A team whose story
-points field holds hours, with a `velocity` of 1, and that works without sprints can use:
+## Columns
+
+The optional `[columns]` table sets which columns the chart and the exports show, in which order,
+and with which titles.
 
 ```toml
 [columns]
-points = "Hours"
-sprint = false
+gantt = ["status", "hours", "assignee"]
+export = ["epic", "story_id", "title", "hours", "status", "assignee"]
+titles = { hours = "Estimate" }
 ```
+
+`gantt` lists the columns after the Story column of the chart, in the order they appear. A column
+that is not listed is hidden. The default is `["status", "points", "sprint"]`. The Story column is
+always first, and the Moved column appears only while the chart is compared with an earlier plan.
+The chart can show these columns:
+
+| Column      | Shows                                                                          |
+| ----------- | ------------------------------------------------------------------------------ |
+| `status`    | The Jira status of the story                                                   |
+| `points`    | The story points; an epic or space row shows the total of its stories          |
+| `hours`     | The Original estimate in hours; an epic or space row shows the total           |
+| `sprint`    | The number of the sprint, with its full name when you point at it              |
+| `assignee`  | The person who works on the story in the plan                                  |
+| `due`       | The due date of the story or epic in Jira                                      |
+| `start`     | The planned first day of the work                                              |
+| `end`       | The planned last day of the work                                               |
+| `remaining` | The hours of work left; a question mark means part of it is `default_hours`    |
+
+`export` lists the columns of the CSV and HTML exports in the same way. They can show `epic`,
+`sprint`, `story_id`, `title`, `points`, `hours`, `status` and `assignee`, and the default is all of
+them except `hours`, in the order `epic`, `sprint`, `story_id`, `title`, `points`, `status`,
+`assignee`. The exports read `gantt.toml`, or the file given with `-c`.
+
+`titles` gives any column another title, in the chart and in the exports. Besides the columns above,
+it can rename `story` and `moved` in the chart. A column that is not in `titles` keeps its own title,
+such as "Points" or "Story ID". A new title also changes the header of the CSV export, so a script
+that reads that file by column title needs the new title too.
+
+Earlier versions set titles with `status`, `points` and `sprint` in `[columns]`, and hid a column
+with `false`. Those settings still work, and the run prints the `gantt` and `titles` lines that
+replace them.
 
 ## Epic badges
 

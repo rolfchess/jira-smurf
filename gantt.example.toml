@@ -3,9 +3,10 @@
 
 start_date = "2026-01-05"       # first day in the plan, YYYY-MM-DD
 workdays = ["mon", "tue", "wed", "thu", "fri"]  # the working days of a normal week
-default_hours = 40              # estimate for stories without points
+default_hours = 40              # estimate for stories without points and without an Original estimate
 issue_types = ["Story"]         # Jira issue types to plan and count in the velocity; bugs are normally overhead
 velocity = 8.0                  # hours per story point
+estimate_source = "points"      # "hours" uses the Original estimate in Jira when a story has both
 include_open_sprints = false    # include every story in the active sprint
 include_future_sprints = false  # include every story in future sprints
 work_starts_at = "In Progress"  # start completed work at this status or a later one
@@ -104,11 +105,13 @@ show_trend = true                  # show the trend chart below the Gantt chart;
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
 
 [columns]
-# The titles of the columns of the table, such as "Hours" when the story points hold hours.
-# false hides a column. A column that is left out keeps its title.
-status = "Status"
-points = "Points"
-sprint = "Sprint"                  # set false when the team works without sprints
+# gantt sets the columns after the Story column of the chart, in their order. The chart can also
+# show hours, assignee, due, start, end and remaining; leave out "sprint" without sprints.
+gantt = ["status", "points", "sprint"]
+# export sets the columns of the CSV and HTML exports, in their order. They can also show "hours".
+export = ["epic", "sprint", "story_id", "title", "points", "status", "assignee"]
+# titles gives any column another title, such as { points = "SP", hours = "Estimate" }.
+titles = {}
 
 # Optional: add one [[badges]] table for each Jira field to mark on epics.
 # Field IDs vary by Jira site. Find the field under Jira settings → Issues → Custom fields.
