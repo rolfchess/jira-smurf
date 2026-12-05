@@ -60,6 +60,11 @@ color = "#d9a520"
 stripe = true
 values = ["Yes"]
 
+# The demo team works without sprints, so the Sprint column is left out, and the Original estimate is shown
+[columns]
+gantt = ["status", "points", "hours"]
+export = ["epic", "story_id", "title", "points", "hours", "status", "assignee"]
+
 [epics.SHOP-1]
 [epics.SHOP-2]
 [epics.SHOP-3]

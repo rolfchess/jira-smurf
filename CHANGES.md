@@ -26,8 +26,10 @@ The tool has no version numbers yet. This file lists what changed each week, new
   and the budget charts off.
 - `import_hours.py` copies the hours of a Qics export to Jira worklogs on epics. It makes a dry run
   unless `--apply` is given. Rows before 2 November 2026 are never imported.
-- The `[columns]` table sets the titles of the Status, Points and Sprint columns, or hides a column
-  with `false`.
+- The `[columns]` table sets the columns of the chart and of the exports, their order and their
+  titles. The chart can also show the assignee, the due date, the planned dates and the hours left.
+- A story without points uses its Original estimate from Jira. When both points and estimates are filled
+  in, the setting `estimate_source = "hours"` makes this tool use the hours. Use `points` to use the points..
 - The `show_age` setting hides the age badge of open stories with `show_age = false`.
 - A read-only API token with the scope `read:jira-work` works. The tool sends its calls through the
   Atlassian gateway when the token has scopes. The getting started page explains how to make one.

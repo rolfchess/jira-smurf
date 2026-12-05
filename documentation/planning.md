@@ -4,10 +4,12 @@ The planner turns story points into hours, orders the work, and assigns it to av
 
 ## Estimates and order
 
-Remaining hours are the estimate (`points × velocity`) multiplied by the status's remaining
-percentage. With `progress_from_time_spent`, the remaining hours of an open story with hours logged
-in Jira are the estimate minus those hours. Stories without points use `default_hours`. Epic estimates are ignored; an epic spans
-its stories.
+The estimate of a story is `points × velocity`, or its Original estimate in hours from Jira.
+When a story has both, `estimate_source` decides which one counts, as
+[planning configuration](configuration.md#plan-settings) explains. Stories with neither use
+`default_hours`. Remaining hours are the estimate multiplied by the status's remaining percentage.
+With `progress_from_time_spent`, the remaining hours of an open story with hours logged in Jira are
+the estimate minus those hours. Epic estimates are ignored; an epic spans its stories.
 
 The plan takes the issue types in `issue_types` from epics and sprints, which is only stories by
 default. Bugs are normally part of the overhead: they take time from the team, and that time is

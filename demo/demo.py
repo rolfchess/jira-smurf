@@ -71,6 +71,7 @@ WORKLOG_HOURS = {
 }
 
 # key: (epic, type, title, points, assignee, created, status history, options)
+# The options "hours" is the Original estimate in hours; with points too, the points count in the plan
 STORIES = {
     "SHOP-11": ("SHOP-1", "Story", "Sign-up form", 5, "Alice Baker", "2026-08-20",
                 [("2026-09-07", "In Progress"), ("2026-09-14", "Done")], {}),
@@ -83,7 +84,7 @@ STORIES = {
                  ("2026-11-11", "Implementation")], {}),
     "SHOP-15": ("SHOP-1", "Story", "Log in with Google", 8, "Carol Dixon", "2026-10-20",
                 [("2026-11-09", "Implementation")], {"due": "2026-12-02"}),
-    "SHOP-16": ("SHOP-1", "Story", "Accept the terms of use", None, None, "2026-11-12", [], {}),
+    "SHOP-16": ("SHOP-1", "Story", "Accept the terms of use", None, None, "2026-11-12", [], {"hours": 6}),
     "SHOP-21": ("SHOP-2", "Story", "Cart page", 5, "Bob Carter", "2026-08-28",
                 [("2026-09-24", "In Progress"), ("2026-10-05", "Done")], {}),
     "SHOP-22": ("SHOP-2", "Story", "Change quantities in the cart", 3, "Bob Carter", "2026-08-28",
@@ -104,13 +105,14 @@ STORIES = {
                 [("2026-10-20", "Ready for Development")], {}),
     "SHOP-33": ("SHOP-3", "Story", "Send invoices to the accounting system", 8, None, "2026-09-01", [],
                 {"blocked_by": ["SHOP-32"]}),
-    "SHOP-34": ("SHOP-3", "Story", "Credit notes", None, None, "2026-10-21", [], {"due": "2026-11-20"}),
+    "SHOP-34": ("SHOP-3", "Story", "Credit notes", None, None, "2026-10-21", [],
+                {"due": "2026-11-20", "hours": 12}),
     "SHOP-35": ("SHOP-3", "Story", "Invoice as XML", 5, None, "2026-09-01", [],
                 {"deleted": "2026-11-12"}),
     "SHOP-36": ("SHOP-3", "Story", "Payment reminders", 5, None, "2026-11-06", [], {}),
     "SHOP-41": ("SHOP-4", "Story", "Header on small screens", 2, "Dave Evans", "2026-09-05",
                 [("2026-10-01", "In Progress"), ("2026-10-08", "Done")], {}),
-    "SHOP-42": ("SHOP-4", "Story", "Product grid on phones", 5, None, "2026-09-05", [], {}),
+    "SHOP-42": ("SHOP-4", "Story", "Product grid on phones", 5, None, "2026-09-05", [], {"hours": 32}),
     "SHOP-43": ("SHOP-4", "Story", "Touch-friendly cart", 3, None, "2026-09-05", [],
                 {"blocked_by": ["SHOP-24"]}),
     "SHOP-44": ("SHOP-4", "Story", "Swipe through product photos", 3, None, "2026-09-05", [], {}),
@@ -191,6 +193,7 @@ def issue(key):
         "customfield_10016": points,
         "customfield_10020": None,
         "duedate": options.get("due"),
+        "timeoriginalestimate": options["hours"] * 3600 if "hours" in options else None,
         "created": created + "T09:00:00.000+0100",
         "issuetype": {"name": kind, "iconUrl": ICON_URL[kind]},
         "issuelinks": [{"type": {"name": "Blocks"}, "inwardIssue": {"key": first}}
@@ -289,7 +292,7 @@ for run_date in ("2026-10-02", "2026-10-16", "2026-10-30", "2026-11-10", "2026-1
 # The exports and the velocity use the same stories, on the day of the last plan. The velocity names
 # its configuration file, so the run uses a path relative to the root of the repository.
 os.chdir(os.path.dirname(HERE))
-for name, write in (("stories.csv", lambda: js.run_export("csv")),
+for name, write in (("stories.csv", lambda: js.run_export("csv", "demo/demo.toml")),
                     ("stories.html", lambda: js.run_export("html", "demo/demo.toml")),
                     ("velocity.txt", lambda: js.run_velocity("demo/demo.toml", 8))):
     with open(os.path.join(history, name), "w", encoding="utf-8", newline="") as f, contextlib.redirect_stdout(f):
