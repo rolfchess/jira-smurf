@@ -1,6 +1,7 @@
 # Using the Gantt chart
 
-![Example Gantt chart](example-gantt.png)
+Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html) to try
+what this page describes. It is made from made-up Jira data.
 
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.

@@ -4637,12 +4637,20 @@ def run_velocity(config_path, weeks):
               f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
 
 
-def run_export(fmt):
-    """Fetch all stories of the project and print them as CSV or as an HTML table."""
+def run_export(fmt, config_path=None):
+    """Fetch all stories of the project and print them as CSV or as an HTML table.
+
+    The HTML table colors its rows with [status_colors] from config_path, or from gantt.toml when
+    no path is given and that file exists.
+    """
     for name in ("JIRA_EXCLUDE_STATUSES", "JIRA_HIGHLIGHT_RULES"):
         if os.environ.get(name):
-            print(f"Warning: {name} in .env is no longer read; the export has every story, without colors",
+            print(f"Warning: {name} in .env is no longer read; the export has every story, "
+                  f"and the HTML export takes its colors from [status_colors] in gantt.toml",
                   file=sys.stderr)
+    status_colors = {}
+    if fmt == "html" and (config_path or os.path.exists("gantt.toml")):
+        status_colors = load_gantt_config(config_path or "gantt.toml").status_colors
     print(f"Fetching stories from {JIRA_PROJECT}...", file=sys.stderr)
     issues = fetch_stories()
     print(f"Found {len(issues)} stories.", file=sys.stderr)
@@ -4670,7 +4678,7 @@ def run_export(fmt):
     if fmt == "html":
         # Sort by sprint first (empty sprint last), then epic, then story key
         rows.sort(key=lambda r: (r["Sprint"] == "", r["Sprint"], r["Epic"], r["Story ID"]))
-        write_html(rows, columns)
+        write_html(rows, columns, status_colors)
     else:
         # CSV: sort by epic, then story key
         rows.sort(key=lambda r: (r["Epic"], r["Story ID"]))
@@ -4679,14 +4687,21 @@ def run_export(fmt):
         writer.writerows(rows)
 
 
-def write_html(rows, columns):
-    """Write rows as an HTML table with Story ID linked to Jira."""
+def write_html(rows, columns, status_colors=None):
+    """Write rows as an HTML table with Story ID linked to Jira, each row in the color of its status.
+
+    status_colors maps a lowercase status name to a CSS color; rows of other statuses have no color.
+    """
+    status_colors = status_colors or {}
+    status_classes = {name: f"status-color-{i}" for i, name in enumerate(status_colors)}
     print("<html><head>")
     print("<style>")
     print("  table { border-collapse: collapse; font-family: sans-serif; }")
     print("  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }")
     print("  th { background: #f4f4f4; }")
     print("  tr:hover { background: #f9f9f9; }")
+    for name, cls in status_classes.items():
+        print(f"  tr.{cls} {{ background: {status_colors[name]}; }}")
     print("  a { color: #0052cc; text-decoration: none; }")
     print("  a:hover { text-decoration: underline; }")
     print("</style>")
@@ -4694,7 +4709,8 @@ def write_html(rows, columns):
     print("<table>")
     print("<tr>" + "".join(f"<th>{html.escape(c)}</th>" for c in columns) + "</tr>")
     for row in rows:
-        print("<tr>", end="")
+        cls = status_classes.get(str(row.get("Status", "")).lower())
+        print(f'<tr class="{cls}">' if cls else "<tr>", end="")
         for col in columns:
             val = html.escape(str(row[col]))
             if col == "Story ID":
@@ -4846,6 +4862,9 @@ def build_parser():
 
     html_parser = subparsers.add_parser("html", help="export all stories of the project as an HTML table")
     html_parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE instead of standard output")
+    html_parser.add_argument("-c", "--config", metavar="FILE",
+                             help="planning configuration with the row colors in [status_colors] "
+                                  "(default: gantt.toml, when it exists)")
 
     gantt_parser = subparsers.add_parser("gantt", help="schedule the configured stories and write a Gantt chart")
     gantt_parser.add_argument("-c", "--config", metavar="FILE", default="gantt.toml",
@@ -4912,7 +4931,7 @@ def main():
             if args.command == "gantt":
                 run_gantt(args.config, args.history, args.since)
             else:
-                run_export(args.command)
+                run_export(args.command, getattr(args, "config", None))
     finally:
         if args.output:
             output.close()

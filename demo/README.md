@@ -1,8 +1,7 @@
 # Demo
 
 The demo builds a Gantt chart from made-up Jira data, so you can try a change to the chart without
-a Jira connection. It is also the source of the screenshot and of the demo chart that the main
-README links to.
+a Jira connection. It is also the source of the demo files that the main README links to.
 
 `demo.py` replaces the Jira calls of `jira_smurf.py` with the stories in the script, and runs the
 planner on five days from 2 October to 13 November 2026. Those runs make the earlier plans for the
@@ -11,8 +10,15 @@ of 10 November. Between those two plans, three stories are added and one is remo
 more points, SHOP-26 is blocked, and SHOP-62 gets fewer points, so it and the stories after it end
 earlier than planned. The settings are in `demo.toml`.
 
-The chart in `demo/plannings/gantt.html` is committed, so that GitHub Pages can show it. When a
-change to `jira_smurf.py` changes the chart, run `demo.py` and commit the new chart with it.
+After the plans, `demo.py` runs the other commands on the same stories, on 13 November. It writes
+the CSV export to `stories.csv`, the HTML export to `stories.html` and the output of the velocity
+command to `velocity.txt`. These exports have every story of the project, also those of the epic
+"Product pages", which was finished before the plans. That epic is not in `demo.toml`, so it is not
+in the chart, but its stories count for the velocity of the eight weeks before 13 November.
+
+The chart and these three files in `demo/plannings` are committed, so that the README can link to
+them and GitHub Pages can show the HTML files. When a change to `jira_smurf.py` changes one of them,
+run `demo.py` and commit the new files with it.
 
 To build the chart and open it:
 
@@ -23,13 +29,3 @@ open demo/plannings/gantt.html
 
 The chart is the plan of 13 November 2026 at 10:00, and the today marker and the **Today** button
 show that moment. The plan comparison still uses the real current day.
-
-To make the README screenshot again, install Playwright once and run the screenshot script. It
-builds the chart, sets the browser clock to 13 November 2026, and saves
-`documentation/example-gantt.png`.
-
-```sh
-pip install playwright
-playwright install chromium
-python3 demo/screenshot.py
-```

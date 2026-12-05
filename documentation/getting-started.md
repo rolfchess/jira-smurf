@@ -76,6 +76,7 @@ python jira_smurf.py --generate-config other.toml
 python jira_smurf.py csv
 python jira_smurf.py csv -o stories.csv
 python jira_smurf.py html -o stories.html
+python jira_smurf.py html -c other.toml -o stories.html
 
 # Create or serve a chart
 python jira_smurf.py gantt -o gantt.html

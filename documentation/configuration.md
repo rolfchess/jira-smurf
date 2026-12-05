@@ -141,6 +141,9 @@ show_trend = true
 show_budget = true
 ```
 
+`[status_colors]` gives the rows of a status a background color, both in the Gantt chart and in the
+table of `python jira_smurf.py html`. Rows of other statuses have no color.
+
 All `[visuals]` settings are optional. `past_due_blink` and `past_due_color` set the outline of a
 story or epic that ends after its due date: blinking and red by default. `behind_baseline_blink` and
 `behind_baseline_color` set the outline of a story that should have finished by now in the compared

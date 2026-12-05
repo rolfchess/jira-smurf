@@ -9,7 +9,9 @@ can:
 - calculate the team's historical hours per story point.
 
 A preview of what a generated Gantt chart looks like can be viewed
-[here](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html).
+[here](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html). The same made-up project
+also has an [HTML export](https://rolfchess.github.io/jira-smurf/demo/plannings/stories.html), a
+[CSV export](demo/plannings/stories.csv) and the [velocity](demo/plannings/velocity.txt) of its team.
 
 **Note:** We currently do not support on-premise Jira (yet), as it seems to offer different APIs.
 
@@ -129,7 +131,7 @@ button. Stop it with Ctrl+C.
 - [Measuring velocity](documentation/velocity.md)
 - [Sharing a chart with Google Drive](documentation/sharing.md)
 - [Importing hours from Qics](documentation/hours-import.md)
-- [A demo chart without Jira, and the screenshot above](demo/README.md)
+- [A demo chart without Jira](demo/README.md)
 - [Changes](CHANGES.md)
 
 ## License
