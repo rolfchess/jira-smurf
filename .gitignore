@@ -9,9 +9,12 @@ publish-gantt.sh
 plannings/
 !demo/plannings/
 demo/plannings/*
-!demo/plannings/gantt.html
 *.csv
 /*.html
+!demo/plannings/gantt.html
+!demo/plannings/stories.csv
+!demo/plannings/stories.html
+!demo/plannings/velocity.txt
 
 # Python
 __pycache__/

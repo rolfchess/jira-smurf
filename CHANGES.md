@@ -18,6 +18,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- The HTML export gives each row the color of its status from `[status_colors]`, as the Gantt chart
+  does. It reads `gantt.toml`, or the file given with `-c`.
 - Budget charts below the Gantt chart: a line chart per epic with the Baseline, Spent and EAC in
   hours per week. Epics with a status in `budget_statuses` show a chart, and **Show done stories**
   shows all of them. The `[visuals]` settings `show_trend` and `show_budget` turn the trend chart
