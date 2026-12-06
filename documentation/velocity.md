@@ -24,9 +24,9 @@ Velocity over the last 2 weeks: 9.6 hours per story point. gantt.toml uses 8.0.
 1 finished story had no story points. Each counts as 5.0 points: default_hours 40 divided by velocity 8.
 ```
 
-Hours are the available team hours of the week. Stories is the number of finished stories with
-points, and No points the number without. Points adds up both: in week 46, three stories with 10
-points and one story without points, which counts as 5.
+**Hours** shows the team’s available hours that week. **Stories** counts completed stories with
+points, and **No points** counts completed stories without them. **Points** includes both groups. In
+week 46, three stories contribute 10 points and the unpointed story contributes 5.
 
 Use the total—9.6 in this example—as `velocity` in `gantt.toml`. A longer representative period is
 usually more stable than one unusually fast week.
@@ -36,9 +36,9 @@ a velocity of 8 count as five points. A story without points but with an Origina
 counts as its estimated hours divided by the velocity instead, so 24 estimated hours and a velocity
 of 8 count as three points, and the output says how many stories counted that way.
 
-The command counts the finished issues of the types in `issue_types`, which is only stories by
-default. With `issue_types = ["Story", "Bug"]`, finished bugs count too, and a bug without points
-counts as `default_hours ÷ velocity` points.
+The command counts completed issues whose types are listed in `issue_types`. The default includes
+stories. Set `issue_types = ["Story", "Bug"]` to include completed bugs, using the same conversion
+for bugs without points.
 
 ## Keep the measurement useful
 

@@ -15,8 +15,8 @@ cp gantt.example.toml gantt.toml
 
 Both local files are ignored by Git. Keep your API token in `.env`, never in source control.
 
-Instead of copying the example, you can write a first `gantt.toml` from Jira once `.env` is filled
-in, with `python jira_smurf.py --generate-config`. It never overwrites an existing file. See
+To generate `gantt.toml` from Jira, fill in `.env` and run `python jira_smurf.py --generate-config`.
+The command requires a new output file. See
 [generate a configuration from Jira](configuration.md#generate-a-configuration-from-jira).
 
 ## Jira connection
@@ -36,15 +36,13 @@ Use `python jira_smurf.py fields` to find the story-points field.
 
 ### Rights of the API token
 
-The Gantt chart only reads from Jira; it never creates or changes anything. Give it a token that can
-only read, so that a leaked token cannot change your projects. Only the separate hours import writes
-to Jira, with `--apply`; [importing hours from Qics](hours-import.md#write-access-to-jira) explains
-the rights it needs.
+Use a read-only token for the Gantt chart. The separate Qics import needs write permissions when you
+run it with `--apply`. See [write access for the Qics import](hours-import.md#write-access-to-jira).
 
 To make a read-only token:
 
-1. Open your Atlassian account settings and go to **Security** → **API tokens** →
-   **Create and manage API tokens**, or open
+1. Open your Atlassian account settings and go to **Security** → **API tokens** → **Create and
+   manage API tokens**, or open
    [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) directly.
 2. Choose **Create API token with scopes**, give it a name and an expiry date, and pick the app
    **Jira**.
@@ -58,9 +56,9 @@ and lists what each scope allows in
 [Jira scopes](https://developer.atlassian.com/cloud/jira/platform/scopes-for-oauth-2-3LO-and-forge-apps/).
 
 Jira accepts a token with scopes only through the Atlassian gateway, at
-`https://api.atlassian.com/ex/jira/<cloud ID>`. The tool finds this out by itself: when the site
-does not accept the token, it looks up the cloud ID of the site and sends its API calls to the
-gateway. The links in the chart and the exports still use `JIRA_URL`.
+`https://api.atlassian.com/ex/jira/<cloud ID>`. If the Jira site rejects the token, the tool looks
+up the site’s cloud ID and retries through the gateway. The links in the chart and the exports still
+use `JIRA_URL`.
 
 A token made with **Create API token**, without scopes, also works. It has all the rights of your
 account, however, including the right to change issues.

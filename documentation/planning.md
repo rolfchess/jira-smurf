@@ -4,17 +4,17 @@ The planner turns story points into hours, orders the work, and assigns it to av
 
 ## Estimates and order
 
-The estimate of a story is `points × velocity`, or its Original estimate in hours from Jira.
-When a story has both, `estimate_source` decides which one counts, as
+The estimate of a story is `points × velocity`, or its Original estimate in hours from Jira. When a
+story has both, `estimate_source` decides which one counts, as
 [planning configuration](configuration.md#plan-settings) explains. Stories with neither use
 `default_hours`. Remaining hours are the estimate multiplied by the status's remaining percentage.
 With `progress_from_time_spent`, the remaining hours of an open story with hours logged in Jira are
 the estimate minus those hours. Epic estimates are ignored; an epic spans its stories.
 
-The plan takes the issue types in `issue_types` from epics and sprints, which is only stories by
-default. Bugs are normally part of the overhead: they take time from the team, and that time is
-already in the velocity, so they do not need a place in the plan. Add `"Bug"` or `"Task"` to
-`issue_types` to plan them as well. A bug or task without points then uses `default_hours`.
+`issue_types` controls which work the planner pulls from epics and sprints. It includes only stories
+by default. Time spent on bugs is already reflected in the team’s measured velocity. Add `"Bug"` or
+`"Task"` to `issue_types` to schedule those issues explicitly. The same estimate rules apply to all
+included issue types.
 
 Work is grouped before it is ordered:
 
@@ -25,9 +25,9 @@ Work is grouped before it is ordered:
 
 Within those groups, the default order is configured epics, individual stories, then sprint stories.
 With `use_backlog_order = true`, Jira rank determines story order, both for planning and for the
-order of the stories within an epic in the chart. Epics are listed by the name of their
-Jira space first, and by Jira rank within each space. With `group_by_space = false`, the epics are
-listed by Jira rank only, without a header row per space.
+order of the stories within an epic in the chart. Epics are listed by the name of their Jira space
+first, and by Jira rank within each space. With `group_by_space = false`, the epics are listed by
+Jira rank only, without a header row per space.
 
 A dependency must finish before the dependent story starts. Dependencies can come from `depends_on`
 or from Jira link types listed in `dependency_links`. Links to work outside the plan are ignored.
@@ -53,11 +53,11 @@ The planner works in parts of a day. A person's hours on a day are spread over t
 with eight hours a day, a story of 12 hours that starts on a Monday ends at noon on Tuesday, and the
 next story of that person starts at that moment. Done stories and Start dates use whole days.
 
-Open work starts at the moment the chart is made at the earliest, and the today marker shows that
-moment. A story that has not started yet also waits for its Start date in Jira, or, when it has
-none, for the Start date of its epic. The planner takes stories in order, so stories ranked lower
-for the same person come after it, even when that person is free before the Start date. A started
-or done story is not moved. The tooltip shows the Start date used.
+The earliest time the planner can schedule open work is when it generates the chart. The Today
+marker shows that time. A story that has not started yet also waits for its Start date in Jira, or,
+when it has none, for the Start date of its epic. The planner takes stories in order, so stories
+ranked lower for the same person come after it, even when that person is free before the Start date.
+A started or done story is not moved. The tooltip shows the Start date used.
 
 Only the remaining hours of a started story are planned. The done part takes no capacity: it is
 drawn before the planned start of the remaining work, so the progress fill of the bar ends where the

@@ -1,18 +1,18 @@
 # Using the Gantt chart
 
-Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html) to try
-what this page describes. It is made from made-up Jira data.
+Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html) to try these
+controls with sample Jira data.
 
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.
-The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or
-a space in the Story column to collapse or expand only that one.
+The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
+space in the Story column to collapse or expand only that one.
 
-The Day, Week, Month and Quarter buttons set the scale of the chart. A filter then keeps that scale
-and the dates in view. Scroll to see stories outside them. Until you pick a scale, a filter fits the
-chart to the stories that are shown. After Fit All, it does the same. In every scale, the timeline
-has 300 pixels of room after the last bar, so you can read the text next to it, and Fit All keeps
-that room in view.
+Select Day, Week, Month or Quarter to set the chart scale. Filtering then keeps that scale and the
+dates in view. Scroll to see work outside the visible dates. Before you select a scale, or after you
+select Fit All, filtering fits the chart to the visible stories. In every scale, the timeline has
+300 pixels of room after the last bar, so you can read the text next to it, and Fit All keeps that
+room in view.
 
 The row under the mouse is darker across the whole chart, and a thin vertical line follows the mouse
 over the timeline, so you can read off the date. A red line, labelled with its date such as
@@ -58,17 +58,18 @@ downloaded.
 - Colors remain when printing or saving as PDF.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
-status. `[columns]` in the configuration renames these columns and the Points column, or hides
-them. Search also matches epic badges. A search also shows the stories it finds that a filter
-hides, such as done stories, until you clear the search box. The rows it finds have a frame in the
-color of the search box, violet by default, and the number of matches shows under the search box.
+status. `[columns]` in the configuration renames these columns and the Points column, or hides them.
+Search also matches epic badges. A search also shows the stories it finds that a filter hides, such
+as done stories, until you clear the search box. The rows it finds have a frame in the color of the
+search box, violet by default, and the number of matches shows under the search box.
 
 ## Budget per epic
 
 Below the Gantt chart, and below the trend chart, the **Budget per epic** section has a small line
-chart for each epic. The title shows the epic name and key. The line under it shows the current
-Baseline, Spent and EAC in hours. The x axis has the ISO weeks, from the first week with booked hours up to the current week, and the
-y axis the hours, from 0. An epic without booked hours has no chart yet.
+chart for each epic. The title shows the epic name and key. Below the title are the latest values
+for Baseline, Spent and EAC (estimate at completion), in hours. The horizontal axis runs from the
+first ISO week with logged hours to the current week. The vertical axis starts at zero hours. An
+epic needs logged hours to have a chart.
 
 - **Baseline** (dark dashed line) is the original estimate of the epic in Jira.
 - **Spent** (blue line) is the total of the worklogs on the epic, up to each week. The hours come
