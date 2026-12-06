@@ -1,29 +1,28 @@
 [![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://github.com/rolfchess/jira-smurf)
 
-`jira-smurf` is a command-line tool to provide a clear overview of your Jira Cloud project(s). It
-can:
+`jira-smurf` is a command-line tool for planning and reporting on Jira Cloud projects. Use it to:
 
-- export a project's stories as CSV or HTML;
-- schedule stories across a team and create an interactive Gantt chart;
-- compare plans over time; and
-- calculate the team's historical hours per story point.
+- Export a project's stories as CSV or HTML.
+- Schedule work across a team and create an interactive Gantt chart.
+- Compare plans over time.
+- Calculate the team's historical hours per story point.
 
-A preview of what a generated Gantt chart looks like can be viewed
-[here](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html). The same made-up project
-also has an [HTML export](https://rolfchess.github.io/jira-smurf/demo/plannings/stories.html), a
-[CSV export](demo/plannings/stories.csv) and the [velocity](demo/plannings/velocity.txt) of its team.
+**Try the demo:**
+[Interactive Gantt chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html) ·
+[HTML export](https://rolfchess.github.io/jira-smurf/demo/plannings/stories.html) ·
+[CSV export](demo/plannings/stories.csv) · [Velocity report](demo/plannings/velocity.txt)
 
-**Note:** We currently do not support on-premise Jira (yet), as it seems to offer different APIs.
+`jira-smurf` supports Jira Cloud. Jira Data Center is currently unsupported.
 
 ## Compared with Jira apps
 
-Several apps on the Atlassian Marketplace draw Gantt charts for Jira. The table compares
-`jira-smurf` with the most installed of them and with Atlassian's own Plans and Timeline. Most of
-those apps let you edit the plan in the chart. `jira-smurf` is made to answer when the work will be
-done and what changed since the last plan: one page shows the plan per person, the progress inside
-each bar, how far each story moved, the end-date trend and the budget of each epic.
+Several apps on the Atlassian Marketplace draw Gantt charts for Jira. This table compares
+`jira-smurf` with popular Marketplace apps and Atlassian's Plans and Timeline. Most of these apps
+let you edit the plan in the chart. With `jira-smurf`, one page shows who’s doing the work, each
+story’s progress, and how far its dates moved since an earlier plan. The charts below the timeline
+show the projected end date over time and the budget for each epic.
 
-|                                                               |  jira-smurf | [Jira Plans][plans] | [Jira Timeline][timeline] | [BigPicture][bigpicture] | [Structure Gantt][structure] | [WBS Gantt-Chart][wbs] | [TeamBoard ProScheduler][teamboard] |
+|                                                               | jira-smurf  | [Jira Plans][plans] | [Jira Timeline][timeline] | [BigPicture][bigpicture] | [Structure Gantt][structure] | [WBS Gantt-Chart][wbs] | [TeamBoard ProScheduler][teamboard] |
 | ------------------------------------------------------------- | :---------: | :-----------------: | :-----------------------: | :----------------------: | :--------------------------: | :--------------------: | :---------------------------------: |
 | Gantt chart of epics and stories                              | ![yes][yes] |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Free                                                          | ![yes][yes] |      ![no][no]      |        ![yes][yes]        |        ![no][no]         |          ![no][no]           |   ![partly][partly]    |          ![partly][partly]          |
@@ -46,11 +45,11 @@ each bar, how far each story moved, the end-date trend and the budget of each ep
 | Interactive chart for people without a Jira account           | ![yes][yes] |  ![partly][partly]  |     ![partly][partly]     |   ![unknown][unknown]    |      ![partly][partly]       |   ![partly][partly]    |         ![unknown][unknown]         |
 | Export stories as CSV or a spreadsheet                        | ![yes][yes] |     ![yes][yes]     |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |      ![yes][yes]       |         ![unknown][unknown]         |
 
-![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's listing
-and documentation do not say. The table is based on
-the Marketplace listings and the vendors' documentation on 5 December 2026. 
+![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's
+listing and documentation do not say. The table is based on the Marketplace listings and the
+vendors' documentation on 5 December 2026.
 
-Some partial answers need a word of explanation:
+Details behind the comparison:
 
 - WBS Gantt-Chart and TeamBoard ProScheduler are free for up to 10 users.
 - Jira Plans plans by sprint, in story points per sprint, and assumes a 40-hour week for everyone.
@@ -97,14 +96,12 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Add your Jira details to `.env`. The Gantt chart only reads from Jira, so give it a read-only API
-token: create it with scopes and select only the read scopes, as
-[rights of the API token](documentation/getting-started.md#rights-of-the-api-token) explains. The
-[hours import](documentation/hours-import.md#write-access-to-jira) is the exception: it needs a
-token that may write worklogs.
+Add your Jira details to `.env`. Use a scoped, read-only API token for planning and exports. The
+[token setup instructions](documentation/getting-started.md#rights-of-the-api-token) explain which
+scopes to select. [Importing hours](documentation/hours-import.md#write-access-to-jira) requires
+permission to write worklogs.
 
-Then let the tool generate a first `gantt.toml` from your Jira project, or copy the example and
-adapt it:
+Generate an initial `gantt.toml` from your Jira project, or copy and adapt the example:
 
 ```bash
 python jira_smurf.py --generate-config     # or: cp gantt.example.toml gantt.toml
@@ -131,11 +128,12 @@ button. Stop it with Ctrl+C.
 - [Measuring velocity](documentation/velocity.md)
 - [Sharing a chart with Google Drive](documentation/sharing.md)
 - [Importing hours from Qics](documentation/hours-import.md)
-- [A demo chart without Jira](demo/README.md)
+- [Generate the demo files without Jira](demo/README.md)
 - [Changes](CHANGES.md)
 
 ## License
 
 [MIT](LICENSE)
 
-You can also read readme and all documents [github pages](https://rolfchess.github.io/jira-smurf/).
+The README and documentation are also available on
+[GitHub Pages](https://rolfchess.github.io/jira-smurf/).

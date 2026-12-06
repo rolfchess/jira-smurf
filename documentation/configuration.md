@@ -14,10 +14,10 @@ python jira_smurf.py --generate-config
 python jira_smurf.py --generate-config other.toml
 ```
 
-The command never overwrites a file. When the file already exists, it stops with an error, so move
-the old file away or give another file name.
+If the destination file already exists, the command stops. Back up the existing file or choose a
+different filename.
 
-The file contains the following, and each part needs a check before you use it:
+Review these entries before using the generated configuration:
 
 - The team is everyone who was assigned to an issue of the project in the last 90 days, without
   inactive accounts and app accounts such as automation bots. Each member gets 8 hours on each day
@@ -28,63 +28,61 @@ The file contains the following, and each part needs a check before you use it:
   between to match your workflow.
 - The epics are those of the project that are not done, in Jira rank order, each with its name as a
   comment. Remove the epics you do not want to plan.
-- A comment near the top names the Jira field “Story Points”, or “Story point estimate” when there is
-  no such field. Set `JIRA_STORY_POINTS_FIELD` in `.env` to that ID. When neither field exists, use
-  `python jira_smurf.py fields` to find it.
+- A comment near the top names the Jira field “Story Points”, or “Story point estimate” when there
+  is no such field. Set `JIRA_STORY_POINTS_FIELD` in `.env` to that ID. When neither field exists,
+  use `python jira_smurf.py fields` to find it.
 - A second comment names the sprint field of Jira Software, or a field named “Sprint”. Set
   `JIRA_SPRINT_FIELD` in `.env` to that ID. On many sites it is the default, `customfield_10020`.
 
-The plan starts on the day you generate the file, with the default `velocity` of 8. Measure the
-real value with the [`velocity` command](velocity.md). The file has only the basic settings; the
-table below and `gantt.example.toml` show the rest.
+The plan starts on the day you generate the file, with the default `velocity` of 8. Measure the real
+value with the [`velocity` command](velocity.md). The generated file contains the basic settings.
+The table below and `gantt.example.toml` show the other options.
 
 ## Plan settings
 
-| Setting                  | Purpose                                                                                |
-| ------------------------ | -------------------------------------------------------------------------------------- |
-| `start_date`             | First planning day in `YYYY-MM-DD` format                                              |
-| `workdays`               | Working days of a normal week; defaults to `["mon", "tue", "wed", "thu", "fri"]`       |
-| `default_hours`          | Estimate for a story, bug or task without points and without an Original estimate      |
-| `velocity`               | Team hours per story point                                                             |
-| `estimate_source`        | `"points"` or `"hours"`: the estimate a story with both uses; defaults to `"points"`   |
-| `issue_types`            | Jira issue types that are planned and counted in the velocity; defaults to `["Story"]` |
-| `include_open_sprints`   | Include every story in the active sprint                                               |
-| `include_future_sprints` | Include every story in future sprints                                                  |
-| `use_backlog_order`      | Use Jira backlog order instead of configuration order                                  |
-| `group_by_space`         | With `use_backlog_order`, group the epics under a row per Jira space; defaults to `true` |
-| `work_starts_at`         | Status at which work starts, such as `"In Progress"`                                   |
-| `implementation_status`  | Optional status used for implementation-time badges                                    |
-| `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`   |
-| `dependency_links`       | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable |
-| `auto_assign`            | Assign unowned stories to the earliest available member; `false` uses “Unassigned”     |
-| `show_age`               | Show the age of open stories in days in a badge; defaults to `true`                    |
-| `budget_statuses`        | Jira statuses of the epics that get a budget chart; defaults to `["In Development"]`  |
-| `exclude`                | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`             |
-| `holidays`               | Dates on which the whole team is unavailable                                           |
+| Setting                    | Purpose                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `start_date`               | First planning day in `YYYY-MM-DD` format                                                |
+| `workdays`                 | Working days of a normal week; defaults to `["mon", "tue", "wed", "thu", "fri"]`         |
+| `default_hours`            | Estimate for a story, bug or task without points and without an Original estimate        |
+| `velocity`                 | Team hours per story point                                                               |
+| `estimate_source`          | `"points"` or `"hours"`: the estimate a story with both uses; defaults to `"points"`     |
+| `issue_types`              | Jira issue types that are planned and counted in the velocity; defaults to `["Story"]`   |
+| `include_open_sprints`     | Include every story in the active sprint                                                 |
+| `include_future_sprints`   | Include every story in future sprints                                                    |
+| `use_backlog_order`        | Use Jira backlog order instead of configuration order                                    |
+| `group_by_space`           | With `use_backlog_order`, group the epics under a row per Jira space; defaults to `true` |
+| `work_starts_at`           | Status at which work starts, such as `"In Progress"`                                     |
+| `implementation_status`    | Optional status used for implementation-time badges                                      |
+| `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`       |
+| `dependency_links`         | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable   |
+| `auto_assign`              | Assign unowned stories to the earliest available member; `false` uses “Unassigned”       |
+| `show_age`                 | Show the age of open stories in days in a badge; defaults to `true`                      |
+| `budget_statuses`          | Jira statuses of the epics that get a budget chart; defaults to `["In Development"]`     |
+| `exclude`                  | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`               |
+| `holidays`                 | Dates on which the whole team is unavailable                                             |
 
-`workdays` lists the working days of a normal week, with the keys `mon` to `sun`. A `start_date` that
-is not a workday moves to the next workday. Stories under “Unassigned” and stories of assignees
+`workdays` lists the working days of a normal week, with the keys `mon` to `sun`. A `start_date`
+that is not a workday moves to the next workday. Stories under “Unassigned” and stories of assignees
 outside `[team]` are planned with eight hours on each workday. The Moved column and the `impl` badge
 count only workdays, and the chart shades the other days grey. The hours of each member in `[team]`
 still decide on which days that member works.
 
 A story can have story points, an Original estimate in hours (the time tracking field of Jira), or
-both. Points count as `points × velocity` hours, and the Original estimate counts as its hours. A
-story with only one of them uses that one, and a story with neither uses `default_hours`. When a
-story has both, `estimate_source` decides: with the default `"points"`, the points win, so a team
-that fills in the Original estimate only for time tracking keeps the plan it had. With `"hours"`,
-the Original estimate wins. A team that estimates in hours can then fill in the Original estimate in
-Jira and keep the story points field for points.
+both. Points count as `points × velocity` hours, and the Original estimate counts as its hours. The
+planner uses whichever estimate is available and falls back to `default_hours` when neither is set.
+When both are set, `estimate_source` controls which one the planner uses. The default `"points"`
+uses story points. Set it to `"hours"` to use Jira’s Original estimate.
 
 `issue_types` lists the Jira issue types that the plan takes from epics and sprints, and that the
 `velocity` command counts. The default is `["Story"]`, because bugs are normally part of the
 overhead: the time a team spends on them is in the hours that `velocity` measures, so the plan
 already allows for it. Add `"Bug"` or `"Task"` when the team estimates that work and wants to see it
 in the plan, such as `issue_types = ["Story", "Bug", "Task"]`. Measure the velocity again after the
-change, because those issues then count as planned work and no longer as overhead. A bug or task
-without points gets `default_hours`, just like a story. An issue listed under `[stories]` is always
-planned, whatever its type, so a bug listed there while `"Bug"` is not in `issue_types` is planned
-on top of the overhead that the velocity already includes.
+change, because those issues then count as planned work and no longer as overhead. Bugs and tasks
+use the same estimate rules as stories. An issue listed under `[stories]` is always planned,
+whatever its type, so a bug listed there while `"Bug"` is not in `issue_types` is planned on top of
+the overhead that the velocity already includes.
 
 ## Team availability
 
@@ -104,9 +102,8 @@ in_team = ["to 2026-06-30", "2026-09-01 to"]
 auto_assign = false
 ```
 
-- `days_off` accepts dates or inclusive date ranges. The chart marks them in its date header, on
-  the working days of the member only: not on holidays, days with 0 hours or days outside
-  `in_team`.
+- `days_off` accepts dates or inclusive date ranges. The chart marks them in its date header, on the
+  working days of the member only: not on holidays, days with 0 hours or days outside `in_team`.
 - `in_team` accepts membership periods with an optional open start or end. Without it, membership
   has no date limit.
 - Member-level `auto_assign = false` prevents automatic assignment to that person. It has no effect
@@ -114,8 +111,8 @@ auto_assign = false
 
 ## Statuses, colors, and visuals
 
-Map every relevant Jira status to progress from 0 to 100. A story at 100 is done. A status that
-is missing from `[statuses]` counts as 0, and the run prints a warning that names it.
+Map every relevant Jira status to progress from 0 to 100. A story at 100 is done. A status that is
+missing from `[statuses]` counts as 0, and the run prints a warning that names it.
 
 Some teams track progress by the hours they log in Jira and not by status. For them, set
 `progress_from_time_spent = true`. The progress of an open story is then its time spent divided by
@@ -123,8 +120,8 @@ its estimate in hours (`points × velocity`), so a one-point story with a veloci
 logged is 50% done. The time spent includes the hours logged on sub-tasks. A story without logged
 hours uses the progress of its status, and so does a story with as many hours as its estimate or
 more, because its hours no longer say how much work is left. The status still decides when a story
-is done, and a story with hours logged counts as started, whatever its status. The tooltip of such
-a story shows its hours logged against its estimate.
+is done, and a story with hours logged counts as started, whatever its status. The tooltip of such a
+story shows its hours logged against its estimate.
 
 ```toml
 [statuses]
@@ -163,11 +160,11 @@ each day: 5 by default. With 1, every day off is a bar. `holiday_icon` sets the 
 holiday in the date header: `"flag"`, the default, `"star"`, `"calendar"` for a small calendar page,
 `"dot"`, `"text"` for the letters HOL, or `"none"` for no mark. Holidays stay grey in the chart
 either way. With `enable_vacation_banners = false`, the date header shows no marks or bars for days
-off; the planning still uses the days off. When the date header has nothing left to mark, it is
-lower. `moved_rounding` is the step in working days to which the Moved column rounds: 1 by default,
-so the column shows whole days. Use `0.5` for half days or `0.1` for one decimal. `show_trend` and
-`show_budget` turn the trend chart and the budget charts below the Gantt chart on or off: both are
-`true` by default.
+off; the planning still uses the days off. The date header takes up less vertical space when it has
+no markers to display. `moved_rounding` is the step in working days to which the Moved column
+rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
+decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
+chart on or off: both are `true` by default.
 
 ## Columns
 
@@ -186,17 +183,17 @@ that is not listed is hidden. The default is `["status", "points", "sprint"]`. T
 always first, and the Moved column appears only while the chart is compared with an earlier plan.
 The chart can show these columns:
 
-| Column      | Shows                                                                          |
-| ----------- | ------------------------------------------------------------------------------ |
-| `status`    | The Jira status of the story                                                   |
-| `points`    | The story points; an epic or space row shows the total of its stories          |
-| `hours`     | The Original estimate in hours; an epic or space row shows the total           |
-| `sprint`    | The number of the sprint, with its full name when you point at it              |
-| `assignee`  | The person who works on the story in the plan                                  |
-| `due`       | The due date of the story or epic in Jira                                      |
-| `start`     | The planned first day of the work                                              |
-| `end`       | The planned last day of the work                                               |
-| `remaining` | The hours of work left; a question mark means part of it is `default_hours`    |
+| Column      | Shows                                                                       |
+| ----------- | --------------------------------------------------------------------------- |
+| `status`    | The Jira status of the story                                                |
+| `points`    | The story points; an epic or space row shows the total of its stories       |
+| `hours`     | The Original estimate in hours; an epic or space row shows the total        |
+| `sprint`    | The number of the sprint, with its full name when you point at it           |
+| `assignee`  | The person who works on the story in the plan                               |
+| `due`       | The due date of the story or epic in Jira                                   |
+| `start`     | The planned first day of the work                                           |
+| `end`       | The planned last day of the work                                            |
+| `remaining` | The hours of work left; a question mark means part of it is `default_hours` |
 
 `export` lists the columns of the CSV and HTML exports in the same way. They can show `epic`,
 `sprint`, `story_id`, `title`, `points`, `hours`, `status` and `assignee`, and the default is all of
@@ -204,9 +201,9 @@ them except `hours`, in the order `epic`, `sprint`, `story_id`, `title`, `points
 `assignee`. The exports read `gantt.toml`, or the file given with `-c`.
 
 `titles` gives any column another title, in the chart and in the exports. Besides the columns above,
-it can rename `story` and `moved` in the chart. A column that is not in `titles` keeps its own title,
-such as "Points" or "Story ID". A new title also changes the header of the CSV export, so a script
-that reads that file by column title needs the new title too.
+it can rename `story` and `moved` in the chart. A column that is not in `titles` keeps its own
+title, such as "Points" or "Story ID". A new title also changes the header of the CSV export, so a
+script that reads that file by column title needs the new title too.
 
 Earlier versions set titles with `status`, `points` and `sprint` in `[columns]`, and hid a column
 with `false`. Those settings still work, and the run prints the `gantt` and `titles` lines that
@@ -227,9 +224,9 @@ values = ["Yes", "Partly"]
 
 Only `field` is required. Without `label`, the badge displays the field value. `color` is a CSS
 color, amber by default, and `stripe = true` also draws a stripe in that color on the left of the
-epic row. Without `values`, any value except “No”, “False”, or zero matches. With `values`, upper
-and lower case do not matter. Cascading selects appear as `Parent > Child`; the parent also matches
-`values`.
+epic row. Without `values`, any value except “No”, “False”, or zero matches. With `values`, matching
+is case-insensitive. Cascading select fields appear as `Parent > Child` and can also match on the
+parent value alone.
 
 Find a custom field ID in its Jira settings URL (`id=10410` means `customfield_10410`) or through
 Jira's `/rest/api/3/field` endpoint.

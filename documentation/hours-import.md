@@ -1,14 +1,14 @@
 # Importing hours from Qics
 
 `import_hours.py` copies the hours of a Qics (time registration) export into Jira as worklogs on
-epics. One Qics row becomes one worklog on the epic of its budget.
+epics. Each Qics row becomes a worklog on the Jira epic mapped to that row’s budget.
 
 ```
 python3 import_hours.py Production-2026-12-04.xlsx --config hours.toml
 ```
 
-The script reads xlsx files with `openpyxl`, which is new in `requirements.txt`: an existing install
-must run `pip install -r requirements.txt` again first.
+The script uses `openpyxl` to read Excel files. Run `pip install -r requirements.txt` to install the
+dependency if you set up the project before it was added.
 
 ## Write access to Jira
 
@@ -16,15 +16,14 @@ Unlike the Gantt chart, which only reads, `--apply` writes worklogs to Jira. The
 so a read-only token is enough to try it. To write, you need:
 
 - An API token that may write. A token with scopes needs `write:jira-work` besides the read scopes
-  of [rights of the API token](getting-started.md#rights-of-the-api-token); a token without scopes
-  has all the rights of your account.
+  listed in [the token setup instructions](getting-started.md#rights-of-the-api-token). A token
+  without scopes has all the permissions of your account.
 - In the Jira project, the permissions to log work (**Work on issues**) and to edit and delete your
-  own worklogs (**Edit Own Worklogs**, **Delete Own Worklogs**). The script changes and deletes
-  only worklogs that it wrote itself, so it does not need the right to change the worklogs of
-  others.
+  own worklogs (**Edit Own Worklogs**, **Delete Own Worklogs**). The script changes and deletes only
+  worklogs that it wrote itself, so it does not need the right to change the worklogs of others.
 
-Every worklog gets the account of the token as its author; the comment names the person who
-booked the hours in Qics.
+Every worklog gets the account of the token as its author; the comment names the person who booked
+the hours in Qics.
 
 To keep the read-only token in `.env` for the Gantt chart, give the write token only to the import.
 A variable that is set in the shell wins over `.env`:
@@ -58,8 +57,8 @@ create, update, move to another epic, leave alone, or find missing in the export
 week (`W46-2026: 72 h`), and the hours it skipped and why.
 
 With `--apply` it writes the changes. Worklogs are created and updated with the remaining estimate
-left alone (`adjustEstimate=leave`). If Jira refuses a change, the script stops; what was done
-stays done, and running it again continues.
+left alone (`adjustEstimate=leave`). If Jira refuses a change, the script stops and keeps any
+changes already applied. Rerun the script after resolving the error.
 
 ## The Qics #ID marker
 
@@ -74,9 +73,9 @@ The script looks for the marker on the epics in `[budgets]` and on every issue t
 A row that changed in Qics (hours, date, text) updates its worklog. A row whose budget now maps to
 another epic is deleted from the old epic and created on the new one.
 
-When two worklogs carry the same Qics ID, the report lists them as `duplicate Qics #ID on KEY and
-KEY`. One copy is kept (the one on the epic the row maps to, if there is one) and the other copies
-are treated as missing.
+When two worklogs carry the same Qics ID, the report lists them as
+`duplicate Qics #ID on KEY and KEY`. One copy is kept (the one on the epic the row maps to, if there
+is one) and the other copies are treated as missing.
 
 ## --delete-missing
 

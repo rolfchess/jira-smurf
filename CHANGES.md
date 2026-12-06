@@ -28,8 +28,9 @@ The tool has no version numbers yet. This file lists what changed each week, new
   unless `--apply` is given. Rows before 2 November 2026 are never imported.
 - The `[columns]` table sets the columns of the chart and of the exports, their order and their
   titles. The chart can also show the assignee, the due date, the planned dates and the hours left.
-- A story without points uses its Original estimate from Jira. When both points and estimates are filled
-  in, the setting `estimate_source = "hours"` makes this tool use the hours. Use `points` to use the points..
+- A story without points uses its Original estimate from Jira. When both estimates are set,
+  `estimate_source = "hours"` uses the Original estimate. The default, `"points"`, uses story
+  points.
 - The `show_age` setting hides the age badge of open stories with `show_age = false`.
 - A read-only API token with the scope `read:jira-work` works. The tool sends its calls through the
   Atlassian gateway when the token has scopes. The getting started page explains how to make one.
@@ -57,8 +58,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 ### Added
 
 - The **Today** button, left of the search box, scrolls the timeline to the current day.
-- The **Compare with plan** list compares the chart with any earlier plan. The link of the chart
-  keeps your choice, as `?compare=YYYY-MM-DD`.
+- The **Compare with plan** list compares the chart with any earlier plan. The chart URL stores your
+  selection as `?compare=YYYY-MM-DD`.
 - The date header marks holidays and the days off of team members. An absence of five working days
   or more is one bar.
 - Each Jira space has a header row above its epics, with `use_backlog_order`. The table under the
@@ -66,8 +67,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - For a story that is done since the compared plan, the Moved column shows how much earlier or later
   it finished.
 - Clicking an epic in the Story column collapses or expands it.
-- New settings: `workdays`, `group_by_space`, and in `[visuals]` `days_off_bar_from`,
-  `holiday_icon` and `enable_vacation_banners`.
+- New settings: `workdays`, `group_by_space`, and in `[visuals]` `days_off_bar_from`, `holiday_icon`
+  and `enable_vacation_banners`.
 - The `issue_types` setting plans other Jira issue types too, such as bugs and tasks. The default is
   only stories, because bugs are normally part of the overhead in the velocity.
 
@@ -163,8 +164,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
-- The first version exports the stories of a project as CSV or as an HTML table, and plans them in
-  a Gantt chart.
+- The first version exports the stories of a project as CSV or as an HTML table, and plans them in a
+  Gantt chart.
 - The plan takes days off, holidays, `in_team` periods and `auto_assign` into account.
 - Dependencies come from `depends_on` and from Jira links, and the chart draws them as arrows.
 - `--history` stores each plan, `--since` compares with an earlier one, and a trend chart shows the
