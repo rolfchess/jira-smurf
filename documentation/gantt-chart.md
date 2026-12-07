@@ -72,13 +72,15 @@ search box, violet by default, and the number of matches shows under the search 
 
 ## Workload per developer
 
-The **Workload** button in the toolbar shows a **Workload** row at the bottom of the chart, with a row
-for each member of `[team]` below it. Press the button again to hide them; they are hidden when the
-chart opens. Use them to find team members with free time in the plan.
+Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
+`[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
+members with free time in the plan.
 
-Each row has a bar for each column of the date header: a day in day and week view, a week in month
-view and a month in quarter view. The full height of a bar is the member's normal hours in that
-column, from their hours per weekday while they are in the team. It is split into three parts:
+The rows follow the timeline of the chart: when you scroll it sideways or pick another view, the
+bars move with it, so each bar is under the same dates as the stories above it. Each row has a bar
+for each column of the date header: a day in day and week view, a week in month view and a month in
+quarter view. The full height of a bar is the member's normal hours in that column, from their hours
+per weekday while they are in the team. It is split into three parts:
 
 - **work**, in blue: the hours of open stories planned for the member, including the stories the
   planner assigned (`AUTO`). Done work does not count;
@@ -89,9 +91,9 @@ column, from their hours per weekday while they are in the team. It is split int
 The bars start at the Today line and end with the last open story of the plan. Hover over a bar to
 see its hours, such as `Alice Baker, W51-2026: 20 h work, 8 h off, 4 h free of 32 h`. Next to each
 name are the member's free hours from now to the end of the plan. The name buttons above the chart
-also select the workload rows, and Export PDF prints them while they are shown. The plan never
-gives a member more work than their hours, so too much work shows as later end dates in the chart,
-not as a fuller bar. Leave out the button and the rows with `show_workload = false` in `[visuals]`.
+also select the rows of the section, and Export PDF prints the section while it is open. The plan
+never gives a member more work than their hours, so too much work shows as later end dates in the
+chart, not as a fuller bar. Leave out the section with `show_workload = false` in `[visuals]`.
 
 ## Budget per epic
 

@@ -83,3 +83,14 @@ underbooked developers, next to the stories that are planned at the same time.
   scroll and zoom with the timeline.
 - Exact colors (reuse the budget palette: blue `#2a78d6`, orange `#eb6834`), hatching and row height.
 - Rounding of the hours in hover texts.
+
+## Revision (2026-12-07, after the first build)
+
+The user found that the workload rows inside the chart looked like an epic, and asked for a view
+like the Budget section, without a button, that can be opened and closed. Chosen: a **"Workload per
+developer" section directly under the chart**, a `<details>` element closed at first, that still
+follows the chart's timeline. Its names column is as wide as the grid, its bars use the chart's
+`posFromDate` and are shifted with the chart's horizontal scroll (`onGanttScroll`), and they are
+redrawn on every render (zoom, filters). The Workload button and the rows inside the chart are gone;
+the name buttons still filter the rows, and Export PDF prints the section while it is open.
+Rejected: restyling the rows inside the chart as a section header (still part of the story list).

@@ -192,14 +192,27 @@
   }
   .delta-up { color: #c62828; font-weight: 600; }
   .delta-down { color: #2e7d32; font-weight: 600; }
-  /* The workload rows: per column of the timeline, work, time off and free hours of a team member */
-  #toolbar #workload-button[aria-pressed="true"] { background: #4e79a7; color: #fff; border-color: #4e79a7; }
-  #gantt_here .gantt_row.workload-header-row, #gantt_here .gantt_task_row.workload-header-row { background: #dde4ec; }
-  .gantt_row.workload-header-row { font-weight: 700; color: #34495e; }
-  .gantt_task_line.workload-task { display: none; }
+  /* The workload section: a row per team member on the timeline of the chart, under it */
+  #workload { margin-top: 12px; border: 1px solid #cecece; border-radius: 6px; background: #fff; }
+  #workload summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: #f8f8f8; border-radius: 6px; }
+  #workload summary h3 { display: inline; margin: 0; font-size: 16px; }
+  #workload summary::-webkit-details-marker { display: none; }
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  #workload summary::before { content: "\25B8"; width: 14px; color: #555; }
+  #workload[open] summary::before { content: "\25BE"; }
+  #workload[open] summary { border-radius: 6px 6px 0 0; }
+  #workload-body { display: flex; border-top: 1px solid #cecece; }
+  #workload-names { flex: none; box-sizing: border-box; border-right: 1px solid #cecece; }
+  .workload-name { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: 1px solid #ebebeb; box-sizing: border-box; }
+  .workload-name[hidden] { display: none; }
+  #workload-timeline { flex: none; overflow: hidden; position: relative; }
+  #workload-canvas { position: relative; }
+  .workload-today { position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 2; }
   .workload-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
   .workload-free-label { color: #666; font-size: 12px; margin-left: 6px; }
-  .workload-legend { font-weight: 400; font-size: 12px; margin-left: 10px; }
+  .workload-legend { font-size: 12px; margin-left: 10px; }
   .workload-legend .workload-swatch { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle; }
   .workload-column { position: absolute; display: flex; flex-direction: column; z-index: 1;
     background: #fff; outline: 1px solid #ccc; }
@@ -295,7 +308,6 @@
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
-  <button id="workload-button" aria-pressed="false" onclick="toggleWorkload()" title="Show the work, time off and free hours of each team member">Workload</button>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
@@ -365,6 +377,7 @@ function refreshChart() {
 }
 </script>
 <div id="gantt_here"></div>
+<details id="workload"><summary><h3>Workload per developer</h3><span class="workload-legend"><span class="workload-swatch workload-work"></span>work<span class="workload-swatch workload-off"></span>time off<span class="workload-swatch workload-free"></span>free</span></summary><div id="workload-body"><div id="workload-names"><div class="workload-name" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span><span class="workload-free-label">218 h free</span></div><div class="workload-name" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span><span class="workload-free-label">154 h free</span></div><div class="workload-name" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span><span class="workload-free-label">136 h free</span></div><div class="workload-name" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span><span class="workload-free-label">41 h free</span></div></div><div id="workload-timeline"><div id="workload-canvas"></div></div></div></details>
 <div id="changes-summary" hidden></div>
 <div id="trend">
 <h3>Planned end date per run</h3>
@@ -700,7 +713,6 @@ gantt.config.columns = [
       "<button onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
       "<button onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
     template: function(task) {
-      if (task.is_workload) return workloadLabel(task);
       var image = typeIconImages[task.icon_url];
       var icon = image ? "<img class='type-icon" + (task.is_space ? " space-avatar" : "") + "' src='" + image + "' alt=''>" :
         task.icon ? "<span class='type-icon'>" + task.icon + "</span>" : "";
@@ -715,7 +727,7 @@ gantt.config.columns = [
 var movedColumn = {name: "moved", label: columnTitles.moved, align: "center", width: 70, resize: true,
                    template: movedText};
 gantt.templates.tooltip_text = function(start, end, task) {
-  if (!task.text || task.is_workload) return "";
+  if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
@@ -958,7 +970,7 @@ function setAllOpen(open) {
   gantt.batchUpdate(function() {
     gantt.eachTask(function(task) {
       if (!gantt.hasChild(task.id)) return;
-      if (open || task.is_space || task.is_workload) gantt.open(task.id);
+      if (open || task.is_space) gantt.open(task.id);
       else gantt.close(task.id);
     });
   });
@@ -1022,7 +1034,6 @@ function isStoryShown(task) {
   return Object.keys(selectedMembers).length === 0 || !!selectedMembers[task.assignee];
 }
 function isTaskShown(task) {
-  if (task.is_workload) return isWorkloadShown(task);
   if (task.removed) return showChanges && !!task.in_compare;
   // A search shows its matches and their epics, also when a filter hides them
   if (searchVisibleIds[task.id]) return true;
@@ -1201,7 +1212,7 @@ function shownDates() {
   var start = null, end = null;
   gantt.eachTask(function(task) {
     // Stories that left the plan have old dates, so they do not count for the shown range
-    if (task.is_workload || !isTaskShown(task) || task.removed) return;
+    if (!isTaskShown(task) || task.removed) return;
     if (!start || task.start_date < start) start = task.start_date;
     if (!end || task.end_date > end) end = task.end_date;
   });
@@ -1278,7 +1289,6 @@ function joinClasses() {
   return Array.prototype.filter.call(arguments, Boolean).join(" ");
 }
 gantt.templates.task_class = function(start, end, task) {
-  if (task.is_workload) return "workload-task";
   // Red for ending after the due date wins over yellow for being behind the baseline
   var pastDueDate = !task.removed && task.progress < 1 && endsAfterDueDate(task);
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
@@ -1293,8 +1303,7 @@ function statusRowClass(task) {
 }
 function epicRowClass(task) {
   // Not task.type: the filters turn an epic into a plain task while some of its stories are hidden
-  return task.is_epic ? "epic-row" : task.is_space ? "space-row" :
-    task.workload_header ? "workload-header-row" : task.is_workload ? "workload-row" : "";
+  return task.is_epic ? "epic-row" : task.is_space ? "space-row" : "";
 }
 gantt.templates.task_row_class = function(start, end, task) {
   return joinClasses(epicRowClass(task), statusRowClass(task), changeRowClass(task),
@@ -1327,7 +1336,6 @@ function onSearchInput() {
   // Each gantt.open() redraws the chart, so open the epics of all matches in one batch
   gantt.batchUpdate(function() {
     gantt.eachTask(function(task) {
-      if (task.is_workload) return;
       if (task.$search_text === undefined) {
         task.$search_text = ((task.text || "") + " " + (task.story_key || "") + " " +
           (task.badges_text || "")).toLowerCase();
@@ -1479,33 +1487,6 @@ function drawDueMarkers() {
   });
 }
 gantt.attachEvent("onDataRender", drawDueMarkers);
-// The workload rows: hidden until the Workload button is pressed, and filtered by the name buttons
-var showWorkload = false;
-function isWorkloadShown(task) {
-  if (!showWorkload) return false;
-  if (task.workload_header) return gantt.getChildren(task.id).some(function(id) {
-    return isWorkloadShown(gantt.getTask(id));
-  });
-  return Object.keys(selectedMembers).length === 0 || !!selectedMembers[task.workload_member];
-}
-function toggleWorkload() {
-  showWorkload = !showWorkload;
-  document.getElementById("workload-button").setAttribute("aria-pressed", showWorkload ? "true" : "false");
-  applyFilters();
-  if (showWorkload && gantt.isTaskVisible("workload")) gantt.scrollTo(null, gantt.getTaskTop("workload"));
-}
-function workloadLabel(task) {
-  if (task.workload_header) {
-    function swatch(kind, label) {
-      return "<span class='workload-swatch workload-" + kind + "'></span>" + label;
-    }
-    return "<span>Workload</span><span class='workload-legend'>" + swatch("work", "work") +
-      swatch("off", "time off") + swatch("free", "free") + "</span>";
-  }
-  return "<span class='workload-dot' style='background:" + task.workload_color + "'></span>" +
-    "<span>" + escapeText(task.workload_member) + "</span>" +
-    "<span class='workload-free-label'>" + task.workload_free + " h free</span>";
-}
 // The work, time off and normal hours of a member per column of the bottom scale of the timeline:
 // [{start, end, normal, work, off}] for the columns with normal hours. A column starts at the Today line at
 // the earliest, because the workload starts there.
@@ -1539,33 +1520,38 @@ function workloadColumnName(start, unit) {
   }
   return gantt.date.date_to_str("%M %Y")(start);
 }
+// The bars of the workload section, on the timeline of the chart: the names column is as wide as the
+// grid and the bars as wide as the timeline, which they follow when it scrolls. Only the rows of the
+// selected team members are shown.
 function drawWorkload() {
-  var area = gantt.$task_data;
-  if (!area) return;
-  var layer = document.getElementById("workload-layer");
-  if (!layer || layer.parentNode !== area) {
-    layer = document.createElement("div");
-    layer.id = "workload-layer";
-    area.appendChild(layer);
-  }
-  layer.innerHTML = "";
-  if (!showWorkload) return;
+  var section = document.getElementById("workload");
+  if (!section || !gantt.$task) return;
+  var names = document.getElementById("workload-names");
+  var view = document.getElementById("workload-timeline");
+  var canvas = document.getElementById("workload-canvas");
+  names.style.width = gantt.$grid.offsetWidth + "px";
+  view.style.width = gantt.$task.offsetWidth + "px";
+  canvas.innerHTML = "";
+  canvas.style.width = gantt.getScale().full_width + "px";
+  var rowHeight = 32;
   var unit = gantt.getScale().unit;
   function hours(value) { return Math.round(value * 10) / 10 + " h"; }
-  gantt.eachTask(function(task) {
-    if (!task.workload_member || !gantt.isTaskVisible(task.id)) return;
-    var top = gantt.getTaskTop(task.id);
-    var height = gantt.config.row_height - 6;
-    workloadColumns(task.workload_member).forEach(function(c) {
+  var row = 0;
+  names.querySelectorAll(".workload-name").forEach(function(label) {
+    var member = label.getAttribute("data-member");
+    label.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
+    if (label.hidden) return;
+    var top = row++ * rowHeight;
+    workloadColumns(member).forEach(function(c) {
       var left = gantt.posFromDate(c.start);
       var column = document.createElement("div");
       column.className = "workload-column";
       column.style.left = left + "px";
       column.style.width = Math.max(1, gantt.posFromDate(c.end) - left - 2) + "px";
-      column.style.top = top + 3 + "px";
-      column.style.height = height + "px";
+      column.style.top = top + 4 + "px";
+      column.style.height = rowHeight - 8 + "px";
       var free = Math.max(0, c.normal - c.work - c.off);
-      column.title = task.workload_member + ", " + workloadColumnName(c.start, unit) + ": " + hours(c.work) +
+      column.title = member + ", " + workloadColumnName(c.start, unit) + ": " + hours(c.work) +
         " work, " + hours(c.off) + " off, " + hours(free) + " free of " + hours(c.normal);
       [["free", free], ["off", c.off], ["work", c.work]].forEach(function(part) {
         if (part[1] <= 0) return;
@@ -1574,10 +1560,22 @@ function drawWorkload() {
         piece.style.height = 100 * part[1] / c.normal + "%";
         column.appendChild(piece);
       });
-      layer.appendChild(column);
+      canvas.appendChild(column);
     });
   });
+  canvas.style.height = row * rowHeight + "px";
+  var today = document.createElement("div");
+  today.className = "workload-today";
+  today.style.left = gantt.posFromDate(nowMoment) + "px";
+  canvas.appendChild(today);
+  scrollWorkload();
 }
+function scrollWorkload() {
+  var canvas = document.getElementById("workload-canvas");
+  if (canvas) canvas.style.transform = "translateX(" + -gantt.getScrollState().x + "px)";
+}
+gantt.attachEvent("onGanttScroll", scrollWorkload);
+window.addEventListener("resize", drawWorkload);
 gantt.attachEvent("onDataRender", drawWorkload);
 // Make the chart as tall as its shown rows, but no taller than the window.
 function fitHeight() {
@@ -3129,73 +3127,6 @@ gantt.parse({ data: [
     "parent": 43,
     "story_key": "SHOP-35",
     "removed": true
-  },
-  {
-    "id": "workload",
-    "text": "Workload",
-    "is_workload": true,
-    "workload_header": true,
-    "type": "project",
-    "open": true,
-    "progress": 0,
-    "effort": "",
-    "status": ""
-  },
-  {
-    "id": "workload-1",
-    "parent": "workload",
-    "text": "Alice Baker",
-    "is_workload": true,
-    "workload_member": "Alice Baker",
-    "workload_color": "#e15759",
-    "workload_free": 217.9,
-    "start_date": "2026-11-13 00:00",
-    "end_date": "2027-01-28 00:00",
-    "progress": 0,
-    "effort": "",
-    "status": ""
-  },
-  {
-    "id": "workload-2",
-    "parent": "workload",
-    "text": "Bob Carter",
-    "is_workload": true,
-    "workload_member": "Bob Carter",
-    "workload_color": "#4e79a7",
-    "workload_free": 154.0,
-    "start_date": "2026-11-13 00:00",
-    "end_date": "2027-01-27 00:00",
-    "progress": 0,
-    "effort": "",
-    "status": ""
-  },
-  {
-    "id": "workload-3",
-    "parent": "workload",
-    "text": "Carol Dixon",
-    "is_workload": true,
-    "workload_member": "Carol Dixon",
-    "workload_color": "#59a14f",
-    "workload_free": 136.0,
-    "start_date": "2026-11-13 00:00",
-    "end_date": "2027-01-28 00:00",
-    "progress": 0,
-    "effort": "",
-    "status": ""
-  },
-  {
-    "id": "workload-4",
-    "parent": "workload",
-    "text": "Dave Evans",
-    "is_workload": true,
-    "workload_member": "Dave Evans",
-    "workload_color": "#b07aa1",
-    "workload_free": 40.8,
-    "start_date": "2026-11-16 00:00",
-    "end_date": "2027-01-28 00:00",
-    "progress": 0,
-    "effort": "",
-    "status": ""
   }
 ], links: [
   {

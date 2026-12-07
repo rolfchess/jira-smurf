@@ -165,8 +165,8 @@ off; the planning still uses the days off. The date header takes up less vertica
 no markers to display. `moved_rounding` is the step in working days to which the Moved column
 rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
-chart on or off: both are `true` by default. `show_workload = false` leaves out the **Workload**
-button and the [workload rows](gantt-chart.md#workload-per-developer): `true` by default.
+chart on or off: both are `true` by default. `show_workload = false` leaves out the
+[workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
 
 ## Columns
 

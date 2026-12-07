@@ -88,22 +88,33 @@ class WorkloadSettingTest(unittest.TestCase):
 
 
 class WorkloadPageTest(unittest.TestCase):
-    def test_page_has_rows_data_and_button(self):
-        page = render({"Ann": {"2026-12-21": [8, 8, 0]}})
-        self.assertIn('id="workload-button"', page)
-        self.assertIn('var WORKLOAD = {"Ann":{"2026-12-21":[8,8,0]}}', page)
-        self.assertIn('"workload_member": "Ann"', page)
+    def test_page_has_a_closed_section_and_the_data(self):
+        page = render({"Ann": {"2026-12-21": [8, 2, 0], "2026-12-22": [8, 0, 8]}})
+        self.assertIn('<details id="workload"><summary><h3>Workload per developer</h3>', page)
+        self.assertIn('var WORKLOAD = {"Ann":{"2026-12-21":[8,2,0],"2026-12-22":[8,0,8]}}', page)
+        self.assertIn('<div class="workload-name" data-member="Ann">', page)
+        self.assertIn("6 h free", page)
 
-    def test_no_workload_no_button(self):
+    def test_no_button_and_no_rows_in_the_chart(self):
+        page = render({"Ann": {"2026-12-21": [8, 8, 0]}})
+        self.assertNotIn("workload-button", page)
+        self.assertNotIn('"workload_member"', page)
+
+    def test_no_workload_no_section(self):
         page = render(None)
-        self.assertNotIn('id="workload-button"', page)
+        self.assertNotIn('<details id="workload"', page)
         self.assertIn("var WORKLOAD = {}", page)
+
+    def test_names_are_escaped(self):
+        page = render({"<b>Ann</b>": {"2026-12-21": [8, 8, 0]}})
+        self.assertIn("&lt;b&gt;Ann&lt;/b&gt;", page)
+        self.assertNotIn('data-member="<b>', page)
 
     def test_page_has_the_workload_script(self):
         page = render({"Ann": {"2026-12-21": [8, 8, 0]}})
-        for name in ("function toggleWorkload", "function workloadColumns", "function drawWorkload",
-                     'gantt.attachEvent("onDataRender", drawWorkload);', ".workload-off",
-                     "if (task.is_workload) return isWorkloadShown(task);"):
+        for name in ("function workloadColumns", "function drawWorkload", "function scrollWorkload",
+                     'gantt.attachEvent("onDataRender", drawWorkload);',
+                     'gantt.attachEvent("onGanttScroll", scrollWorkload);', ".workload-off"):
             self.assertIn(name, page)
 
 
