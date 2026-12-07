@@ -1,4 +1,4 @@
-[![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://github.com/rolfchess/jira-smurf)
+[![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://rolfchess.github.io/jira-smurf/)
 
 `jira-smurf` is a command-line tool for planning and reporting on Jira Cloud projects. Use it to:
 
