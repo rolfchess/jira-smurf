@@ -2,6 +2,14 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-12-07
+
+### Added
+
+- An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
+  page, with the budget charts and the other sections below it. It uses the print dialog of the
+  browser, so it needs no extra software.
+
 ## Week of 2026-11-30
 
 ### Changed
