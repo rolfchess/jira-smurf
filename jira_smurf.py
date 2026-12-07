@@ -1549,6 +1549,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
     scheduled = []
     story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
+    last_story = {}  # {member: key of the last open story planned on the member}
     now = now or datetime.now()
 
     for story_key in ordered_keys:
@@ -1589,6 +1590,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         member = None
         auto_assigned = False
+        reasons = []  # what set the start of an open story: member, dependency, start_date
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
             first_day, done_day = done_dates[story_key]
@@ -1596,6 +1598,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
         else:
             # The story starts after its dependencies are finished, and an open story not in the past
             earliest = day_start(config.start_date)
+            start_limit = None  # the day of the Start date, when it was applied
             for dep_key in config.dependencies.get(story_key, []):
                 if dep_key in story_end_dates:
                     earliest = max(earliest, story_end_dates[dep_key])
@@ -1607,7 +1610,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
                     try:
-                        earliest = max(earliest, day_start(date.fromisoformat(issue["_start_date"])))
+                        start_limit = day_start(date.fromisoformat(issue["_start_date"]))
+                        earliest = max(earliest, start_limit)
                     except ValueError:
                         print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
                               f"ignoring it", file=sys.stderr)
@@ -1642,6 +1646,18 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                           f"{last_day(format_moment(plan[1]))}, so its bar ends there", file=sys.stderr)
             start_date, end_date, _ = plan
 
+            if progress < 1.0:
+                # A constraint sets the start when the member would start at the same moment given only that
+                def binds(moment):
+                    return next_working_moment(moment, team[member]) == start_date
+                if member in last_story and binds(member_states[member]):
+                    reasons.append({"kind": "member", "key": last_story[member]})
+                for dep_key in config.dependencies.get(story_key, []):
+                    if dep_key in story_end_dates and binds(story_end_dates[dep_key]):
+                        reasons.append({"kind": "dependency", "key": dep_key})
+                if start_limit is not None and binds(start_limit):
+                    reasons.append({"kind": "start_date", "key": issue["_start_date"]})
+
             if progress < 1.0 and hours < total_hours:
                 # The done part of a started story takes no capacity. It is drawn before the planned start of
                 # the remaining work, so the progress fill of the bar ends where the remaining work starts.
@@ -1655,6 +1671,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 del member_states[member]
             else:
                 member_states[member] = free_from
+            if progress < 1.0:
+                last_story[member] = story_key
         story_end_dates[story_key] = end_date
 
         scheduled.append({
@@ -1684,9 +1702,32 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             "estimated": estimate is not None,
             "start": format_moment(start_date),
             "end": format_moment(end_date),
+            "critical_reasons": reasons,
         })
 
     return scheduled
+
+
+def critical_path(scheduled):
+    """Return the keys of the open stories on the critical path of the plan.
+
+    The path walks back from the open stories that end last, through the member and dependency
+    reasons that set the start of each story.
+    """
+    open_stories = {s["key"]: s for s in scheduled if s["progress"] < 1.0}
+    if not open_stories:
+        return set()
+    last_end = max(parse_moment(s["end"]) for s in open_stories.values())
+    todo = [key for key, s in open_stories.items() if parse_moment(s["end"]) == last_end]
+    path = set()
+    while todo:
+        key = todo.pop()
+        if key in path:
+            continue
+        path.add(key)
+        todo.extend(r["key"] for r in open_stories[key]["critical_reasons"]
+                    if r["kind"] in ("member", "dependency") and r["key"] in open_stories)
+    return path
 
 
 def plan_snapshot(scheduled, status_map, run_date):
