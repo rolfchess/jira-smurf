@@ -71,22 +71,20 @@ Details behind the comparison:
 - The [hours import](documentation/hours-import.md) writes worklogs to Jira and reads Qics exports;
   the Gantt chart itself only reads.
 
+<!-- prettier-ignore-start -->
+
 [yes]: documentation/icons/yes.svg
 [no]: documentation/icons/no.svg
 [partly]: documentation/icons/partly.svg
 [unknown]: documentation/icons/unknown.svg
-[plans]:
-  https://support.atlassian.com/jira-software-cloud/docs/how-does-the-auto-scheduler-in-advanced-roadmaps-work/
-[timeline]:
-  https://support.atlassian.com/jira-software-cloud/docs/what-is-the-timeline-view-and-how-do-i-use-it/
-[bigpicture]:
-  https://marketplace.atlassian.com/apps/1212259/bigpicture-ppm-portfolio-project-management-for-jira
-[structure]:
-  https://marketplace.atlassian.com/apps/1217809/gantt-charts-for-structure-ppm-jira-roadmaps-tempo
-[wbs]:
-  https://marketplace.atlassian.com/apps/1211768/wbs-gantt-chart-for-jira-enterprise-project-management
-[teamboard]:
-  https://marketplace.atlassian.com/apps/1223423/project-management-resource-planning-gantt-chart-for-jira
+[plans]: https://support.atlassian.com/jira-software-cloud/docs/how-does-the-auto-scheduler-in-advanced-roadmaps-work/
+[timeline]: https://support.atlassian.com/jira-software-cloud/docs/what-is-the-timeline-view-and-how-do-i-use-it/
+[bigpicture]: https://marketplace.atlassian.com/apps/1212259/bigpicture-ppm-portfolio-project-management-for-jira
+[structure]: https://marketplace.atlassian.com/apps/1217809/gantt-charts-for-structure-ppm-jira-roadmaps-tempo
+[wbs]: https://marketplace.atlassian.com/apps/1211768/wbs-gantt-chart-for-jira-enterprise-project-management
+[teamboard]: https://marketplace.atlassian.com/apps/1223423/project-management-resource-planning-gantt-chart-for-jira
+
+<!-- prettier-ignore-end -->
 
 ## Quick start
 
