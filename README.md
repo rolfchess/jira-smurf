@@ -1,4 +1,4 @@
-[![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://github.com/rolfchess/jira-smurf)
+[![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://rolfchess.github.io/jira-smurf/)
 
 `jira-smurf` is a command-line tool for planning and reporting on Jira Cloud projects. Use it to:
 
@@ -25,6 +25,7 @@ show the projected end date over time and the budget for each epic.
 |                                                               | jira-smurf  | [Jira Plans][plans] | [Jira Timeline][timeline] | [BigPicture][bigpicture] | [Structure Gantt][structure] | [WBS Gantt-Chart][wbs] | [TeamBoard ProScheduler][teamboard] |
 | ------------------------------------------------------------- | :---------: | :-----------------: | :-----------------------: | :----------------------: | :--------------------------: | :--------------------: | :---------------------------------: |
 | Gantt chart of epics and stories                              | ![yes][yes] |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Plans across several spaces                                   | ![yes][yes] |     ![yes][yes]     |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Free                                                          | ![yes][yes] |      ![no][no]      |        ![yes][yes]        |        ![no][no]         |          ![no][no]           |   ![partly][partly]    |          ![partly][partly]          |
 | Open source                                                   | ![yes][yes] |      ![no][no]      |         ![no][no]         |        ![no][no]         |          ![no][no]           |       ![no][no]        |              ![no][no]              |
 | Jira Cloud                                                    | ![yes][yes] |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
@@ -47,11 +48,15 @@ show the projected end date over time and the budget for each epic.
 
 ![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's
 listing and documentation do not say. The table is based on the Marketplace listings and the
-vendors' documentation on 5 December 2026.
+vendors' documentation on 7 December 2026.
 
 Details behind the comparison:
 
 - WBS Gantt-Chart and TeamBoard ProScheduler are free for up to 10 users.
+- Jira Timeline shows the work of one space only. Jira Plans can plan across spaces, but only with a
+  paid Premium or Enterprise plan. WBS Gantt-Chart and TeamBoard ProScheduler plan across spaces for
+  free up to 10 users, and WBS Gantt-Chart shows each space as its own group of rows. So `jira-smurf`
+  is the only tool here that plans across spaces for free, whatever the size of the team.
 - Jira Plans plans by sprint, in story points per sprint, and assumes a 40-hour week for everyone.
   BigPicture, Structure Gantt and TeamBoard ProScheduler move dates for dependencies and overloaded
   people, but do not plan unassigned work across the team.
