@@ -86,6 +86,13 @@ class WorkloadPageTest(unittest.TestCase):
         self.assertNotIn('id="workload-button"', page)
         self.assertIn("var WORKLOAD = {}", page)
 
+    def test_page_has_the_workload_script(self):
+        page = render({"Ann": {"2026-12-21": [8, 8, 0]}})
+        for name in ("function toggleWorkload", "function workloadColumns", "function drawWorkload",
+                     'gantt.attachEvent("onDataRender", drawWorkload);', ".workload-off",
+                     "if (task.is_workload) return isWorkloadShown(task);"):
+            self.assertIn(name, page)
+
 
 if __name__ == "__main__":
     unittest.main()
