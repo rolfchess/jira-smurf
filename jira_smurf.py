@@ -1551,6 +1551,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
     scheduled = []
     story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
     last_story = {}  # {member: key of the last open story planned on the member}
+    done_keys = set()  # the stories that are done, which never set the start of another story
     now = now or datetime.now()
 
     for story_key in ordered_keys:
@@ -1591,7 +1592,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         member = None
         auto_assigned = False
-        reasons = []  # what set the start of an open story: member, dependency, start_date
+        reasons = []  # what set the start of an open story: member, dependency, start_date, plan_start, available
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
             first_day, done_day = done_dates[story_key]
@@ -1654,10 +1655,18 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 if member in last_story and binds(member_states[member]):
                     reasons.append({"kind": "member", "key": last_story[member]})
                 for dep_key in config.dependencies.get(story_key, []):
-                    if dep_key in story_end_dates and binds(story_end_dates[dep_key]):
+                    if dep_key in story_end_dates and dep_key not in done_keys and binds(story_end_dates[dep_key]):
                         reasons.append({"kind": "dependency", "key": dep_key})
                 if start_limit is not None and binds(start_limit):
                     reasons.append({"kind": "start_date", "key": issue["_start_date"]})
+                if not reasons and start_date != now:
+                    # Nothing queued the story, yet it starts later than now: the plan starts later,
+                    # or the member was not working until then
+                    plan_first = day_start(config.start_date)
+                    if plan_first > now and start_date == next_working_moment(plan_first, team[member]):
+                        reasons.append({"kind": "plan_start", "key": ""})
+                    else:
+                        reasons.append({"kind": "available", "key": ""})
 
             if progress < 1.0 and hours < total_hours:
                 # The done part of a started story takes no capacity. It is drawn before the planned start of
@@ -1675,6 +1684,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             if progress < 1.0:
                 last_story[member] = story_key
         story_end_dates[story_key] = end_date
+        if progress >= 1.0:
+            done_keys.add(story_key)
 
         scheduled.append({
             "key": story_key,
@@ -1715,6 +1726,10 @@ def critical_texts(story, scheduled_by_key):
     for r in story["critical_reasons"]:
         if r["kind"] == "start_date":
             texts.append(f"waits for its Start date {r['key']}")
+        elif r["kind"] == "plan_start":
+            texts.append("starts at the plan start")
+        elif r["kind"] == "available":
+            texts.append(f"waits for {story['assignee']} to be available")
         elif r["key"] in scheduled_by_key:
             other = scheduled_by_key[r["key"]]
             texts.append(f"after {r['key']} ({other['assignee']})" if r["kind"] == "member"
@@ -1726,7 +1741,8 @@ def critical_path(scheduled):
     """Return the keys of the open stories on the critical path of the plan.
 
     The path walks back from the open stories that end last, through the member and dependency
-    reasons that set the start of each story.
+    reasons that set the start of each story. The other reasons (start_date, plan_start, available)
+    end the chain, as does a story without reasons, which starts now.
     """
     open_stories = {s["key"]: s for s in scheduled if s["progress"] < 1.0}
     if not open_stories:
@@ -2586,6 +2602,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "text": f"{s['key']}: {s['title']}",
             "assignee": s["assignee"],
             "auto_assigned": s.get("auto_assigned", False),
+            "is_story": True,
             "critical": s["key"] in path,
             "critical_reasons": critical_texts(s, scheduled_by_key) if s["key"] in path else [],
             "start_date": s["start"],
@@ -2894,6 +2911,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .gantt_row.search-dim-row {{ opacity: 0.45; }}
   .gantt_task_line.critical {{ outline: 3px solid {critical_color}; outline-offset: 1px; }}
   .gantt_task_line.critical-dim {{ opacity: 0.3; }}
+  .gantt_task_line.critical-dim.search-dim {{ opacity: 0.15; }}
   /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
   #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {{
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid {search};
@@ -3977,7 +3995,7 @@ gantt.templates.task_class = function(start, end, task) {{
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
-  if (showCritical && task.story_key) base += task.critical ? " critical" : " critical-dim";
+  if (showCritical && task.is_story) base += task.critical ? " critical" : " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
 }};

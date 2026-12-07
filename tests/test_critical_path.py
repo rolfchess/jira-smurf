@@ -22,10 +22,10 @@ Bob = {mon = 8, tue = 8, wed = 8, thu = 8, fri = 8}
 """
 
 
-def schedule(*stories, deps=None):
+def schedule(*stories, deps=None, toml=TOML, done_dates=None):
     """Plan (key, assignee, hours[, start date[, status]]) stories and return the scheduled list."""
     with tempfile.TemporaryDirectory() as tmp:
-        config = js.load_gantt_config(write_toml(tmp, TOML))
+        config = js.load_gantt_config(write_toml(tmp, toml))
     config.dependencies = deps or {}
     data = {}
     for story in stories:
@@ -36,7 +36,8 @@ def schedule(*stories, deps=None):
         if len(story) > 3 and story[3]:
             issue["_start_date"] = story[3]
         data[key] = issue
-    return js.schedule_stories(config, data, [s[0] for s in stories], now=datetime(2027, 1, 4))
+    return js.schedule_stories(config, data, [s[0] for s in stories], done_dates=done_dates,
+                               now=datetime(2027, 1, 4))
 
 
 def by_key(scheduled):
@@ -80,6 +81,21 @@ class CriticalReasonsTest(unittest.TestCase):
         self.assertEqual(s["A-1"]["critical_reasons"], [])
         self.assertEqual(s["A-2"]["critical_reasons"], [])
 
+    def test_done_dependency_is_not_a_reason(self):
+        s = by_key(schedule(("A-1", "Alice", 8, None, "Done"), ("A-2", "Bob", 8), deps={"A-2": ["A-1"]}))
+        self.assertNotIn("dependency", [r["kind"] for r in s["A-2"]["critical_reasons"]])
+
+    def test_member_off_at_the_start_is_available_later(self):
+        toml = TOML.replace("Alice = {mon", 'Alice = {days_off = ["2027-01-04"], mon')
+        s = by_key(schedule(("A-1", "Alice", 8), toml=toml))
+        self.assertEqual(s["A-1"]["start"], "2027-01-05")
+        self.assertEqual(s["A-1"]["critical_reasons"], [{"kind": "available", "key": ""}])
+
+    def test_future_plan_start_is_a_reason(self):
+        toml = TOML.replace("2027-01-04", "2027-01-11")
+        s = by_key(schedule(("A-1", "Alice", 8), toml=toml))
+        self.assertEqual(s["A-1"]["critical_reasons"], [{"kind": "plan_start", "key": ""}])
+
 
 class CriticalPathTest(unittest.TestCase):
     def test_path_walks_back_from_the_last_story(self):
@@ -119,6 +135,17 @@ class CriticalPageTest(unittest.TestCase):
         self.assertIn('"critical_reasons": [\n      "waits for its Start date 2027-01-06"\n    ]', page)
         page = render(schedule(("A-1", "Alice", 8)))
         self.assertIn('"critical_reasons": [\n      "starts now"\n    ]', page)
+        toml = TOML.replace("Alice = {mon", 'Alice = {days_off = ["2027-01-04"], mon')
+        page = render(schedule(("A-1", "Alice", 8), toml=toml))
+        self.assertIn('"waits for Alice to be available"', page)
+        page = render(schedule(("A-1", "Alice", 8), toml=TOML.replace("2027-01-04", "2027-01-11")))
+        self.assertIn('"starts at the plan start"', page)
+
+    def test_only_stories_get_the_critical_classes(self):
+        page = render(schedule(("A-1", "Alice", 8)))
+        self.assertIn('"is_story": true', page)
+        self.assertIn("showCritical && task.is_story", page)
+        self.assertIn(".gantt_task_line.critical-dim.search-dim { opacity: 0.15; }", page)
 
 
 if __name__ == "__main__":
