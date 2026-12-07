@@ -2,13 +2,64 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-11-30
+
+### Changed
+
+- Only the remaining work of a started story is planned, and never before today. The done part takes
+  no time from anyone and is drawn just before the remaining work.
+- The planner works in parts of a day: a story can end during a day, and the next story of that
+  person starts at that moment. The hours left on the last day of a story are no longer lost.
+- The Moved column shows whole working days. The `moved_rounding` setting in `[visuals]` sets
+  another step, such as `0.1` for one decimal.
+- Open work is planned from the moment the chart is made, not from the start of the day. The today
+  marker shows that moment, with its date as label, such as `Dec-01`, and the **Today** button
+  scrolls to it.
+
+### Added
+
+- The HTML export gives each row the color of its status from `[status_colors]`, as the Gantt chart
+  does. It reads `gantt.toml`, or the file given with `-c`.
+- Budget charts below the Gantt chart: a line chart per epic with the Baseline, Spent and EAC in
+  hours per week. Epics with a status in `budget_statuses` show a chart, and **Show done stories**
+  shows all of them. The `[visuals]` settings `show_trend` and `show_budget` turn the trend chart
+  and the budget charts off.
+- `import_hours.py` copies the hours of a Qics export to Jira worklogs on epics. It makes a dry run
+  unless `--apply` is given. Rows before 2 November 2026 are never imported.
+- The `[columns]` table sets the columns of the chart and of the exports, their order and their
+  titles. The chart can also show the assignee, the due date, the planned dates and the hours left.
+- A story without points uses its Original estimate from Jira. When both estimates are set,
+  `estimate_source = "hours"` uses the Original estimate. The default, `"points"`, uses story
+  points.
+- The `show_age` setting hides the age badge of open stories with `show_age = false`.
+- A read-only API token with the scope `read:jira-work` works. The tool sends its calls through the
+  Atlassian gateway when the token has scopes. The getting started page explains how to make one.
+- Pointing at the red diamond of a due date shows the date, such as "Due 2026-12-09".
+- The `demo` folder builds a chart from made-up Jira data, without a Jira connection, and makes the
+  README screenshot again with one command.
+- The `progress_from_time_spent` setting uses the hours logged in Jira as the progress of an open
+  story. The tooltip shows those hours against the estimate.
+- `--generate-config` writes a first `gantt.toml` from Jira, with the team, the statuses, the open
+  epics, the story points field and the sprint field. It never overwrites an existing file.
+
+### Fixed
+
+- A chart on another web server than `serve`, such as a Google Apps Script web app, no longer shows
+  the **Refresh from Jira** button, which did not work there.
+
+### Removed
+
+- The `csv` and `html` exports always have every story, because a hidden story is easy to miss.
+  `JIRA_EXCLUDE_STATUSES` no longer leaves statuses out, and `JIRA_HIGHLIGHT_RULES` no longer colors
+  rows. A run warns when either variable is still set.
+
 ## Week of 2026-11-23
 
 ### Added
 
 - The **Today** button, left of the search box, scrolls the timeline to the current day.
-- The **Compare with plan** list compares the chart with any earlier plan. The link of the chart
-  keeps your choice, as `?compare=YYYY-MM-DD`.
+- The **Compare with plan** list compares the chart with any earlier plan. The chart URL stores your
+  selection as `?compare=YYYY-MM-DD`.
 - The date header marks holidays and the days off of team members. An absence of five working days
   or more is one bar.
 - Each Jira space has a header row above its epics, with `use_backlog_order`. The table under the
@@ -16,8 +67,10 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - For a story that is done since the compared plan, the Moved column shows how much earlier or later
   it finished.
 - Clicking an epic in the Story column collapses or expands it.
-- New settings: `workdays`, `group_by_space`, and in `[visuals]` `days_off_bar_from`,
-  `holiday_icon` and `enable_vacation_banners`.
+- New settings: `workdays`, `group_by_space`, and in `[visuals]` `days_off_bar_from`, `holiday_icon`
+  and `enable_vacation_banners`.
+- The `issue_types` setting plans other Jira issue types too, such as bugs and tasks. The default is
+  only stories, because bugs are normally part of the overhead in the velocity.
 
 ### Changed
 
@@ -27,12 +80,15 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - The timeline has 300 pixels of room after the last bar, so the text next to it can be read.
 - `--since` only picks the plan to compare with when the chart opens. The **Show changes since …**
   checkbox is gone.
+- The `velocity` output names the type of the finished issues without points, such as "2 finished
+  bugs".
 
 ### Fixed
 
 - The vertical line under the mouse stays under the mouse after you scroll the Day or Week view.
 - Fit All marks its own button, not the button of the scale it picked.
 - With done stories hidden, the plan of an epic no longer looks later than it is.
+- An epic without stories no longer makes its space look much later in the Moved column.
 
 ## Week of 2026-11-16
 
@@ -108,8 +164,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
-- The first version exports the stories of a project as CSV or as an HTML table, and plans them in
-  a Gantt chart.
+- The first version exports the stories of a project as CSV or as an HTML table, and plans them in a
+  Gantt chart.
 - The plan takes days off, holidays, `in_team` periods and `auto_assign` into account.
 - Dependencies come from `depends_on` and from Jira links, and the chart draws them as arrows.
 - `--history` stores each plan, `--since` compares with an earlier one, and a trend chart shows the

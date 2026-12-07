@@ -1,0 +1,77 @@
+start_date = "2026-09-07"
+default_hours = 24
+velocity = 8.0
+include_open_sprints = false
+include_future_sprints = false
+work_starts_at = "In Progress"
+implementation_status = "Implementation"
+use_backlog_order = true
+dependency_links = ["Blocks"]
+auto_assign = true
+holidays = ["2026-12-25", "2026-12-26", "2027-01-01"]
+
+[team."Alice Baker"]
+mon = 8
+tue = 8
+wed = 8
+thu = 8
+fri = 6
+days_off = ["2026-12-21 to 2027-01-01"]
+
+[team."Bob Carter"]
+mon = 8
+tue = 8
+wed = 0
+thu = 8
+fri = 8
+days_off = ["2026-12-03"]
+
+[team."Carol Dixon"]
+mon = 8
+tue = 8
+wed = 8
+thu = 8
+fri = 8
+days_off = ["2026-11-23 to 2026-11-27"]
+
+[team."Dave Evans"]
+mon = 6
+tue = 6
+wed = 6
+thu = 6
+fri = 0
+
+[statuses]
+"To Do" = 0
+"Ready for Development" = 5
+"In Progress" = 20
+"Implementation" = 40
+"Blocked" = 0
+"Code Review" = 80
+"Done" = 100
+
+[status_colors]
+"Blocked" = "#ffcccc"
+
+[[badges]]
+field = "customfield_10410"
+label = "Paid"
+color = "#d9a520"
+stripe = true
+values = ["Yes"]
+
+# The demo team works without sprints, so the Sprint column is left out, and the Original estimate is shown
+[columns]
+gantt = ["status", "points", "hours"]
+export = ["epic", "story_id", "title", "points", "hours", "status", "assignee"]
+
+[epics.SHOP-1]
+[epics.SHOP-2]
+[epics.SHOP-3]
+[epics.SHOP-4]
+[epics.SHOP-5]
+[epics.SHOP-6]
+
+[stories.SHOP-90]
+[stories.SHOP-91]
+[stories.SHOP-92]

@@ -1,13 +1,20 @@
 # Secrets and local configuration
 .env
 gantt.toml
+hours.toml
 publish-gantt.sh
 .claude/settings.local.json
 
 # Generated output
 plannings/
+!demo/plannings/
+demo/plannings/*
 *.csv
 /*.html
+!demo/plannings/gantt.html
+!demo/plannings/stories.csv
+!demo/plannings/stories.html
+!demo/plannings/velocity.txt
 
 # Python
 __pycache__/

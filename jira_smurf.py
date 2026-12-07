@@ -19,7 +19,7 @@ import urllib.parse
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 try:
     import tomllib
@@ -37,27 +37,15 @@ JIRA_API_TOKEN = os.environ.get("JIRA_API_TOKEN", "")
 JIRA_PROJECT = os.environ.get("JIRA_PROJECT", "")
 STORY_POINTS_FIELD = os.environ.get("JIRA_STORY_POINTS_FIELD", "story_points")
 SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
-EXCLUDE_STATUSES = [
-    s.strip().lower()
-    for s in os.environ.get("JIRA_EXCLUDE_STATUSES", "").split(",")
-    if s.strip()
-]
-
-# Highlight rules: list of (column, value, color) tuples
-# The rules come from a value such as "Assignee=Alice:yellow|Status=Blocked:#ffcccc"
-HIGHLIGHT_RULES = []
-for rule in os.environ.get("JIRA_HIGHLIGHT_RULES", "").split("|"):
-    rule = rule.strip()
-    if not rule:
-        continue
-    try:
-        match_part, color = rule.rsplit(":", 1)
-        col, val = match_part.split("=", 1)
-        HIGHLIGHT_RULES.append((col.strip(), val.strip().lower(), color.strip()))
-    except ValueError:
-        print(f"Warning: ignoring invalid highlight rule: {rule}", file=sys.stderr)
 
 PAGE_SIZE = 100
+DEFAULT_ISSUE_TYPES = ("Story",)
+
+
+def issue_type_clause(issue_types):
+    """Return the JQL condition for issues of the given Jira issue types, such as 'issuetype in ("Story")'."""
+    names = ", ".join('"' + name.replace('"', '\\"') + '"' for name in issue_types)
+    return f"issuetype in ({names})"
 
 
 def validate_config():
@@ -71,9 +59,31 @@ def validate_config():
         sys.exit(1)
 
 
+_api_url = None
+_api_url_lock = threading.Lock()
+
+
+def jira_api_url():
+    """Return the address for Jira API calls: JIRA_URL for a token without scopes, or else the Atlassian gateway."""
+    global _api_url
+    with _api_url_lock:
+        if _api_url is None:
+            resp = requests.get(f"{JIRA_URL}/rest/api/3/myself", auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
+            if resp.status_code != 401:
+                resp.raise_for_status()
+                _api_url = JIRA_URL
+            else:
+                # The cloud ID of a site is public, so this needs no login
+                tenant = requests.get(f"{JIRA_URL}/_edge/tenant_info", timeout=30)
+                tenant.raise_for_status()
+                _api_url = f"https://api.atlassian.com/ex/jira/{tenant.json()['cloudId']}"
+                print("The API token has scopes, so Jira is called through the Atlassian gateway", file=sys.stderr)
+        return _api_url
+
+
 def jira_get(path, params=None):
     """Make an authenticated GET request to the Jira REST API."""
-    url = f"{JIRA_URL}/rest/api/3/{path}"
+    url = f"{jira_api_url()}/rest/api/3/{path}"
     resp = requests.get(url, params=params, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
     resp.raise_for_status()
     return resp.json()
@@ -81,7 +91,7 @@ def jira_get(path, params=None):
 
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
-    url = f"{JIRA_URL}/rest/api/3/{path}"
+    url = f"{jira_api_url()}/rest/api/3/{path}"
     resp = requests.post(url, json=body, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=60)
     resp.raise_for_status()
     return resp.json()
@@ -90,7 +100,8 @@ def jira_post(path, body):
 def fetch_stories():
     """Fetch all stories for the project, paginating through results."""
     jql = f"project = {JIRA_PROJECT} AND issuetype = Story ORDER BY key ASC"
-    fields = f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,customfield_10016"
+    fields = (f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,"
+              f"customfield_10016,timeoriginalestimate")
     issues = []
     next_page_token = None
 
@@ -188,6 +199,47 @@ def get_story_points_numeric(fields):
     return None
 
 
+def get_hours_estimate(fields):
+    """Return the Original estimate of a story in hours, or None when it has none."""
+    seconds = fields.get("timeoriginalestimate")
+    return seconds / 3600 if isinstance(seconds, (int, float)) else None
+
+
+def estimate_hours(fields, velocity, estimate_source="points"):
+    """Return the estimate of a story in hours, or None when it has no points and no Original estimate.
+
+    Points count as points times velocity. When a story has both, estimate_source "points" uses the
+    points and "hours" the Original estimate.
+    """
+    points = get_story_points_numeric(fields)
+    from_points = points * velocity if points is not None else None
+    hours = get_hours_estimate(fields)
+    first, second = (hours, from_points) if estimate_source == "hours" else (from_points, hours)
+    return first if first is not None else second
+
+
+def get_time_spent_hours(fields):
+    """Return the hours logged on a story in Jira, with those of its sub-tasks, or 0."""
+    seconds = fields.get("aggregatetimespent") or fields.get("timespent") or 0
+    return seconds / 3600
+
+
+def story_progress(fields, total_hours, config):
+    """Return the progress of a story from 0 to 1, and whether it comes from its time spent.
+
+    A story in a status of 100% is done. With progress_from_time_spent, an open story with hours
+    logged is as far along as its time spent is of its total hours. When it has no hours logged,
+    or as many hours as its estimate or more, its status gives the progress.
+    """
+    progress = config.statuses.get(fields.get("status", {}).get("name", "").lower(), 0)
+    if progress >= 1.0 or not config.progress_from_time_spent or total_hours <= 0:
+        return progress, False
+    spent = get_time_spent_hours(fields)
+    if 0 < spent < total_hours:
+        return spent / total_hours, True
+    return progress, False
+
+
 @dataclass
 class GanttConfig:
     start_date: date
@@ -197,20 +249,26 @@ class GanttConfig:
     statuses: dict  # {lowercase_name: progress_0_to_1}
     default_hours: float
     velocity: float
+    estimate_source: str  # "points" or "hours": the estimate that is used when a story has both
     dependencies: dict  # {story_key: [dep_key, ...]}
     include_open_sprints: bool
     include_future_sprints: bool
     holidays: set  # {date, ...} — days off for the whole team
     status_colors: dict  # {lowercase_name: css_color}
     work_start_progress: float  # progress of the status where work on a story starts, 0 if not set
+    progress_from_time_spent: bool  # the progress of an open story is its time spent in Jira, when it has some
     use_backlog_order: bool  # schedule stories in Jira backlog order instead of the order of the configuration file
     group_by_space: bool  # with use_backlog_order, put the epics under a header row per Jira space
+    issue_types: tuple  # the Jira issue types that are planned and counted in the velocity, such as ("Story",)
     dependency_links: list  # lowercase names of Jira link types that make a story wait for another
     auto_assign: bool  # give stories without a team member to the team; if False, plan them under "Unassigned"
     implementation_status: str  # status where open stories show their days of work in a badge, "" if not set
+    show_age: bool  # open stories show the days since they were created in a badge
+    budget_statuses: tuple  # lowercase Jira statuses of the epics that get a budget chart, such as ("in development",)
+    columns: dict  # {gantt, export, titles}: the columns of the chart and the exports, and their titles
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
-    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color}
+    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
 
 
@@ -358,6 +416,10 @@ def load_gantt_config(path="gantt.toml"):
     if velocity <= 0:
         print(f"Error: 'velocity' must be > 0", file=sys.stderr)
         sys.exit(1)
+    estimate_source = raw.get("estimate_source", "points")
+    if estimate_source not in ("points", "hours"):
+        print(f"Error: 'estimate_source' must be \"points\" or \"hours\", got {estimate_source!r}", file=sys.stderr)
+        sys.exit(1)
 
     # Parse optional [statuses] section — maps status name to progress %
     statuses_raw = raw.get("statuses", {})
@@ -375,6 +437,13 @@ def load_gantt_config(path="gantt.toml"):
             print(f"Error: 'work_starts_at' must be a status from [statuses], got {work_starts_at!r}", file=sys.stderr)
             sys.exit(1)
         work_start_progress = statuses[work_starts_at.lower()]
+
+    # With progress_from_time_spent, the progress of an open story comes from the hours logged on it
+    progress_from_time_spent = raw.get("progress_from_time_spent", False)
+    if not isinstance(progress_from_time_spent, bool):
+        print(f"Error: 'progress_from_time_spent' must be true or false, got {progress_from_time_spent!r}",
+              file=sys.stderr)
+        sys.exit(1)
 
     # This is the optional status where open stories show their days of work in a badge
     implementation_status = raw.get("implementation_status")
@@ -414,6 +483,13 @@ def load_gantt_config(path="gantt.toml"):
     include_future_sprints = raw.get("include_future_sprints", False)
     use_backlog_order = raw.get("use_backlog_order", False)
     group_by_space = raw.get("group_by_space", True)
+    show_age = raw.get("show_age", True)
+    issue_types = raw.get("issue_types", list(DEFAULT_ISSUE_TYPES))
+    if (not isinstance(issue_types, list) or not issue_types
+            or not all(isinstance(name, str) and name.strip() for name in issue_types)):
+        print(f"Error: 'issue_types' must be a list of Jira issue type names such as [\"Story\", \"Bug\"], "
+              f"got {issue_types!r}", file=sys.stderr)
+        sys.exit(1)
     dependency_links = raw.get("dependency_links", ["Blocks"])
     if not isinstance(dependency_links, list) or not all(isinstance(name, str) for name in dependency_links):
         print(f"Error: 'dependency_links' must be a list of Jira link type names, got {dependency_links!r}",
@@ -422,10 +498,18 @@ def load_gantt_config(path="gantt.toml"):
     for name, val in (("include_open_sprints", include_open_sprints),
                       ("include_future_sprints", include_future_sprints),
                       ("use_backlog_order", use_backlog_order),
-                      ("group_by_space", group_by_space)):
+                      ("group_by_space", group_by_space),
+                      ("show_age", show_age)):
         if not isinstance(val, bool):
             print(f"Error: '{name}' must be true or false, got {val!r}", file=sys.stderr)
             sys.exit(1)
+
+    budget_statuses = raw.get("budget_statuses", ["In Development"])
+    if (not isinstance(budget_statuses, list)
+            or not all(isinstance(name, str) and name.strip() for name in budget_statuses)):
+        print(f"Error: 'budget_statuses' must be a list of Jira status names such as [\"In Development\"], "
+              f"got {budget_statuses!r}", file=sys.stderr)
+        sys.exit(1)
 
     # Stories or whole projects to leave out of the chart, such as issues of another team
     exclude = raw.get("exclude", [])
@@ -435,6 +519,7 @@ def load_gantt_config(path="gantt.toml"):
 
     badges = parse_badges(raw.get("badges", []), path)
     visuals = parse_visuals(raw.get("visuals", {}), path)
+    columns = parse_columns(raw.get("columns", {}), path)
 
     if not epic_keys and not story_keys and not include_open_sprints and not include_future_sprints:
         print(f"Error: [epics] and [stories] are missing or empty in {path}, "
@@ -443,18 +528,23 @@ def load_gantt_config(path="gantt.toml"):
 
     return GanttConfig(start_date=start, team=team, stories=story_keys,
                        epics=epic_keys, statuses=statuses,
-                       default_hours=default_hours, velocity=velocity,
+                       default_hours=default_hours, velocity=velocity, estimate_source=estimate_source,
                        dependencies=dependencies,
                        include_open_sprints=include_open_sprints,
                        include_future_sprints=include_future_sprints,
                        holidays=holidays,
                        status_colors=status_colors,
                        work_start_progress=work_start_progress,
+                       progress_from_time_spent=progress_from_time_spent,
                        use_backlog_order=use_backlog_order,
                        group_by_space=group_by_space,
+                       issue_types=tuple(name.strip() for name in issue_types),
                        dependency_links=[name.lower() for name in dependency_links],
                        auto_assign=auto_assign_team,
                        implementation_status=implementation_status or "",
+                       show_age=show_age,
+                       budget_statuses=tuple(name.strip().lower() for name in budget_statuses),
+                       columns=columns,
                        exclude=[entry.strip().upper() for entry in exclude],
                        badges=badges,
                        visuals=visuals,
@@ -523,13 +613,15 @@ def parse_badges(badges_raw, path):
 
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
-                   "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True}
+                   "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
+                   "moved_rounding": 1, "show_trend": True, "show_budget": True}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
-    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners}.
+    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
+    moved_rounding, show_trend, show_budget}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -541,7 +633,8 @@ def parse_visuals(visuals_raw, path):
         print(f"Error: [visuals] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
-    for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners"):
+    for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
+                 "show_trend", "show_budget"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -559,18 +652,104 @@ def parse_visuals(visuals_raw, path):
         print(f"Error: 'holiday_icon' in [visuals] must be one of {', '.join(map(repr, HOLIDAY_ICONS))}, "
               f"got {visuals['holiday_icon']!r}", file=sys.stderr)
         sys.exit(1)
+    rounding = visuals["moved_rounding"]
+    if isinstance(rounding, bool) or not isinstance(rounding, (int, float)) or rounding <= 0:
+        print(f"Error: 'moved_rounding' in [visuals] must be a number of working days above 0, such as 1 or 0.1, "
+              f"got {rounding!r}", file=sys.stderr)
+        sys.exit(1)
     return visuals
+
+
+# These are the columns the chart can show after the Story column, and those of the CSV and HTML exports
+GANTT_COLUMNS = ("status", "points", "hours", "sprint", "assignee", "due", "start", "end", "remaining")
+DEFAULT_GANTT_COLUMNS = ["status", "points", "sprint"]
+EXPORT_COLUMNS = ("epic", "sprint", "story_id", "title", "points", "hours", "status", "assignee")
+DEFAULT_EXPORT_COLUMNS = ["epic", "sprint", "story_id", "title", "points", "status", "assignee"]
+COLUMN_TITLES = {"story": "Story", "status": "Status", "points": "Points", "hours": "Hours", "sprint": "Sprint",
+                 "assignee": "Assignee", "due": "Due", "start": "Start", "end": "End", "remaining": "Remaining",
+                 "moved": "Moved", "epic": "Epic", "story_id": "Story ID", "title": "Title"}
+OLD_COLUMN_SETTINGS = ("status", "points", "sprint")
+
+
+def parse_column_list(value, setting, allowed, path):
+    """Return the column names of the gantt or export setting of [columns], or exit with an error."""
+    if (not isinstance(value, list) or not all(isinstance(name, str) for name in value)
+            or len(set(value)) != len(value)):
+        print(f"Error: '{setting}' in [columns] of {path} must be a list of different column names, "
+              f"got {value!r}", file=sys.stderr)
+        sys.exit(1)
+    unknown = [name for name in value if name not in allowed]
+    if unknown:
+        print(f"Error: '{setting}' in [columns] of {path} has unknown columns: {', '.join(unknown)}. "
+              f"Choose from {', '.join(allowed)}", file=sys.stderr)
+        sys.exit(1)
+    return list(value)
+
+
+def parse_columns(columns_raw, path):
+    """Return the [columns] of the configuration as {gantt, export, titles}.
+
+    gantt and export are the column names of the chart and of the exports, in their order. titles has
+    the title of every column. The old settings status, points and sprint, each a title or false, still
+    work: a title renames the column and false leaves it out of the chart.
+    """
+    if not isinstance(columns_raw, dict):
+        print(f"Error: [columns] in {path} must be a table", file=sys.stderr)
+        sys.exit(1)
+    unknown = set(columns_raw) - {"gantt", "export", "titles", *OLD_COLUMN_SETTINGS}
+    if unknown:
+        print(f"Error: [columns] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
+        sys.exit(1)
+    gantt = parse_column_list(columns_raw.get("gantt", DEFAULT_GANTT_COLUMNS), "gantt", GANTT_COLUMNS, path)
+    export = parse_column_list(columns_raw.get("export", DEFAULT_EXPORT_COLUMNS), "export", EXPORT_COLUMNS, path)
+    titles_raw = columns_raw.get("titles", {})
+    if not isinstance(titles_raw, dict):
+        print(f"Error: 'titles' in [columns] of {path} must be a table such as {{ points = \"Hours\" }}",
+              file=sys.stderr)
+        sys.exit(1)
+    titles = {}
+    for name, title in titles_raw.items():
+        if name not in COLUMN_TITLES:
+            print(f"Error: 'titles' in [columns] of {path} has an unknown column: {name}. "
+                  f"Choose from {', '.join(COLUMN_TITLES)}", file=sys.stderr)
+            sys.exit(1)
+        if not (isinstance(title, str) and title.strip()):
+            print(f"Error: the title of '{name}' in [columns] of {path} must be a text, got {title!r}",
+                  file=sys.stderr)
+            sys.exit(1)
+        titles[name] = title.strip()
+
+    old = {name: columns_raw[name] for name in OLD_COLUMN_SETTINGS if name in columns_raw}
+    for name, title in old.items():
+        if title is False:
+            gantt = [column for column in gantt if column != name]
+        elif isinstance(title, str) and title.strip():
+            titles.setdefault(name, title.strip())
+        else:
+            print(f"Error: '{name}' in [columns] of {path} must be a title such as \"{COLUMN_TITLES[name]}\", "
+                  f"or false to hide the column, got {title!r}", file=sys.stderr)
+            sys.exit(1)
+    if old:
+        renamed = ", ".join(f'{name} = "{titles[name]}"' for name, title in old.items() if title is not False)
+        print(f"Warning: status, points and sprint in [columns] of {path} are replaced by gantt and titles. "
+              f"Write instead:\n  gantt = {json.dumps(gantt)}" + (f"\n  titles = {{ {renamed} }}" if renamed else ""),
+              file=sys.stderr)
+    return {"gantt": gantt, "export": export, "titles": dict(COLUMN_TITLES, **titles)}
+
+
+DEFAULT_COLUMNS = parse_columns({}, "")
 
 
 def story_fields(start_date_field=None):
     """Return the Jira fields to fetch for a story to plan, with the Start date field when there is one."""
     fields = (f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,"
-              f"customfield_10016,duedate,created,issuetype,issuelinks")
+              f"customfield_10016,duedate,created,issuetype,issuelinks,timespent,aggregatetimespent,"
+              f"timeoriginalestimate")
     return f"{fields},{start_date_field}" if start_date_field else fields
 
 
-def fetch_stories_for_epic(epic_key, start_date_field=None):
-    """Fetch all stories belonging to an epic.
+def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES):
+    """Fetch all issues of the given issue types belonging to an epic.
 
     Tries next-gen (parent) first, falls back to classic (Epic Link).
     Returns list of issue dicts.
@@ -578,8 +757,8 @@ def fetch_stories_for_epic(epic_key, start_date_field=None):
     fields = story_fields(start_date_field)
 
     for jql in (
-        f"parent = {epic_key} AND issuetype = Story ORDER BY key ASC",
-        f'"Epic Link" = {epic_key} AND issuetype = Story ORDER BY key ASC',
+        f"parent = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC",
+        f'"Epic Link" = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC',
     ):
         issues = []
         next_page_token = None
@@ -661,11 +840,22 @@ def fetch_backlog_order(story_keys):
     return positions
 
 
-def fetch_finished_stories(start, end):
-    """Fetch the stories of the project that moved to a done status from start up to end (not included)."""
-    jql = (f'project = {JIRA_PROJECT} AND issuetype = Story AND statusCategory = Done '
+def issue_type_noun(name, count):
+    """Return a Jira issue type name as a lowercase noun for the count, such as "story", "stories" or "bugs"."""
+    noun = name.lower()
+    if count == 1:
+        return noun
+    if noun.endswith("y") and noun[-2:-1] not in ("a", "e", "i", "o", "u"):
+        return noun[:-1] + "ies"
+    return noun + ("es" if noun.endswith(("s", "x", "ch", "sh")) else "s")
+
+
+def fetch_finished_stories(start, end, issue_types=DEFAULT_ISSUE_TYPES):
+    """Fetch the issues of the given issue types that moved to a done status from start up to end (not included)."""
+    jql = (f'project = {JIRA_PROJECT} AND {issue_type_clause(issue_types)} AND statusCategory = Done '
            f'AND statusCategoryChangedDate >= "{start}" AND statusCategoryChangedDate < "{end}" ORDER BY key ASC')
-    fields = f"summary,assignee,statuscategorychangedate,{STORY_POINTS_FIELD},customfield_10016"
+    fields = (f"summary,assignee,issuetype,statuscategorychangedate,{STORY_POINTS_FIELD},customfield_10016,"
+              f"timeoriginalestimate")
     issues = []
     next_page_token = None
     while True:
@@ -680,15 +870,15 @@ def fetch_finished_stories(start, end):
     return issues
 
 
-def fetch_sprint_stories(include_open, include_future, start_date_field=None):
-    """Fetch the project's stories in open sprints, future sprints or both."""
+def fetch_sprint_stories(include_open, include_future, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES):
+    """Fetch the project's issues of the given issue types in open sprints, future sprints or both."""
     sprint_functions = []
     if include_open:
         sprint_functions.append("openSprints()")
     if include_future:
         sprint_functions.append("futureSprints()")
     sprint_clause = " OR ".join(f"sprint in {f}" for f in sprint_functions)
-    jql = f"project = {JIRA_PROJECT} AND issuetype = Story AND ({sprint_clause}) ORDER BY key ASC"
+    jql = f"project = {JIRA_PROJECT} AND {issue_type_clause(issue_types)} AND ({sprint_clause}) ORDER BY key ASC"
     fields = story_fields(start_date_field)
     issues = []
     next_page_token = None
@@ -994,15 +1184,17 @@ def epic_badges(fields, badges, field_names):
 
 
 def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
-    """Return {epic key: {key, name, space, start, due, badges}} for the given epics.
+    """Return {epic key: {key, name, space, start, due, badges, status, original_estimate}} for the given epics.
 
     space is the name of the Jira space (project) of the epic, and space_avatar the address of its
     avatar image, or "".
 
     start and due are YYYY-MM-DD strings, or "" when the epic has no such date in Jira.
     badges is the list from epic_badges for the [[badges]] of the configuration.
+    status is the name of the Jira status, or "". original_estimate is the Original estimate in hours,
+    or None when the epic has none.
     """
-    fields = ",".join(["summary", "duedate", "project"] + ([start_date_field] if start_date_field else [])
+    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate"] + ([start_date_field] if start_date_field else [])
                       + [badge["field"] for badge in badges])
     jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
@@ -1022,6 +1214,9 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                 "start": (f.get(start_date_field) or "")[:10] if start_date_field else "",
                 "due": (f.get("duedate") or "")[:10],
                 "badges": epic_badges(f, badges, field_names or {}),
+                "status": (f.get("status") or {}).get("name", ""),
+                "original_estimate": (f["timeoriginalestimate"] / 3600
+                                      if f.get("timeoriginalestimate") is not None else None),
             }
         next_page_token = data.get("nextPageToken")
         if not next_page_token:
@@ -1052,6 +1247,9 @@ def fetch_icon_images(urls):
     An icon that cannot be downloaded is left out, with a warning.
     """
     def download(url):
+        # An icon on the site address is fetched through the gateway too, when there is one
+        if url.startswith(JIRA_URL + "/"):
+            url = jira_api_url() + url[len(JIRA_URL):]
         try:
             resp = requests.get(url, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
             resp.raise_for_status()
@@ -1139,33 +1337,62 @@ def has_working_hours(availability):
     return sum(availability.get(d, 0) for d in ("mon", "tue", "wed", "thu", "fri")) > 0
 
 
-def plan_work(first_day, availability, hours):
-    """Plan hours of work for one person from first_day on.
+def day_start(d):
+    """Return the moment date d starts, at 00:00."""
+    return datetime.combine(d, time())
 
-    Returns (start, last day, day after the last day, hours left), or None if the person has no
-    working day left. Hours left is above 0 when the person leaves the team before the work is
-    done; the plan then ends on their last working day.
+
+def format_moment(moment):
+    """Return a moment as YYYY-MM-DD at 00:00, and as YYYY-MM-DD HH:MM at any other minute."""
+    moment = day_start(moment.date()) + timedelta(minutes=round((moment - day_start(moment.date())).seconds / 60))
+    return moment.strftime("%Y-%m-%d" if moment.time() == time() else "%Y-%m-%d %H:%M")
+
+
+def parse_moment(text):
+    """Return the moment of a YYYY-MM-DD or YYYY-MM-DD HH:MM text. A date without a time is at 00:00."""
+    return datetime.fromisoformat(text)
+
+
+def last_day(end):
+    """Return the last day of a bar from its end, the moment after its work (YYYY-MM-DD [HH:MM])."""
+    return (parse_moment(end) - timedelta(minutes=1)).date()
+
+
+def next_working_moment(moment, availability):
+    """Return the first moment from moment on where this member works, or None if there is no such moment."""
+    if moment.time() != time() and hours_on(moment.date(), availability) > 0:
+        return moment
+    day = next_working_day(moment.date() + timedelta(days=0 if moment.time() == time() else 1), availability)
+    return day_start(day) if day else None
+
+
+def plan_work(first_moment, availability, hours):
+    """Plans hours of work for one person from first_moment on, spreading each day's hours over that whole day.
+
+    Returns (start, end, hours left), or None without a working day; hours are left when the person leaves first.
     """
-    start = next_working_day(first_day, availability)
+    start = next_working_moment(first_moment, availability)
     if start is None:
         return None
-    end = start
+    moment = start
     remaining = hours
-    day = start
-    while remaining > 0:
-        day = next_working_day(day, availability)
-        if day is None:
-            break
-        remaining -= hours_on(day, availability)
-        end = day
-        day += timedelta(days=1)
-    return start, end, end + timedelta(days=1), max(remaining, 0)
+    while True:
+        day = moment.date()
+        day_hours = hours_on(day, availability)
+        left_today = day_hours * (1 - (moment - day_start(day)) / timedelta(days=1))
+        if remaining <= left_today:
+            return start, moment + timedelta(days=remaining / day_hours), 0
+        remaining -= left_today
+        next_moment = next_working_moment(day_start(day + timedelta(days=1)), availability)
+        if next_moment is None:
+            return start, day_start(day + timedelta(days=1)), remaining
+        moment = next_moment
 
 
 def pick_member(member_states, team, earliest, hours):
     """Return (name, plan) of the auto-assign member who finishes the work first.
 
-    member_states has the first free day of each member. A member who can finish the work wins
+    member_states has the first free moment of each member. A member who can finish the work wins
     over a member who leaves the team before it is done. If nobody can finish it, the member with
     the fewest hours left wins.
     """
@@ -1178,7 +1405,7 @@ def pick_member(member_states, team, earliest, hours):
     if not plans:
         print("Error: no team member with auto_assign has working days left in the plan", file=sys.stderr)
         sys.exit(1)
-    name = min(plans, key=lambda n: (plans[n][3], plans[n][1], plans[n][0]))
+    name = min(plans, key=lambda n: (plans[n][2], plans[n][1], plans[n][0]))
     return name, plans[name]
 
 
@@ -1221,20 +1448,23 @@ def topological_sort(keys, dependencies):
     return result
 
 
-def schedule_stories(config, story_data, ordered_keys, done_dates=None):
+def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None):
     """Schedule stories onto team members based on availability.
 
     ordered_keys is the merged, deduplicated list of story keys (epics first, then individual).
     done_dates is {story_key: (first day, last day)} for done stories with known dates. Those
     stories are placed on these days. Other done stories are placed at the start of the plan.
+    Open work starts at now at the earliest, the current time by default.
     Returns list of dicts with keys:
         key, title, epic, assignee, status, start, end
+    Start and end are moments as YYYY-MM-DD [HH:MM]; end is the moment the work is done.
     """
     done_dates = done_dates or {}
 
     # Plan the stories in groups, keeping the given order within a group:
     # done (so they don't inflate epic end dates), started, in the active sprint, the rest.
     # Started means at least the progress of work_starts_at in [statuses], or above 0 without it.
+    # With progress_from_time_spent, a story with hours logged has started too.
     def _group(key):
         if key not in story_data:
             return 3
@@ -1243,7 +1473,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         if progress >= 1.0:
             return 0
         started = (progress >= config.work_start_progress) if config.work_start_progress > 0 else (progress > 0)
-        if started:
+        if started or (config.progress_from_time_spent and get_time_spent_hours(fields) > 0):
             return 1
         if in_active_sprint(fields):
             return 2
@@ -1268,16 +1498,16 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         print(f"Note: {name} is not in [team], planning their stories on a standard week", file=sys.stderr)
         team[name] = dict(standard_week, auto_assign=False)
 
-    # member_states tracks the next available date per member
-    member_states = {}  # {name: first day the member is free}, only for members with working days left
+    member_states = {}  # {name: first moment the member is free}, only for members with working days left
     for name in team:
         if has_working_hours(team[name]):
-            first_day = next_working_day(config.start_date, team[name])
-            if first_day is not None:
-                member_states[name] = first_day
+            first_moment = next_working_moment(day_start(config.start_date), team[name])
+            if first_moment is not None:
+                member_states[name] = first_moment
 
     scheduled = []
-    story_end_dates = {}  # {story_key: end_date} for dependency resolution
+    story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
+    now = now or datetime.now()
 
     for story_key in ordered_keys:
         if story_key not in story_data:
@@ -1289,13 +1519,10 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         assignee_name = get_assignee(issue["fields"])
         sprint = get_sprint(issue["fields"])
 
-        # Check if story is fully done via status mapping
-        progress = config.statuses.get(status.lower(), 0)
         sp = get_story_points_numeric(issue["fields"])
-        if sp is not None:
-            total_hours = sp * config.velocity
-        else:
-            total_hours = config.default_hours
+        estimate = estimate_hours(issue["fields"], config.velocity, config.estimate_source)
+        total_hours = estimate if estimate is not None else config.default_hours
+        progress, from_time_spent = story_progress(issue["fields"], total_hours, config)
 
         # Scale down remaining hours by progress (done stories keep full estimate)
         hours = total_hours if progress >= 1.0 else total_hours * (1.0 - progress)
@@ -1305,37 +1532,40 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
         # or what its status says is left if that is less. Over the estimate, only its status says
         # what is left. The days it was parked in an earlier status don't count as worked.
         # The hours worked are counted on the week of the Jira assignee, or a standard week.
-        work_start = None
+        # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
         if progress < 1.0 and issue.get("_implementation_date"):
-            work_start = date.fromisoformat(issue["_implementation_date"])
             worked_week = team.get(assignee_name, standard_week)
-            worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else date.today(),
+            stretches = issue.get("_implementation_stretches", [])
+            worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else now.date(),
                                       worked_week)
-                         for start, end in issue.get("_implementation_stretches", []))
-            if total_hours - worked > 0:
+                         for start, end in stretches)
+            if any(not end for _, end in stretches):
+                # A story still in the implementation status has also used the part of today before now
+                worked += hours_on(now.date(), worked_week) * ((now - day_start(now.date())) / timedelta(days=1))
+            if total_hours - worked > 0 and not from_time_spent:
                 hours = min(hours, total_hours - worked)
 
         member = None
         auto_assigned = False
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
-            start_date, end_date = done_dates[story_key]
-            cursor = end_date + timedelta(days=1)
+            first_day, done_day = done_dates[story_key]
+            start_date, end_date = day_start(first_day), day_start(done_day + timedelta(days=1))
         else:
             # The story starts after its dependencies are finished, and an open story not in the past
-            earliest = config.start_date
+            earliest = day_start(config.start_date)
             for dep_key in config.dependencies.get(story_key, []):
                 if dep_key in story_end_dates:
                     earliest = max(earliest, story_end_dates[dep_key])
                 elif dep_key not in story_data:
                     print(f"Warning: dependency {dep_key} for {story_key} not in scheduled set, ignoring", file=sys.stderr)
             if progress < 1.0:
-                earliest = max(earliest, date.today())
+                earliest = max(earliest, now)
                 # Work that has not started yet waits for the Start date of the story in Jira,
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
                     try:
-                        earliest = max(earliest, date.fromisoformat(issue["_start_date"]))
+                        earliest = max(earliest, day_start(date.fromisoformat(issue["_start_date"])))
                     except ValueError:
                         print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
                               f"ignoring it", file=sys.stderr)
@@ -1365,23 +1595,25 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
                     else:
                         member = "Unassigned"
                         plan = plan_work(max(member_states[member], earliest), team[member], hours)
-                if plan[3] > 0:
-                    print(f"Warning: {story_key} does not fit before '{member}' leaves the team on {plan[1]}, "
-                          f"so its bar ends there", file=sys.stderr)
-            start_date, end_date, cursor, _ = plan
+                if plan[2] > 0:
+                    print(f"Warning: {story_key} does not fit before '{member}' leaves the team on "
+                          f"{last_day(format_moment(plan[1]))}, so its bar ends there", file=sys.stderr)
+            start_date, end_date, _ = plan
 
-            # The days already worked show in the past
-            if work_start and work_start < start_date:
-                start_date = work_start
+            if progress < 1.0 and hours < total_hours:
+                # The done part of a started story takes no capacity. It is drawn before the planned start of
+                # the remaining work, so the progress fill of the bar ends where the remaining work starts.
+                progress = 1.0 - hours / total_hours
+                start_date -= (end_date - start_date) * (progress / (1.0 - progress))
 
         if member is not None:
             # Only open stories take time from their member
-            free_from = next_working_day(cursor, team[member])
+            free_from = next_working_moment(end_date, team[member])
             if free_from is None:
                 del member_states[member]
             else:
                 member_states[member] = free_from
-        story_end_dates[story_key] = cursor
+        story_end_dates[story_key] = end_date
 
         scheduled.append({
             "key": story_key,
@@ -1402,10 +1634,14 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
             "issue_type_icon_url": (issue["fields"].get("issuetype") or {}).get("iconUrl", ""),
             "effort": 0 if progress >= 1.0 else hours,
             "total_hours": total_hours,
+            "progress": progress,
+            # The hours logged in Jira, when the progress comes from them
+            "time_spent": get_time_spent_hours(issue["fields"]) if from_time_spent else None,
             "points": sp,
-            "estimated": sp is not None,
-            "start": start_date.isoformat(),
-            "end": (end_date + timedelta(days=1)).isoformat(),
+            "hours_estimate": get_hours_estimate(issue["fields"]),
+            "estimated": estimate is not None,
+            "start": format_moment(start_date),
+            "end": format_moment(end_date),
         })
 
     return scheduled
@@ -1414,11 +1650,12 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None):
 def plan_snapshot(scheduled, status_map, run_date):
     """Return the plan of one run as a dict that can be stored as JSON.
 
-    Story "end" is the day after the last planned day, as in the scheduled stories.
+    Story "end" is the moment the work is done, as in the scheduled stories. Plans from before
+    moments were used have dates only, which are at 00:00, so their end is the day after the last day.
     """
     stories = []
     for s in scheduled:
-        progress = status_map.get(s["status"].lower(), 0)
+        progress = s.get("progress", status_map.get(s["status"].lower(), 0))
         stories.append({
             "key": s["key"],
             "title": s["title"],
@@ -1551,6 +1788,186 @@ def format_signed(value, unit):
     return f"{sign}{number}{unit}"
 
 
+def fetch_epic_worklog_hours(epic_keys):
+    """Return {epic key: {Monday: hours}} of all the worklogs on the given epics.
+
+    The hours of a worklog count in the week, as its Monday, of the day it started. All worklogs
+    count, whoever logged them. The epics are fetched PARALLEL_CALLS at a time. When a request
+    fails, this prints a warning and gives None for that epic, which then has no budget chart.
+    """
+    def fetch(epic_key):
+        hours = {}
+        start_at = 0
+        try:
+            while True:
+                data = jira_get(f"issue/{epic_key}/worklog", params={"startAt": start_at, "maxResults": 1000})
+                found = data.get("worklogs", [])
+                for worklog in found:
+                    day = date.fromisoformat(worklog["started"][:10])
+                    monday = day - timedelta(days=day.weekday())
+                    hours[monday] = hours.get(monday, 0.0) + worklog.get("timeSpentSeconds", 0) / 3600
+                start_at += len(found)
+                if not found or start_at >= data.get("total", 0):
+                    return hours
+        except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+            print(f"Warning: could not read the worklogs of epic {epic_key} ({e}), so it has no budget chart",
+                  file=sys.stderr)
+            return None
+
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        return dict(zip(epic_keys, pool.map(fetch, epic_keys)))
+
+
+def budget_series(epic, stories, done_days, worklog_hours, velocity, today, estimate_source="points"):
+    """Return the weekly Spent and EAC of an epic, for its budget chart.
+
+    epic is an entry of fetch_epics and stories are the Jira issues of the epic. done_days is
+    {story key: day it became done}, with the day of creation for a done story without a day.
+    worklog_hours is {Monday: hours} from fetch_epic_worklog_hours, and velocity the hours per story point.
+    The weeks run by Monday from the first week with booked hours up to the week of today, so an epic
+    without booked hours has no weeks and no chart. spent is the
+    cumulative worklog hours. The ETC of a week is the estimate in hours of the stories that exist and
+    are not done at the end of that week, from estimate_hours, and eac is spent plus ETC, or None before
+    the first week with an estimated story. unestimated lists the open stories without an estimate, which
+    count as 0.
+    """
+    def monday(day):
+        return day - timedelta(days=day.weekday())
+
+    created = {story["key"]: date.fromisoformat(story["fields"]["created"][:10]) for story in stories}
+    estimates = {story["key"]: estimate_hours(story["fields"], velocity, estimate_source) for story in stories}
+    unestimated = [key for key in created if estimates[key] is None and key not in done_days]
+    result = {"key": epic["key"], "name": epic["name"], "status": epic["status"],
+              "baseline": epic["original_estimate"], "weeks": [], "spent": [], "eac": [],
+              "unestimated": unestimated}
+    booked = [week for week, hours in worklog_hours.items() if hours > 0]
+    if not booked:
+        return result
+    weeks = []
+    week = min(booked)
+    while week <= monday(today):
+        weeks.append(week)
+        week += timedelta(days=7)
+
+    done = done_days
+    first_estimate = min((created[key] for key in estimates if estimates[key] is not None), default=None)
+    spent = 0.0
+    for week in weeks:
+        end = week + timedelta(days=6)
+        spent += worklog_hours.get(week, 0.0)
+        etc = sum(estimates[key] or 0 for key in created
+                  if created[key] <= end and not (key in done and done[key] <= end))
+        result["weeks"].append(week)
+        result["spent"].append(spent)
+        result["eac"].append(spent + etc if first_estimate is not None and end >= first_estimate else None)
+    return result
+
+
+def budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours, velocity, today,
+                       estimate_source="points"):
+    """Return the budget_series of each epic of stories_by_epic, {epic key: [stories]}, in that order.
+
+    worklog_hours is the result of fetch_epic_worklog_hours. An epic whose worklogs could not be read
+    (None) is left out, so it has no budget chart.
+    """
+    return [budget_series(epics_info[key], stories, done_days, worklog_hours[key], velocity, today, estimate_source)
+            for key, stories in stories_by_epic.items() if worklog_hours.get(key) is not None]
+
+
+def nice_ceiling(value):
+    """Return the smallest number of 1, 2 or 5 times a power of ten that is at least value (at least 1)."""
+    power = 1
+    while power * 10 < value:
+        power *= 10
+    return next(factor * power for factor in (1, 2, 5, 10) if factor * power >= value)
+
+
+def budget_html(series, active_statuses):
+    """Return the HTML of the budget section: a small line chart per epic with Baseline, Spent and EAC.
+
+    series is the list of budget_series results and active_statuses the lowercase statuses whose cards
+    are shown while "Show done stories" is off (data-active="1"). Returns "" when no series has weeks.
+    Each week has an invisible full-height rectangle with a title, which shows the three values on hover.
+    """
+    width, height = 300, 170
+    left, right, top, bottom = 38, 8, 8, 24
+
+    def hours(value):
+        return "\u2013" if value is None else f"{value:.0f} h"
+
+    cards = []
+    for item in series:
+        weeks = item["weeks"]
+        if not weeks:
+            continue
+        baseline = item["baseline"]
+        top_value = max([baseline or 0] + list(item["spent"]) + [v for v in item["eac"] if v is not None])
+        y_max = 4 * nice_ceiling(top_value * 1.1 / 4)
+        plot_width, plot_height = width - left - right, height - top - bottom
+        step = plot_width / len(weeks)
+
+        def x_of(index):
+            return left + step * (index + 0.5)
+
+        def y_of(value):
+            return top + plot_height * (1 - value / y_max)
+
+        parts = [f'<svg class="budget-svg" viewBox="0 0 {width} {height}" role="img" '
+                 f'aria-label="Budget of {html.escape(item["name"])}">']
+        for tick in range(5):
+            value = y_max * tick // 4
+            parts.append(f'<line class="grid" x1="{left}" y1="{y_of(value):.1f}" x2="{width - right}" '
+                         f'y2="{y_of(value):.1f}"/>')
+            parts.append(f'<text class="axis" x="{left - 4}" y="{y_of(value) + 3:.1f}" '
+                         f'text-anchor="end">{value:.0f}</text>')
+        label_every = -(-len(weeks) // 8)
+        for index, week in enumerate(weeks):
+            if index % label_every == 0:
+                parts.append(f'<text class="axis" x="{x_of(index):.1f}" y="{height - 8}" '
+                             f'text-anchor="middle">W{week.isocalendar()[1]:02d}</text>')
+        if baseline is not None:
+            parts.append(f'<line class="budget-baseline" x1="{left}" y1="{y_of(baseline):.1f}" '
+                         f'x2="{width - right}" y2="{y_of(baseline):.1f}"/>')
+        parts.append(f'<line class="budget-now" x1="{x_of(len(weeks) - 1):.1f}" y1="{top}" '
+                     f'x2="{x_of(len(weeks) - 1):.1f}" y2="{top + plot_height}"/>')
+        spent_points = [(x_of(i), y_of(v)) for i, v in enumerate(item["spent"])]
+        eac_points = [(x_of(i), y_of(v)) for i, v in enumerate(item["eac"]) if v is not None]
+        for name, points in (("spent", spent_points), ("eac", eac_points)):
+            joined = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+            parts.append(f'<polyline class="budget-{name}" points="{joined}"/>')
+        # Spent has round dots and EAC square ones, so the lines differ by more than color
+        parts.extend(f'<circle class="budget-spent-dot" cx="{x:.1f}" cy="{y:.1f}" r="3"/>' for x, y in spent_points)
+        parts.extend(f'<rect class="budget-eac-dot" x="{x - 3:.1f}" y="{y - 3:.1f}" width="6" height="6"/>'
+                     for x, y in eac_points)
+        for index, week in enumerate(weeks):
+            iso_year, iso_week, _ = week.isocalendar()
+            parts.append(f'<rect class="budget-hover" x="{x_of(index) - step / 2:.1f}" y="{top}" '
+                         f'width="{step:.1f}" height="{plot_height}"><title>W{iso_week:02d}-{iso_year}: '
+                         f'Baseline {hours(baseline)}, Spent {hours(item["spent"][index])}, '
+                         f'EAC {hours(item["eac"][index])}</title></rect>')
+        parts.append("</svg>")
+
+        active = "1" if item["status"].lower() in active_statuses else "0"
+        summary = (f'Baseline {hours(baseline)} \u00b7 Spent {hours(item["spent"][-1])} \u00b7 '
+                   f'EAC {hours(item["eac"][-1])}')
+        cards.append(f'<div class="budget-card" data-active="{active}">'
+                     f'<div class="budget-title">{html.escape(item["name"])} '
+                     f'<span class="budget-key">{html.escape(item["key"])}</span></div>'
+                     f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
+    if not cards:
+        return ""
+    legend = ('<div class="budget-legend">'
+              '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
+              '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
+              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></div>')
+    return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
+
+
+def below_chart_html(trend, budget, visuals):
+    """Return the trend chart and the budget section, each when its visuals setting is on."""
+    return (trend if visuals["show_trend"] else "") + (budget if visuals["show_budget"] else "")
+
+
 def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spaces=None,
                workdays=DEFAULT_WORKDAYS):
     """Return the HTML of a milestone trend chart: the planned end of each epic at each run.
@@ -1575,10 +1992,9 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         run = date.fromisoformat(snap["date"])
         for epic, (_, end) in epic_spans(snap["stories"]).items():
             if epic in series:
-                series[epic].append((run, date.fromisoformat(end) - timedelta(days=1)))
+                series[epic].append((run, last_day(end)))
         if snap["stories"]:
-            last = max(s["end"] for s in snap["stories"])
-            whole_plan.append((run, date.fromisoformat(last) - timedelta(days=1)))
+            whole_plan.append((run, max(last_day(s["end"]) for s in snap["stories"])))
     series = {epic: points for epic, points in series.items() if points}
 
     runs = [date.fromisoformat(s["date"]) for s in snapshots]
@@ -1713,7 +2129,7 @@ def plan_history(snapshots, today):
     """Return the snapshots before today, newest first, for the plan comparison in the chart.
 
     Each is {"date", "stories": {key: [start, end, progress, total hours, remaining hours, status]}},
-    with end the day after the last planned day.
+    with end the moment the work is done.
     """
     plans = []
     for snap in snapshots:
@@ -1814,7 +2230,8 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
-                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS):
+                     keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
+                     columns=None, budget=(), budget_statuses=("in development",)):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -1833,6 +2250,10 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     Jira rank, instead of being sorted by start date. Done stories still come first.
     visuals is the [visuals] of the configuration, from parse_visuals.
     team is the [team] of the configuration. The days off of its members are marked in the date header.
+    The today marker is at now, the current time by default.
+    With show_age, open stories show the days since they were created in a badge.
+    columns is the [columns] of the configuration, from parse_columns.
+    budget is the list of budget_series, one per charted epic.
     """
     # Assign colors to epics
     epics_seen = []
@@ -1844,7 +2265,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 
     def story_sort_key(s):
         epic_order = epics_seen.index(s["epic"])
-        done = 0 if status_map.get(s["status"].lower(), 0) >= 1.0 else 1
+        done = 0 if s.get("progress", status_map.get(s["status"].lower(), 0)) >= 1.0 else 1
         if keep_story_order:
             return (epic_order, done, given_position[id(s)])
         return (epic_order, done, s["start"], s["key"])
@@ -1969,7 +2390,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         epic_effort = sum(s.get("effort", 0) for s in epic_stories)
         effort_str = f"{epic_effort:.0f}h" if epic_effort == int(epic_effort) else f"{epic_effort:.1f}h"
         # The total is partly a guess when an open story in the epic has no estimate
-        epic_unestimated = any(not st.get("estimated", True) and status_map.get(st["status"].lower(), 0) < 1.0
+        epic_unestimated = any(not st.get("estimated", True)
+                               and st.get("progress", status_map.get(st["status"].lower(), 0)) < 1.0
                                for st in epic_stories)
         if epic_unestimated:
             effort_str += "?"
@@ -1978,14 +2400,14 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         total_weight = 0
         weighted_progress = 0
         for s in epic_stories:
-            status = s["status"].lower()
-            progress = status_map.get(status, 0)
+            progress = s.get("progress", status_map.get(s["status"].lower(), 0))
             weight = s.get("total_hours", 1)
             weighted_progress += progress * weight
             total_weight += weight
         epic_progress = weighted_progress / total_weight if total_weight > 0 else 0
 
         epic_points = sum(s.get("points") or 0 for s in epic_stories)
+        epic_hours_estimate = sum(s.get("hours_estimate") or 0 for s in epic_stories)
 
         tasks.append({
             "id": task_id,
@@ -1993,6 +2415,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "start_date": epic_start,
             "end_date": epic_end,
             "points": format_points(epic_points) if epic_points else "",
+            "hours_estimate": format_hours(epic_hours_estimate) if epic_hours_estimate else "",
+            "hours_estimate_value": epic_hours_estimate,
             "effort": effort_str,
             "status": "",
             "color": epic_color_map[epic_name],
@@ -2022,9 +2446,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         space_task["end_date"] = max(t["end_date"] for t in epics)
         hours = sum(t.get("hours", 0) for t in epics)
         points = sum(t.get("points_value", 0) for t in epics)
+        hours_estimate = sum(t.get("hours_estimate_value", 0) for t in epics)
         unestimated = any(t.get("unestimated") for t in epics)
         space_task["effort"] = (f"{hours:.0f}h" if hours == int(hours) else f"{hours:.1f}h") + ("?" if unestimated else "")
         space_task["points"] = format_points(points) if points else ""
+        space_task["hours_estimate"] = format_hours(hours_estimate) if hours_estimate else ""
         space_task["unestimated"] = unestimated
 
     # Create story tasks as children of their epic
@@ -2033,12 +2459,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         task_id += 1
         story_key_to_task_id[s["key"]] = task_id
         status = s["status"].lower()
-        if status in status_map:
-            progress = status_map[status]
-        else:
-            progress = 0
-            if status:
-                unknown_statuses.add(s["status"])
+        if status not in status_map and status:
+            unknown_statuses.add(s["status"])
+        progress = s.get("progress", status_map.get(status, 0))
 
         effort = s.get("effort", 0)
         effort_str = f"{effort:.0f}h" if effort == int(effort) else f"{effort:.1f}h"
@@ -2057,6 +2480,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "progress": progress,
             "points": format_points(s.get("points")),
             "points_value": s.get("points") or 0,
+            "hours_estimate": format_hours(s["hours_estimate"]) if s.get("hours_estimate") is not None else "",
             "hours": effort,
             "sprint": sprint_number(s.get("sprint", "")),
             "sprint_name": s.get("sprint", ""),
@@ -2069,7 +2493,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "jira_start_date": s.get("start_date", ""),
             "created": s.get("created", ""),
             # Days since the story was created, only for open stories: a done story stops ageing
-            "age_days": story_age_days(s.get("created", "")) if progress < 1.0 else None,
+            "age_days": story_age_days(s.get("created", "")) if progress < 1.0 and show_age else None,
             "implementation_date": s.get("implementation_date", ""),
             "implementation_status": s.get("implementation_status", ""),
             # Working days in the implementation status or a later one, only for open stories
@@ -2080,6 +2504,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "implementation_parked": len(s.get("implementation_stretches", [])) > 1,
             # The estimate in working days of 8 hours, to compare with the days in implementation
             "estimate_days": round(s.get("total_hours", 0) / HOURS_PER_DAY, 1),
+            "time_spent": s.get("time_spent"),
             "icon": issue_type_icon(s.get("issue_type", "")),
             "icon_url": s.get("issue_type_icon_url", ""),
             "unestimated": unestimated,
@@ -2146,6 +2571,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     for name in sorted(unknown_statuses):
         print(f"Warning: status '{name}' not in [statuses], using 0% progress", file=sys.stderr)
 
+    # The chart reads every bar date with a time, also those of plans from before bars had times
+    for task in tasks:
+        for field in ("start_date", "end_date"):
+            if task.get(field):
+                task[field] = parse_moment(task[field]).strftime("%Y-%m-%d %H:%M")
     tasks_json = json.dumps(tasks, indent=2)
     links_json = json.dumps(links, indent=2)
     holidays_json = json.dumps(sorted(d.isoformat() for d in holidays))
@@ -2154,12 +2584,19 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 if header_visuals["enable_vacation_banners"] else [])
     days_off_json = json.dumps(days_off, separators=(",", ":"))
     holiday_icon_json = json.dumps(header_visuals["holiday_icon"])
+    moved_rounding_json = json.dumps(header_visuals["moved_rounding"])
+    # The titles are HTML in the header of the table
+    columns = columns or DEFAULT_COLUMNS
+    column_titles_json = json.dumps({name: html.escape(title) for name, title in columns["titles"].items()})
+    column_order_json = json.dumps(columns["gantt"])
     # The workdays as numbers of JavaScript's Date.getDay(), where Sunday is 0
     workdays_json = json.dumps([(DAY_KEYS.index(day) + 1) % 7 for day in workdays])
     icon_images_json = json.dumps(icon_images or {})
     plans_json = json.dumps(plan_history(snapshots, date.today()), separators=(",", ":"))
+    now_json = json.dumps(format_moment(now or datetime.now()))
     compare_date_json = json.dumps(compare_date)
     trend = trend_html(list(snapshots), epic_color_map, set(holidays), compare_date, epic_spaces, workdays)
+    below_chart = below_chart_html(trend, budget_html(budget, budget_statuses), visuals or DEFAULT_VISUALS)
 
     # The outline of a story or epic that ends after its due date, blinking or not
     visuals = visuals or DEFAULT_VISUALS
@@ -2388,7 +2825,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
-    transform: rotate(45deg); pointer-events: none; z-index: 2; }}
+    transform: rotate(45deg); z-index: 2; }}
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
   .baseline-bar {{ position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
     background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }}
@@ -2422,6 +2859,35 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }}
   #trend tr.whole-plan-row td {{ font-weight: 700; }}
+  #budget {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
+  #budget[hidden] {{ display: none; }}
+  #budget h3 {{ margin: 4px 0 8px; }}
+  .budget-legend {{ margin: 8px 0; font-size: 13px; }}
+  .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
+  .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
+  .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
+  .budget-legend .swatch.circle::after {{ border-radius: 50%; }}
+  .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
+  .budget-legend .swatch.spent, .budget-legend .swatch.spent::after {{ border-color: #2a78d6; background: #2a78d6; }}
+  .budget-legend .swatch.eac, .budget-legend .swatch.eac::after {{ border-color: #eb6834; background: #eb6834; }}
+  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }}
+  .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
+  .budget-card[hidden] {{ display: none; }}
+  .budget-title {{ font-weight: 700; }}
+  .budget-key {{ font-weight: 400; color: #666; font-size: 12px; }}
+  .budget-summary {{ font-size: 12px; color: #555; margin: 2px 0 4px; }}
+  .budget-svg {{ width: 100%; height: auto; display: block; }}
+  .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
+  .budget-svg .axis {{ font-size: 10px; fill: #666; }}
+  .budget-svg polyline {{ fill: none; stroke-width: 2; }}
+  .budget-svg .budget-baseline {{ stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }}
+  .budget-svg .budget-now {{ stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }}
+  .budget-svg .budget-spent {{ stroke: #2a78d6; }}
+  .budget-svg .budget-spent-dot {{ fill: #2a78d6; }}
+  .budget-svg .budget-eac {{ stroke: #eb6834; }}
+  .budget-svg .budget-eac-dot {{ fill: #eb6834; }}
+  .budget-svg .budget-hover {{ fill: transparent; }}
+  .budget-svg .budget-hover:hover {{ fill: rgba(0, 0, 0, 0.05); }}
   .type-icon {{ margin-right: 5px; }}
   img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
   .tree-buttons {{ margin-left: 12px; }}
@@ -2449,7 +2915,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
-  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the current day">Today</button>
+  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
   <div id="search-wrap">
     <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
     <span id="search-count"></span>
@@ -2466,8 +2932,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   <div>Fetching the stories from Jira…</div>
 </div>
 <script>
-// The refresh button works only when the page comes from "jira_smurf.py serve", not from a file
-if (location.protocol.startsWith("http")) {{
+// The refresh button works only on the page of "jira_smurf.py serve", which runs on this computer
+if (location.protocol.startsWith("http") && ["localhost", "127.0.0.1"].includes(location.hostname)) {{
   document.getElementById("refresh-button").hidden = false;
 }}
 // The error of a failed refresh. For an HTML page, the message is its title and the detail its text.
@@ -2514,7 +2980,7 @@ function refreshChart() {{
 </script>
 <div id="gantt_here"></div>
 <div id="changes-summary" hidden></div>
-{trend}
+{below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
 <script>
 gantt.plugins({{ marker: true }});
@@ -2525,27 +2991,41 @@ function signed(value, unit) {{
   var number = Math.round(Math.abs(value) * 10) / 10;
   return (value > 0 ? "+" : "\u2212") + number + unit;
 }}
+var MOVED_ROUNDING = {moved_rounding_json};  // the Moved column rounds to a multiple of this many working days
 // "NEW" for a story that is not in the baseline, or the working days its end date moved.
 function movedText(task) {{
   if (!showChanges) return "";
   if (task.is_new) return "<span class='delta-up'>NEW</span>";
-  if (!task.moved_days) return "";
-  var cls = task.moved_days > 0 ? "delta-up" : "delta-down";
-  return "<span class='" + cls + "'>" + signed(task.moved_days, "d") + "</span>";
+  var moved = Math.round((task.moved_days || 0) / MOVED_ROUNDING) * MOVED_ROUNDING;
+  if (!moved) return "";
+  var cls = moved > 0 ? "delta-up" : "delta-down";
+  return "<span class='" + cls + "'>" + signed(moved, "d") + "</span>";
 }}
 // The plans before today, newest first: {{date, stories: {{key: [start, end, progress, total hours,
-// remaining hours, status]}}}}. End is the day after the last planned day.
+// remaining hours, status]}}}}. End is the moment the work is done. A date without a time is at 00:00.
 var earlierPlans = {plans_json};
+var nowMoment = parseMoment({now_json});  // the moment the chart was made, where open work starts
 var defaultComparePlan = {compare_date_json};  // the plan of --since, used when the address names none
 var comparePlan = null;  // the plan picked in the Compare with plan list
+// The working days from one moment to another, to one decimal: a part of a day counts as that part
 function workingDaysBetween(from, to) {{
   var sign = 1;
   if (to < from) {{ var t = from; from = to; to = t; sign = -1; }}
   var days = 0;
-  for (var d = new Date(from); d < to; d = gantt.date.add(d, 1, "day")) {{
-    if (WORKDAYS.has(d.getDay()) && !holidays.has(dayKey(d))) days++;
+  for (var d = gantt.date.day_start(new Date(from)); d < to; d = gantt.date.add(d, 1, "day")) {{
+    if (!WORKDAYS.has(d.getDay()) || holidays.has(dayKey(d))) continue;
+    var next = gantt.date.add(d, 1, "day");
+    days += (Math.min(to, next) - Math.max(from, d)) / (next - d);
   }}
-  return sign * days;
+  return sign * Math.round(days * 10) / 10;
+}}
+// The moment of a YYYY-MM-DD or YYYY-MM-DD HH:MM text. A date without a time is at 00:00.
+function parseMoment(text) {{
+  return gantt.date.str_to_date("%Y-%m-%d %H:%i")(text.length > 10 ? text : text + " 00:00");
+}}
+// The last day of a bar that ends at the moment end
+function lastDayOf(end) {{
+  return gantt.date.day_start(new Date(end.getTime() - 60 * 1000));
 }}
 function formatHours(hours) {{
   return Math.round(hours * 10) / 10 + "h";
@@ -2560,7 +3040,7 @@ function planOnOrBefore(day) {{
 function applyComparison() {{
   var plan = comparePlan;
   showChanges = !!plan;
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   var today = dayKey(new Date());
   var fields = ["is_new", "base_start", "base_end", "base_open", "base_total", "hours_delta", "moved_days", "late",
                 "in_compare"];
@@ -2635,17 +3115,21 @@ function applyComparison() {{
 // planned, not where its done stories were. Call it after the filters set the dates of the bars.
 function compareGroups() {{
   if (!comparePlan) return;
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   function span(task, children, isShown) {{
     delete task.base_start;
     delete task.base_end;
     delete task.moved_days;
+    var end = null;
     children.forEach(function(child) {{
-      if (!child.base_start || !isShown(child)) return;
+      // An epic without stories is not planned and is not in a stored plan, so it counts in neither end
+      if (!isShown(child) || child.roadmap) return;
+      if (!end || child.end_date > end) end = child.end_date;
+      if (!child.base_start) return;
       if (!task.base_start || child.base_start < task.base_start) task.base_start = child.base_start;
       if (!task.base_end || child.base_end > task.base_end) task.base_end = child.base_end;
     }});
-    if (task.base_end) task.moved_days = workingDaysBetween(parse(task.base_end), task.end_date);
+    if (task.base_end && end) task.moved_days = workingDaysBetween(parse(task.base_end), end);
   }}
   function children(task) {{
     return gantt.getChildren(task.id).map(function(id) {{ return gantt.getTask(id); }});
@@ -2663,7 +3147,7 @@ function showChangesSummary(plan, s) {{
   var box = document.getElementById("changes-summary");
   box.hidden = !plan;
   if (!plan) {{ box.innerHTML = ""; return; }}
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   function escape(text) {{
     return String(text).replace(/[&<>"']/g, function(c) {{
       return {{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}}[c];
@@ -2695,8 +3179,8 @@ function showChangesSummary(plan, s) {{
   var endLine = "";
   if (baseEnd && s.end) {{
     var moved = workingDaysBetween(parse(baseEnd), s.end);
-    endLine = "<p>The plan end moved from <b>" + lastDay(gantt.date.add(parse(baseEnd), -1, "day")) + "</b> to <b>" +
-      lastDay(gantt.date.add(s.end, -1, "day")) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
+    endLine = "<p>The plan end moved from <b>" + lastDay(lastDayOf(parse(baseEnd))) + "</b> to <b>" +
+      lastDay(lastDayOf(s.end)) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
       ").</p>";
   }}
   box.innerHTML = "<h3>Changes since the plan of " + plan.date + "</h3>" + endLine +
@@ -2741,12 +3225,46 @@ function onComparePlanChange() {{
   applyComparison();
   applyFilters();
 }}
-gantt.config.date_format = "%Y-%m-%d";
+gantt.config.date_format = "%Y-%m-%d %H:%i";
+// Bars start and end at any minute, so dhtmlx must not round them to whole days
+gantt.config.duration_unit = "minute";
 gantt.config.readonly = true;
 gantt.config.grid_resize = true;
+// The titles of all columns, and the columns after the Story column in their order, from [columns]
+var columnTitles = {column_titles_json};
+var columnOrder = {column_order_json};
+var shortDate = gantt.date.date_to_str("%d %M");
+var columnDefs = {{
+  status: {{name: "status", align: "left", width: 120}},
+  points: {{name: "points", align: "center", width: 70,
+    template: function(task) {{
+      if (!task.points) return "";
+      // Orange like the impl badge when the story is longer in implementation than its estimate
+      var over = task.implementation_days != null && task.implementation_days > task.estimate_days;
+      return "<span class='points-badge" + (over ? " points-over" : "") + "'>" + task.points + "</span>";
+    }} }},
+  hours: {{name: "hours_estimate", align: "center", width: 70,
+    template: function(task) {{ return task.hours_estimate || ""; }} }},
+  sprint: {{name: "sprint", align: "center", width: 70,
+    template: function(task) {{
+      return task.sprint ? "<span title='" + task.sprint_name.replace(/'/g, "&#39;") + "'>" + task.sprint + "</span>" : "";
+    }} }},
+  assignee: {{name: "assignee", align: "left", width: 120,
+    template: function(task) {{ return task.story_key && task.assignee ? escapeText(task.assignee) : ""; }} }},
+  due: {{name: "due_date", align: "center", width: 80,
+    template: function(task) {{
+      return task.due_date ? shortDate(gantt.date.str_to_date("%Y-%m-%d")(task.due_date)) : "";
+    }} }},
+  start: {{name: "start", align: "center", width: 80,
+    template: function(task) {{ return task.start_date && !task.no_bar ? shortDate(task.start_date) : ""; }} }},
+  end: {{name: "end", align: "center", width: 80,
+    template: function(task) {{ return task.end_date && !task.no_bar ? shortDate(lastDayOf(task.end_date)) : ""; }} }},
+  remaining: {{name: "remaining", align: "center", width: 80,
+    template: function(task) {{ return task.effort || ""; }} }}
+}};
 gantt.config.columns = [
   {{name: "text", width: 400, tree: true, resize: true,
-    label: "Story <span class='tree-buttons'>" +
+    label: columnTitles.story + " <span class='tree-buttons'>" +
       "<button onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
       "<button onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
     template: function(task) {{
@@ -2756,31 +3274,26 @@ gantt.config.columns = [
       // The badges come before the name, so a long name does not hide them
       return icon + (task.badges_html || "") +
         "<span>" + task.text + "</span>";
-    }} }},
-  {{name: "status", label: "Status", align: "left", width: 120, resize: true}},
-  {{name: "points", label: "Points", align: "center", width: 70, resize: true,
-    template: function(task) {{
-      if (!task.points) return "";
-      // Orange like the impl badge when the story is longer in implementation than its estimate
-      var over = task.implementation_days != null && task.implementation_days > task.estimate_days;
-      return "<span class='points-badge" + (over ? " points-over" : "") + "'>" + task.points + "</span>";
-    }} }},
-  {{name: "sprint", label: "Sprint", align: "center", width: 70, resize: true,
-    template: function(task) {{
-      return task.sprint ? "<span title='" + task.sprint_name.replace(/'/g, "&#39;") + "'>" + task.sprint + "</span>" : "";
     }} }}
-];
+].concat(columnOrder.map(function(key) {{
+  return Object.assign({{label: columnTitles[key], resize: true}}, columnDefs[key]);
+}}));
 // Shown while a plan is compared
-var movedColumn = {{name: "moved", label: "Moved", align: "center", width: 70, resize: true, template: movedText}};
+var movedColumn = {{name: "moved", label: columnTitles.moved, align: "center", width: 70, resize: true,
+                   template: movedText}};
 gantt.templates.tooltip_text = function(start, end, task) {{
   if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
-  var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(gantt.date.add(end, -1, "day"));
+  var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
   if (task.unestimated) {{
     text += task.type === "project" || gantt.hasChild(task.id)
       ? "<br/>Some stories have no estimate in Jira, so the default hours are used for them"
       : "<br/>No estimate in Jira, so the default hours are used";
+  }}
+  if (task.time_spent) {{
+    text += "<br/>Time spent in Jira: " + formatHours(task.time_spent) + " of " + formatHours(task.total_hours) +
+      ", so " + Math.round(task.progress * 100) + "% done";
   }}
   if (task.jira_start_date) {{
     text += "<br/>Start date in Jira: " + fmt(gantt.date.str_to_date("%Y-%m-%d")(task.jira_start_date));
@@ -2794,8 +3307,8 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   if (task.is_new) text += "<br/>New since the plan of " + since;
   if (task.removed && task.parent) text += "<br/>In the plan of " + since + ", no longer in the plan";
   if (task.base_start) {{
-    var parse = gantt.date.str_to_date("%Y-%m-%d");
-    var baseEnd = gantt.date.add(parse(task.base_end), -1, "day");
+    var parse = parseMoment;
+    var baseEnd = lastDayOf(parse(task.base_end));
     text += "<br/>Plan of " + since + ": " + fmt(parse(task.base_start)) + " – " + fmt(baseEnd);
     if (task.moved_days) {{
       text += " (<span class='" + (task.moved_days > 0 ? "delta-up" : "delta-down") + "'>" +
@@ -3194,6 +3707,15 @@ function buildMemberFilter() {{
 }}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
+  var budgetBlock = document.getElementById("budget");
+  if (budgetBlock) {{
+    var shownCards = 0;
+    budgetBlock.querySelectorAll(".budget-card").forEach(function(card) {{
+      card.hidden = hideDone && card.dataset.active !== "1";
+      if (!card.hidden) shownCards++;
+    }});
+    budgetBlock.hidden = shownCards === 0;
+  }}
   document.getElementById("member-clear").style.display = Object.keys(selectedMembers).length ? "" : "none";
   // The epics first, as a space takes its dates from them
   gantt.eachTask(function(task) {{
@@ -3252,18 +3774,22 @@ function shownDates() {{
 }}
 // Scrolls the timeline so that the current day is in the middle, and grows the timeline when it does not reach that day.
 function scrollToToday() {{
-  var today = gantt.date.day_start(new Date());
-  var halfView = gantt.$task.offsetWidth / 2;
-  // A timeline that does not reach the current day grows to half a view past it, so the day can scroll to the middle
+  var today = gantt.date.day_start(nowMoment);
+  // The marker goes at a quarter of the view from the left, so most of the view shows the future
+  var before = gantt.$task.offsetWidth / 4;
+  var after = gantt.$task.offsetWidth - before;
+  // A timeline that does not reach the marker grows past it, so the marker can scroll to that place
   if (today < gantt.config.start_date || today >= gantt.config.end_date) {{
     var dayWidth = gantt.posFromDate(gantt.date.add(gantt.config.start_date, 1, "day")) -
       gantt.posFromDate(gantt.config.start_date);
-    var margin = Math.ceil(halfView / dayWidth);
-    if (today < gantt.config.start_date) gantt.config.start_date = gantt.date.add(today, -margin, "day");
-    else gantt.config.end_date = gantt.date.add(today, margin + 1, "day");
+    if (today < gantt.config.start_date) {{
+      gantt.config.start_date = gantt.date.add(today, -Math.ceil(before / dayWidth), "day");
+    }} else {{
+      gantt.config.end_date = gantt.date.add(today, Math.ceil(after / dayWidth) + 1, "day");
+    }}
     gantt.render();
   }}
-  gantt.scrollTo(Math.max(0, gantt.posFromDate(today) - halfView), null);
+  gantt.scrollTo(Math.max(0, gantt.posFromDate(nowMoment) - before), null);
 }}
 function zoomToFit() {{
   var project = shownDates();
@@ -3450,7 +3976,7 @@ gantt.templates.rightside_text = function(start, end, task) {{
       task.implementation_days + "/" + task.estimate_days + "d</span>";
   }}
   // end is the day after the last day of the bar, as in the info popup
-  parts.push(gantt.date.date_to_str("%d %M")(gantt.date.add(end, -1, "day")));
+  parts.push(gantt.date.date_to_str("%d %M")(lastDayOf(end)));
   return "<span style='font-size:11px;color:#666;'>" + parts.join(" \u2022 ") + "</span>";
 }};
 var holidays = new Set({holidays_json});
@@ -3473,7 +3999,7 @@ function drawBaselineBars() {{
   }}
   layer.innerHTML = "";
   if (!showChanges) return;
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var parse = parseMoment;
   gantt.eachTask(function(task) {{
     if (!task.base_start || task.no_bar || !gantt.isTaskVisible(task.id)) return;
     var pos = gantt.getTaskPosition(task, parse(task.base_start), parse(task.base_end));
@@ -3507,6 +4033,7 @@ function drawDueMarkers() {{
     var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
     var marker = document.createElement("div");
     marker.className = "due-marker";
+    marker.title = "Due " + task.due_date;
     // The marker is 12px wide with its border, so move it back by half of that
     marker.style.left = Math.round(pos.left - 6) + "px";
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
@@ -3527,7 +4054,8 @@ function fitHeight() {{
 gantt.attachEvent("onDataRender", fitHeight);
 window.addEventListener("resize", fitHeight);
 gantt.init("gantt_here");
-gantt.addMarker({{ start_date: new Date(), css: "today-marker", text: "Today" }});
+// The plan starts open work at the moment the chart was made, so the marker is there too
+gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
 (function() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
@@ -3677,6 +4205,177 @@ def discover_fields():
     print("Set JIRA_STORY_POINTS_FIELD in .env to the field name that contains your story points.", file=sys.stderr)
 
 
+STORY_POINTS_FIELD_NAMES = ("story points", "story point estimate")
+SPRINT_FIELD_TYPE = "com.pyxis.greenhopper.jira:gh-sprint"  # the schema type of the sprint field of Jira Software
+TEAM_LOOKBACK_DAYS = 90
+STATUS_CATEGORY_PROGRESS = {"new": 0, "done": 100}  # any other Jira status category is 50% done
+
+
+def search_all_issues(jql, fields):
+    """Return all issues that match the JQL query, with the given fields."""
+    issues = []
+    next_page_token = None
+    while True:
+        params = {"jql": jql, "fields": fields, "maxResults": PAGE_SIZE}
+        if next_page_token:
+            params["nextPageToken"] = next_page_token
+        data = jira_get("search/jql", params=params)
+        issues.extend(data["issues"])
+        next_page_token = data.get("nextPageToken")
+        if not next_page_token:
+            return issues
+
+
+def fetch_recent_assignees(days=TEAM_LOOKBACK_DAYS):
+    """Return the display names of the active people assigned to issues of the project updated in the last days."""
+    jql = f"project = {JIRA_PROJECT} AND assignee is not EMPTY AND updated >= -{days}d ORDER BY key ASC"
+    names = set()
+    for issue in search_all_issues(jql, "assignee"):
+        assignee = issue["fields"].get("assignee") or {}
+        # App accounts, such as automation bots, are not team members
+        if (assignee.get("displayName") and assignee.get("active", True)
+                and assignee.get("accountType", "atlassian") == "atlassian"):
+            names.add(assignee["displayName"])
+    return sorted(names, key=str.lower)
+
+
+def fetch_project_statuses(issue_types=DEFAULT_ISSUE_TYPES):
+    """Return the (name, category) of the statuses of the given issue types in the project.
+
+    The category is the key of the Jira status category: "new", "indeterminate" or "done". The statuses
+    are sorted by category in that order. Without such issue types, the statuses of all types are returned.
+    """
+    per_type = jira_get(f"project/{JIRA_PROJECT}/statuses")
+    wanted = {name.lower() for name in issue_types}
+    types = [t for t in per_type if t.get("name", "").lower() in wanted] or per_type
+    statuses = {}
+    for issue_type in types:
+        for status in issue_type.get("statuses", []):
+            statuses.setdefault(status["name"], (status.get("statusCategory") or {}).get("key", ""))
+    order = ["new", "indeterminate", "done"]
+    return sorted(statuses.items(), key=lambda item: order.index(item[1]) if item[1] in order else 1)
+
+
+def fetch_open_epics():
+    """Return the (key, summary) of the epics of the project that are not done, in Jira rank order."""
+    jql = f"project = {JIRA_PROJECT} AND issuetype = Epic AND statusCategory != Done ORDER BY Rank ASC"
+    return [(issue["key"], issue["fields"].get("summary") or "") for issue in search_all_issues(jql, "summary")]
+
+
+def find_story_points_field(jira_fields):
+    """Return the (id, name) of the Jira field "Story Points" or "Story point estimate", or None if there is none."""
+    for wanted in STORY_POINTS_FIELD_NAMES:
+        for field in jira_fields:
+            if field.get("name", "").lower() == wanted:
+                return field["id"], field["name"]
+    return None
+
+
+def find_sprint_field(jira_fields):
+    """Return the (id, name) of the Jira Software sprint field, or of a field named "Sprint", or None if there is none."""
+    for field in jira_fields:
+        if (field.get("schema") or {}).get("custom") == SPRINT_FIELD_TYPE:
+            return field["id"], field["name"]
+    for field in jira_fields:
+        if field.get("name", "").lower() == "sprint":
+            return field["id"], field["name"]
+    return None
+
+
+def toml_string(text):
+    """Return text as a quoted TOML string."""
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def config_text(members, statuses, epics, story_points_field, sprint_field, run_date):
+    """Return the text of a gantt.toml for the given team, statuses, epics, story points field and sprint field."""
+    lines = [
+        f"# This is the planning configuration for jira_smurf.py, made with --generate-config on {run_date}",
+        f"# from the Jira project {JIRA_PROJECT}. Check each value. gantt.example.toml shows all settings.",
+        "",
+    ]
+    if story_points_field:
+        field_id, field_name = story_points_field
+        lines += [f"# The story points are in the Jira field {field_id} ({field_name}). Set",
+                  f"# JIRA_STORY_POINTS_FIELD={field_id} in .env to use it."]
+    else:
+        lines += ['# No Jira field named "Story Points" or "Story point estimate" was found. Run',
+                  "# `python jira_smurf.py fields` to find the field, and set JIRA_STORY_POINTS_FIELD in .env."]
+    if sprint_field:
+        field_id, field_name = sprint_field
+        lines += [f"# The sprints are in the Jira field {field_id} ({field_name}). Set",
+                  f"# JIRA_SPRINT_FIELD={field_id} in .env to use it."]
+    else:
+        lines += ["# No sprint field was found in Jira, so the Sprint column stays empty. When there is one,",
+                  "# find its ID in /rest/api/3/field of Jira and set JIRA_SPRINT_FIELD in .env."]
+    lines += [
+        "",
+        f'start_date = "{run_date}"       # first day in the plan, YYYY-MM-DD',
+        'workdays = ["mon", "tue", "wed", "thu", "fri"]  # the working days of a normal week',
+        "default_hours = 40              # estimate for stories without points",
+        'issue_types = ["Story"]         # Jira issue types to plan and count in the velocity; bugs are normally overhead',
+        "velocity = 8.0                  # hours per story point; measure it with `python jira_smurf.py velocity`",
+        "holidays = []                   # days on which the whole team is unavailable, in YYYY-MM-DD format",
+        "",
+        "[team]",
+    ]
+    if members:
+        lines += [f"# These are the people assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days, each",
+                  "# with 8 hours on each workday. Remove the people outside the team and add the ones who are missing."]
+        for name in members:
+            lines += ["", f"[team.{toml_string(name)}]"] + [f"{day} = 8" for day in DEFAULT_WORKDAYS]
+    else:
+        lines += [f"# No one was assigned to issues of {JIRA_PROJECT} in the last {TEAM_LOOKBACK_DAYS} days. Add each",
+                  '# member as [team."Display Name"], with their hours per weekday, such as mon = 8.']
+    lines += ["", "[statuses]",
+              "# These are the statuses of stories in Jira, as progress percentages: statuses in the To Do category",
+              "# are at 0, statuses in the Done category at 100, and the others at 50."]
+    lines += [f"{toml_string(name)} = {STATUS_CATEGORY_PROGRESS.get(category, 50)}" for name, category in statuses]
+    lines += ["", "[epics]"]
+    if epics:
+        lines.append(f"# These are the epics of {JIRA_PROJECT} that are not done, in Jira rank order.")
+        lines += [f"[epics.{key}] # {' '.join(summary.split())}" for key, summary in epics]
+    else:
+        lines.append(f"# {JIRA_PROJECT} has no epics that are not done. Add them as [epics.KEY].")
+    return "\n".join(lines) + "\n"
+
+
+def generate_config(path):
+    """Write a planning configuration to path with the team, statuses, open epics, story points field and sprint field from Jira.
+
+    Stops with an error when path already exists, so an existing configuration is never overwritten.
+    """
+    if os.path.exists(path):
+        print(f"Error: {path} already exists. Move it away or give another file name, such as "
+              f"--generate-config new.toml", file=sys.stderr)
+        sys.exit(1)
+    print(f"Fetching the team, statuses, open epics and fields of {JIRA_PROJECT}...", file=sys.stderr)
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        members = pool.submit(fetch_recent_assignees)
+        statuses = pool.submit(fetch_project_statuses)
+        epics = pool.submit(fetch_open_epics)
+        jira_fields = pool.submit(fetch_jira_fields)
+        members, statuses, epics = members.result(), statuses.result(), epics.result()
+        story_points_field = find_story_points_field(jira_fields.result())
+        sprint_field = find_sprint_field(jira_fields.result())
+    text = config_text(members, statuses, epics, story_points_field, sprint_field, date.today().isoformat())
+    try:
+        # Mode "x" fails when the file was created after the check above
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(text)
+    except FileExistsError:
+        print(f"Error: {path} already exists, so it was not overwritten", file=sys.stderr)
+        sys.exit(1)
+    print(f"Wrote {path} with {len(members)} team {'member' if len(members) == 1 else 'members'}, "
+          f"{len(statuses)} statuses and {len(epics)} open {'epic' if len(epics) == 1 else 'epics'}", file=sys.stderr)
+    if not members:
+        print(f"Warning: add the team members to [team] in {path} before you use it", file=sys.stderr)
+    if story_points_field:
+        print(f"Set JIRA_STORY_POINTS_FIELD={story_points_field[0]} in .env for the story points.", file=sys.stderr)
+    if sprint_field:
+        print(f"Set JIRA_SPRINT_FIELD={sprint_field[0]} in .env for the sprints.", file=sys.stderr)
+
+
 def run_gantt(config_path, history_dir=None, since=None):
     """Fetch the configured stories, schedule them and print a Gantt chart as HTML.
 
@@ -3698,7 +4397,8 @@ def run_gantt(config_path, history_dir=None, since=None):
         if config.epics:
             print(f"Fetching the stories of {len(config.epics)} "
                   f"{'epic' if len(config.epics) == 1 else 'epics'}...", file=sys.stderr)
-        epic_results = pool.map(lambda key: fetch_stories_for_epic(key, start_date_field), config.epics)
+        epic_results = pool.map(lambda key: fetch_stories_for_epic(key, start_date_field, config.issue_types),
+                                config.epics)
         if config.stories:
             print(f"Fetching {len(config.stories)} individual stories...", file=sys.stderr)
         individual_result = pool.submit(fetch_stories_by_keys, config.stories,
@@ -3706,7 +4406,7 @@ def run_gantt(config_path, history_dir=None, since=None):
         if include_sprints:
             print("Fetching sprint stories...", file=sys.stderr)
         sprint_result = (pool.submit(fetch_sprint_stories, config.include_open_sprints,
-                                     config.include_future_sprints, start_date_field)
+                                     config.include_future_sprints, start_date_field, config.issue_types)
                          if include_sprints else None)
         epic_results = list(epic_results)
 
@@ -3844,6 +4544,34 @@ def run_gantt(config_path, history_dir=None, since=None):
         print(f"  {missing} done {'story has' if missing == 1 else 'stories have'} no change to a done status "
               f"in the history, so the plan start is used", file=sys.stderr)
 
+    # The weekly Spent and EAC of each charted epic. A done story left the ETC on the day it was done.
+    budget = []
+    if config.visuals["show_budget"]:
+        budget_keys = [key for key in config.epics if key in epics_info]
+        if budget_keys:
+            print(f"Fetching the worklogs of {len(budget_keys)} {'epic' if len(budget_keys) == 1 else 'epics'}...",
+                  file=sys.stderr)
+            worklog_hours = fetch_epic_worklog_hours(budget_keys)
+            stories_by_epic = {epic_key: [story_data[key] for key in ordered_keys
+                                          if story_data[key].get("_epic_key") == epic_key]
+                               for epic_key in budget_keys}
+            done_days = {}
+            for epic_stories in stories_by_epic.values():
+                for story in epic_stories:
+                    if story["key"] in done_keys:
+                        found = work_dates(status_changes[story["key"]], config.statuses, config.work_start_progress)
+                        done_days[story["key"]] = found[1] if found else date.fromisoformat(
+                            story["fields"]["created"][:10])
+            budget = budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours,
+                                        config.velocity, date.today(), config.estimate_source)
+            unestimated = [key for series in budget
+                           if series["status"].lower() in config.budget_statuses for key in series["unestimated"]]
+            if unestimated:
+                print(f"Warning: {len(unestimated)} open {'story' if len(unestimated) == 1 else 'stories'} of "
+                      f"charted epics {'has' if len(unestimated) == 1 else 'have'} no estimate, so the budget charts "
+                      f"count {'it' if len(unestimated) == 1 else 'them'} as 0 hours: {', '.join(unestimated)}",
+                      file=sys.stderr)
+
     # Find the stretches open stories spent in the implementation status or a later one
     for key in open_keys:
         stretches = implementation_stretches(status_changes[key], config.implementation_status, config.statuses)
@@ -3859,7 +4587,8 @@ def run_gantt(config_path, history_dir=None, since=None):
         positions = fetch_backlog_order(ordered_keys)
         schedule_keys = sorted(ordered_keys, key=lambda key: positions.get(key, len(positions)))
 
-    scheduled = schedule_stories(config, story_data, schedule_keys, done_dates)
+    now = datetime.now()
+    scheduled = schedule_stories(config, story_data, schedule_keys, done_dates, now)
     # The story rows follow the Jira rank with use_backlog_order, else the configuration file
     row_position = {key: i for i, key in enumerate(schedule_keys)}
     scheduled.sort(key=lambda s: row_position[s["key"]])
@@ -3942,7 +4671,9 @@ def run_gantt(config_path, history_dir=None, since=None):
                      compare_date, snapshots, removed, icon_images, epic_icon_url, epics_info, roadmap_epics,
                      epic_order,
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
-                     keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays)
+                     keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
+                     now=now, show_age=config.show_age, columns=config.columns, budget=budget,
+                     budget_statuses=config.budget_statuses)
 
 
 def run_velocity(config_path, weeks):
@@ -3950,7 +4681,8 @@ def run_velocity(config_path, weeks):
 
     The hours are the team hours from the configuration file, without days off and holidays.
     The points are those of stories assigned to a team member that moved to a done status.
-    A story without points counts as default_hours divided by the configured velocity.
+    A story with only an Original estimate counts as its hours divided by the configured velocity,
+    and a story without either as default_hours divided by that velocity.
     """
     config = load_gantt_config(config_path)
     end = date.today() - timedelta(days=date.today().weekday())  # Monday of the current week
@@ -3962,7 +4694,9 @@ def run_velocity(config_path, weeks):
     points = {w: 0.0 for w in week_starts}
     pointed = {w: 0 for w in week_starts}
     unpointed = {w: 0 for w in week_starts}
-    for issue in fetch_finished_stories(start, end):
+    unpointed_types = {}  # the number of issues without points per issue type, such as {"Bug": 2}
+    from_hours = 0  # finished stories without points that count by their Original estimate
+    for issue in fetch_finished_stories(start, end, config.issue_types):
         fields = issue["fields"]
         if get_assignee(fields) not in config.team:
             continue
@@ -3971,8 +4705,15 @@ def run_velocity(config_path, weeks):
         if week not in points:
             continue
         story_points = get_story_points_numeric(fields)
-        if story_points is None:
+        hours_estimate = get_hours_estimate(fields)
+        if story_points is None and hours_estimate is not None:
+            pointed[week] += 1
+            from_hours += 1
+            story_points = hours_estimate / config.velocity
+        elif story_points is None:
             unpointed[week] += 1
+            issue_type = (fields.get("issuetype") or {}).get("name") or "Story"
+            unpointed_types[issue_type] = unpointed_types.get(issue_type, 0) + 1
             story_points = assumed_points
         else:
             pointed[week] += 1
@@ -4005,14 +4746,34 @@ def run_velocity(config_path, weeks):
               f"{config_path} uses {config.velocity}.")
     else:
         print(f"No stories with story points were finished in the last {weeks} weeks.")
+    if from_hours:
+        print(f"{from_hours} finished {'story' if from_hours == 1 else 'stories'} had an Original estimate but no "
+              f"story points. {'It counts' if from_hours == 1 else 'Each counts'} as its estimated hours divided by "
+              f"velocity {config.velocity:g}.")
     if total_unpointed:
-        stories = "story had" if total_unpointed == 1 else "stories had"
-        print(f"{total_unpointed} finished {stories} no story points. Each counts as {assumed_points:.1f} points: "
+        order = [name.lower() for name in config.issue_types]
+        names = sorted(unpointed_types, key=lambda name: order.index(name.lower()) if name.lower() in order else len(order))
+        counts = [f"{unpointed_types[name]} finished {issue_type_noun(name, unpointed_types[name])}" for name in names]
+        listed = counts[0] if len(counts) == 1 else ", ".join(counts[:-1]) + " and " + counts[-1]
+        print(f"{listed} had no story points. Each counts as {assumed_points:.1f} points: "
               f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
 
 
-def run_export(fmt):
-    """Fetch all stories of the project and print them as CSV or as an HTML table."""
+def run_export(fmt, config_path=None):
+    """Fetch all stories of the project and print them as CSV or as an HTML table.
+
+    The columns, their titles and the colors of the HTML rows come from [columns] and [status_colors]
+    of config_path, or of gantt.toml when no path is given and that file exists.
+    """
+    for name in ("JIRA_EXCLUDE_STATUSES", "JIRA_HIGHLIGHT_RULES"):
+        if os.environ.get(name):
+            print(f"Warning: {name} in .env is no longer read; the export has every story, "
+                  f"and the HTML export takes its colors from [status_colors] in gantt.toml",
+                  file=sys.stderr)
+    status_colors, columns = {}, DEFAULT_COLUMNS
+    if config_path or os.path.exists("gantt.toml"):
+        config = load_gantt_config(config_path or "gantt.toml")
+        status_colors, columns = config.status_colors, config.columns
     print(f"Fetching stories from {JIRA_PROJECT}...", file=sys.stderr)
     issues = fetch_stories()
     print(f"Found {len(issues)} stories.", file=sys.stderr)
@@ -4023,61 +4784,62 @@ def run_export(fmt):
     for issue in issues:
         key = issue["key"]
         status = issue["fields"].get("status", {}).get("name", "")
-
-        # Filter out excluded statuses
-        if EXCLUDE_STATUSES and status.lower() in EXCLUDE_STATUSES:
-            continue
-
         epic_name = resolve_epic_for_issue(issue, epic_cache)
 
+        hours = get_hours_estimate(issue["fields"])
         rows.append({
-            "Epic": epic_name,
-            "Story ID": key,
-            "Title": issue["fields"]["summary"],
-            "Status": status,
-            "Sprint": get_sprint(issue["fields"]),
-            "Points": get_story_points(issue["fields"]),
-            "Assignee": get_assignee(issue["fields"]),
+            "epic": epic_name,
+            "story_id": key,
+            "title": issue["fields"]["summary"],
+            "status": status,
+            "sprint": get_sprint(issue["fields"]),
+            "points": get_story_points(issue["fields"]),
+            "hours": "" if hours is None else f"{hours:g}".replace(".", ","),
+            "assignee": get_assignee(issue["fields"]),
         })
-
-    columns = ["Epic", "Sprint", "Story ID", "Title", "Points", "Status", "Assignee"]
 
     if fmt == "html":
         # Sort by sprint first (empty sprint last), then epic, then story key
-        rows.sort(key=lambda r: (r["Sprint"] == "", r["Sprint"], r["Epic"], r["Story ID"]))
-        write_html(rows, columns)
+        rows.sort(key=lambda r: (r["sprint"] == "", r["sprint"], r["epic"], r["story_id"]))
+        write_html(rows, columns["export"], status_colors, columns["titles"])
     else:
         # CSV: sort by epic, then story key
-        rows.sort(key=lambda r: (r["Epic"], r["Story ID"]))
-        writer = csv.DictWriter(sys.stdout, fieldnames=columns, delimiter=";")
-        writer.writeheader()
-        writer.writerows(rows)
+        rows.sort(key=lambda r: (r["epic"], r["story_id"]))
+        writer = csv.writer(sys.stdout, delimiter=";")
+        writer.writerow([columns["titles"][name] for name in columns["export"]])
+        writer.writerows([row[name] for name in columns["export"]] for row in rows)
 
 
-def write_html(rows, columns):
-    """Write rows as an HTML table with Story ID linked to Jira."""
+def write_html(rows, columns, status_colors=None, titles=None):
+    """Write rows as an HTML table with the story ID linked to Jira, each row in the color of its status.
+
+    columns are the names of the columns in their order, and titles maps a name to its title, by default
+    COLUMN_TITLES. status_colors maps a lowercase status name to a CSS color; rows of other statuses
+    have no color.
+    """
+    titles = titles or COLUMN_TITLES
+    status_colors = status_colors or {}
+    status_classes = {name: f"status-color-{i}" for i, name in enumerate(status_colors)}
     print("<html><head>")
     print("<style>")
     print("  table { border-collapse: collapse; font-family: sans-serif; }")
     print("  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }")
     print("  th { background: #f4f4f4; }")
     print("  tr:hover { background: #f9f9f9; }")
+    for name, cls in status_classes.items():
+        print(f"  tr.{cls} {{ background: {status_colors[name]}; }}")
     print("  a { color: #0052cc; text-decoration: none; }")
     print("  a:hover { text-decoration: underline; }")
     print("</style>")
     print("</head><body>")
     print("<table>")
-    print("<tr>" + "".join(f"<th>{html.escape(c)}</th>" for c in columns) + "</tr>")
+    print("<tr>" + "".join(f"<th>{html.escape(titles[c])}</th>" for c in columns) + "</tr>")
     for row in rows:
-        bg = ""
-        for col, val, color in HIGHLIGHT_RULES:
-            if str(row.get(col, "")).lower() == val:
-                bg = f' style="background: {html.escape(color)};"'
-                break
-        print(f"<tr{bg}>", end="")
+        cls = status_classes.get(str(row.get("status", "")).lower())
+        print(f'<tr class="{cls}">' if cls else "<tr>", end="")
         for col in columns:
             val = html.escape(str(row[col]))
-            if col == "Story ID":
+            if col == "story_id":
                 url = f"{JIRA_URL}/browse/{row[col]}"
                 print(f'<td><a href="{html.escape(url)}">{val}</a></td>', end="")
             else:
@@ -4216,13 +4978,22 @@ def build_parser():
         prog="jira_smurf.py",
         description="Export Jira Cloud stories as CSV or HTML, or plan them in a Gantt chart.",
     )
-    subparsers = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    parser.add_argument("--generate-config", metavar="FILE", nargs="?", const="gantt.toml",
+                        help="write a planning configuration with the team, statuses and open epics from Jira "
+                             "to FILE (default: gantt.toml); an existing file is never overwritten")
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     csv_parser = subparsers.add_parser("csv", help="export all stories of the project as CSV")
     csv_parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE instead of standard output")
+    csv_parser.add_argument("-c", "--config", metavar="FILE",
+                            help="planning configuration with the columns in [columns] "
+                                 "(default: gantt.toml, when it exists)")
 
     html_parser = subparsers.add_parser("html", help="export all stories of the project as an HTML table")
     html_parser.add_argument("-o", "--output", metavar="FILE", help="write to FILE instead of standard output")
+    html_parser.add_argument("-c", "--config", metavar="FILE",
+                             help="planning configuration with the columns in [columns] and the row colors "
+                                  "in [status_colors] (default: gantt.toml, when it exists)")
 
     gantt_parser = subparsers.add_parser("gantt", help="schedule the configured stories and write a Gantt chart")
     gantt_parser.add_argument("-c", "--config", metavar="FILE", default="gantt.toml",
@@ -4260,12 +5031,19 @@ def build_parser():
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    if args.generate_config and args.command:
+        parser.error("--generate-config cannot be combined with a command")
+    if not args.generate_config and not args.command:
+        parser.error("choose a command, or use --generate-config")
     if getattr(args, "since", None) and not args.history:
         parser.error("--since needs --history")
     if args.command == "velocity" and args.weeks < 1:
         parser.error("--weeks must be 1 or more")
     validate_config()
 
+    if args.generate_config:
+        generate_config(args.generate_config)
+        return
     if args.command == "fields":
         discover_fields()
         return
@@ -4282,7 +5060,7 @@ def main():
             if args.command == "gantt":
                 run_gantt(args.config, args.history, args.since)
             else:
-                run_export(args.command)
+                run_export(args.command, getattr(args, "config", None))
     finally:
         if args.output:
             output.close()

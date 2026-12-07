@@ -15,6 +15,10 @@ cp gantt.example.toml gantt.toml
 
 Both local files are ignored by Git. Keep your API token in `.env`, never in source control.
 
+To generate `gantt.toml` from Jira, fill in `.env` and run `python jira_smurf.py --generate-config`.
+The command requires a new output file. See
+[generate a configuration from Jira](configuration.md#generate-a-configuration-from-jira).
+
 ## Jira connection
 
 Set these values in `.env`:
@@ -27,18 +31,51 @@ Set these values in `.env`:
 | `JIRA_PROJECT`            | Project key, such as `PROJ`                                                                    |
 | `JIRA_STORY_POINTS_FIELD` | Optional story-points field; defaults to `story_points`, then tries `customfield_10016`        |
 | `JIRA_SPRINT_FIELD`       | Optional sprint field; defaults to `customfield_10020`                                         |
-| `JIRA_EXCLUDE_STATUSES`   | Optional comma-separated statuses omitted from exports, such as `Done,Cancelled`               |
-| `JIRA_HIGHLIGHT_RULES`    | Optional HTML-export colors, such as `Assignee=Alice:yellow\|Status=Blocked:#ffcccc`           |
 
 Use `python jira_smurf.py fields` to find the story-points field.
+
+### Rights of the API token
+
+Use a read-only token for the Gantt chart. The separate Qics import needs write permissions when you
+run it with `--apply`. See [write access for the Qics import](hours-import.md#write-access-to-jira).
+
+To make a read-only token:
+
+1. Open your Atlassian account settings and go to **Security** → **API tokens** → **Create and
+   manage API tokens**, or open
+   [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) directly.
+2. Choose **Create API token with scopes**, give it a name and an expiry date, and pick the app
+   **Jira**.
+3. Show the **Classic** scopes and select all the read-only ones, such as `read:jira-work` and
+   `read:jira-user`. Select no scope that starts with `write:` or `manage:`.
+4. Copy the token into `JIRA_API_TOKEN` in `.env`. Atlassian shows it only once.
+
+Atlassian explains these steps in
+[Manage API tokens for your Atlassian account](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/),
+and lists what each scope allows in
+[Jira scopes](https://developer.atlassian.com/cloud/jira/platform/scopes-for-oauth-2-3LO-and-forge-apps/).
+
+Jira accepts a token with scopes only through the Atlassian gateway, at
+`https://api.atlassian.com/ex/jira/<cloud ID>`. If the Jira site rejects the token, the tool looks
+up the site’s cloud ID and retries through the gateway. The links in the chart and the exports still
+use `JIRA_URL`.
+
+A token made with **Create API token**, without scopes, also works. It has all the rights of your
+account, however, including the right to change issues.
 
 ## Commands
 
 ```bash
+# Write a first gantt.toml, or another file, from Jira
+python jira_smurf.py --generate-config
+python jira_smurf.py --generate-config other.toml
+
 # Export stories
 python jira_smurf.py csv
 python jira_smurf.py csv -o stories.csv
+python jira_smurf.py csv -c other.toml -o stories.csv
 python jira_smurf.py html -o stories.html
+python jira_smurf.py html -c other.toml -o stories.html
 
 # Create or serve a chart
 python jira_smurf.py gantt -o gantt.html
