@@ -48,12 +48,25 @@ class WorkloadDaysTest(unittest.TestCase):
              story("Zed", "2026-12-21", "2027-01-30")]
         days = js.workload_days(s, TEAM, WORKDAYS, NOW)
         self.assertEqual(list(days), ["Ann"])
-        self.assertEqual(max(days["Ann"]), "2026-12-22")  # the range ends with Ann's last open story
+        self.assertEqual(max(days["Ann"]), "2027-01-29")  # the range ends with the last open story of the plan
 
     def test_days_outside_in_team_are_left_out(self):
         team = {"Ann": dict(TEAM["Ann"], in_team=[(None, date(2026, 12, 22))]), "Bob": dict(TEAM["Ann"])}
         days = js.workload_days([story("Bob", "2026-12-21", "2026-12-25")], team, WORKDAYS, NOW)
         self.assertEqual(sorted(days["Ann"]), ["2026-12-21", "2026-12-22"])
+
+    def test_hours_on_a_day_outside_workdays_count(self):
+        # The planner books Ann's Saturday hours, so the workload shows them too
+        team = {"Ann": dict(TEAM["Ann"], sat=4)}
+        days = js.workload_days([story("Ann", "2026-12-21", "2026-12-26 12:00")], team, WORKDAYS, NOW)["Ann"]
+        self.assertEqual(days["2026-12-26"], [4, 2, 0])
+
+    def test_range_runs_to_the_last_open_story_of_the_plan(self):
+        # A story under "Unassigned" after Ann's last story: Ann is free until it ends
+        s = [story("Ann", "2026-12-21", "2026-12-22"), story("Unassigned", "2026-12-21", "2026-12-24")]
+        days = js.workload_days(s, TEAM, WORKDAYS, NOW)["Ann"]
+        self.assertEqual(max(days), "2026-12-23")
+        self.assertEqual(days["2026-12-23"], [8, 0, 0])
 
     def test_no_open_work_gives_nothing(self):
         self.assertEqual(js.workload_days([], TEAM, WORKDAYS, NOW), {})

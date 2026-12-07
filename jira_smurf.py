@@ -2232,16 +2232,17 @@ def workload_days(scheduled, team, workdays, now):
     """Return the hours of each team member per day, for the workload rows of the chart.
 
     The result is {name: {"YYYY-MM-DD": [normal, work, off]}}, in the order of [team], with the hours
-    rounded to 2 decimals. normal is the member's weekday hours on a day in workdays while in the team,
+    rounded to 2 decimals. normal is the member's hours on that weekday while in the team,
     off is normal on a day off or holiday, and work is the planned remaining work of their open stories,
     so AUTO-assigned stories count too. The range runs from now to the last day of the last open story
-    of a team member. A day before now on the first day does not count, and days without normal hours
+    of the plan. workdays is not used: as in the planner, the member's hours decide the days they work. A day before now on the first day does not count, and days without normal hours
     are left out, as is a member without any. Without open work of the team, the result is {}.
     """
-    open_stories = [s for s in scheduled if s.get("progress", 0) < 1 and s["assignee"] in team]
-    if not open_stories:
+    open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
+    if not any(s["assignee"] in team for s in open_stories):
         return {}
     first = now.date()
+    # Up to the end of the plan, also of work outside [team], as team members are free while it runs
     last = max(last_day(s["end"]) for s in open_stories)
     one_day = timedelta(days=1)
 
@@ -2255,8 +2256,8 @@ def workload_days(scheduled, team, workdays, now):
         days = {}
         d = first
         while d <= last:
-            weekday = DAY_KEYS[d.weekday()]
-            normal = avail.get(weekday, 0) if weekday in workdays and is_in_team(d, avail) else 0
+            # The member's own hours decide on which days they work, as in the planner, also outside workdays
+            normal = avail.get(DAY_KEYS[d.weekday()], 0) if is_in_team(d, avail) else 0
             normal *= overlap(d, now, day_start(last + one_day))
             if normal > 0:
                 off = normal if d in avail.get("days_off", ()) else 0
