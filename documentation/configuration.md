@@ -146,9 +146,9 @@ moved_rounding = 1
 show_trend = true
 show_budget = true
 show_workload = true
-workload_work_color = "#2a78d6"
+workload_work_color = "#2f9300"
 workload_off_color = "#f0f0f0"
-workload_available_color = "#eb6834"
+workload_available_color = "#fc0000"
 ```
 
 `[status_colors]` gives the rows of a status a background color, both in the Gantt chart and in the
@@ -171,7 +171,7 @@ decimal. `show_trend` and `show_budget` turn the trend chart and the budget char
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
-work, time off and available parts of its bars: blue, grey and orange by default. The grey of time off
+work, time off and available parts of its bars: green, grey and red by default. The grey of time off
 is that of the weekends in the chart.
 
 ## Columns

@@ -158,7 +158,7 @@ class WorkloadColorTest(unittest.TestCase):
     def test_colors_have_defaults_and_must_be_css_colors(self):
         visuals = js.parse_visuals({}, "x.toml")
         self.assertEqual((visuals["workload_work_color"], visuals["workload_off_color"],
-                          visuals["workload_available_color"]), ("#2a78d6", "#f0f0f0", "#eb6834"))
+                          visuals["workload_available_color"]), ("#2f9300", "#f0f0f0", "#fc0000"))
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             js.parse_visuals({"workload_available_color": "red; }"}, "x.toml")
 

@@ -80,13 +80,13 @@ Each row is one bar along the timeline, like the bars of the stories above it. I
 chart: when you scroll sideways or pick another view, it moves with it, so each part is under the
 same dates as the stories. The bar has three kinds of parts:
 
-- **work**, in blue: the open stories planned for the member, including the stories the planner
+- **work**, in green: the open stories planned for the member, including the stories the planner
   assigned (`AUTO`). Done work does not count;
 - **time off**, in grey as the weekends: the member's days off and the holidays;
-- **available**, in orange: time the member works but has nothing planned, for example while a
+- **available**, in red: time the member works but has nothing planned, for example while a
   story waits for its Start date or for another story, or after their last story.
 
-So available time shows as an interruption in the blue bar, at the moment it happens. As in the plan,
+So available time shows as an interruption in the green bar, at the moment it happens. As in the plan,
 a member's hours of a day are spread over the whole day: a story that ends at noon leaves the rest of
 that day available. Days the member does not work, such as weekends, do not break the bar when the
 same kind of part continues after them, and are grey next to time off; otherwise they are left empty. The bar starts at the Today

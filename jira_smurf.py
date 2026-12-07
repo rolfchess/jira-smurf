@@ -615,8 +615,8 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
-                   "show_workload": True, "workload_work_color": "#2a78d6", "workload_off_color": "#f0f0f0",
-                   "workload_available_color": "#eb6834"}
+                   "show_workload": True, "workload_work_color": "#2f9300", "workload_off_color": "#f0f0f0",
+                   "workload_available_color": "#fc0000"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
