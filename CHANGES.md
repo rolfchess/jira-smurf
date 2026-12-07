@@ -10,7 +10,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
   page, with the budget charts and the other sections below it. It uses the print dialog of the
   browser, so it needs no extra software.
 - A **Workload per developer** section under the Gantt chart shows a row per team member with, per
-  column of the timeline, the hours of work, time off and free time, so you can see who is
+  column of the timeline, the hours of work, time off and available time, so you can see who is
   underbooked. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
   it out.
 

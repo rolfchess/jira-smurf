@@ -74,7 +74,7 @@ search box, violet by default, and the number of matches shows under the search 
 
 Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
 `[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
-members with free time in the plan.
+members with available time in the plan.
 
 The rows follow the timeline of the chart: when you scroll it sideways or pick another view, the
 bars move with it, so each bar is under the same dates as the stories above it. Each row has a bar
@@ -85,12 +85,12 @@ per weekday while they are in the team. It is split into three parts:
 - **work**, in blue: the hours of open stories planned for the member, including the stories the
   planner assigned (`AUTO`). Done work does not count;
 - **time off**, hatched grey: the member's days off and the holidays;
-- **free**, in orange: the hours left, when the member has nothing planned, for example while a
+- **available**, in orange: the hours left, when the member has nothing planned, for example while a
   story waits for its Start date or for another story, or after their last story.
 
 The bars start at the Today line and end with the last open story of the plan. Hover over a bar to
-see its hours, such as `Alice Baker, W51-2026: 20 h work, 8 h off, 4 h free of 32 h`. Next to each
-name are the member's free hours from now to the end of the plan. The name buttons above the chart
+see its hours, such as `Alice Baker, W51-2026: 20 h work, 8 h off, 4 h available of 32 h`. Next to each
+name are the member's available hours from now to the end of the plan. The name buttons above the chart
 also select the rows of the section, and Export PDF prints the section while it is open. The plan
 never gives a member more work than their hours, so too much work shows as later end dates in the
 chart, not as a fuller bar. Leave out the section with `show_workload = false` in `[visuals]`.

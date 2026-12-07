@@ -2296,9 +2296,9 @@ def workload_html(workload, team):
         free = sum(max(0, normal - work - off) for normal, work, off in days.values())
         rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
                     f'<span class="workload-dot" style="background:{color}"></span>'
-                    f'<span>{html.escape(name)}</span><span class="workload-free-label">{free:.0f} h free</span></div>')
+                    f'<span>{html.escape(name)}</span><span class="workload-free-label">{free:.0f} h available</span></div>')
     legend = ''.join(f'<span class="workload-swatch workload-{kind}"></span>{label}'
-                     for kind, label in (("work", "work"), ("off", "time off"), ("free", "free")))
+                     for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
     return (f'<details id="workload"><summary><h3>Workload per developer</h3>'
             f'<span class="workload-legend">{legend}</span></summary>'
             f'<div id="workload-body"><div id="workload-names">{"".join(rows)}</div>'
@@ -4227,7 +4227,7 @@ function drawWorkload() {{
       column.style.height = rowHeight - 8 + "px";
       var free = Math.max(0, c.normal - c.work - c.off);
       column.title = member + ", " + workloadColumnName(c.start, unit) + ": " + hours(c.work) +
-        " work, " + hours(c.off) + " off, " + hours(free) + " free of " + hours(c.normal);
+        " work, " + hours(c.off) + " off, " + hours(free) + " available of " + hours(c.normal);
       [["free", free], ["off", c.off], ["work", c.work]].forEach(function(part) {{
         if (part[1] <= 0) return;
         var piece = document.createElement("div");

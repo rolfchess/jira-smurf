@@ -377,7 +377,7 @@ function refreshChart() {
 }
 </script>
 <div id="gantt_here"></div>
-<details id="workload"><summary><h3>Workload per developer</h3><span class="workload-legend"><span class="workload-swatch workload-work"></span>work<span class="workload-swatch workload-off"></span>time off<span class="workload-swatch workload-free"></span>free</span></summary><div id="workload-body"><div id="workload-names"><div class="workload-name" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span><span class="workload-free-label">218 h free</span></div><div class="workload-name" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span><span class="workload-free-label">154 h free</span></div><div class="workload-name" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span><span class="workload-free-label">136 h free</span></div><div class="workload-name" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span><span class="workload-free-label">41 h free</span></div></div><div id="workload-timeline"><div id="workload-canvas"></div></div></div></details>
+<details id="workload"><summary><h3>Workload per developer</h3><span class="workload-legend"><span class="workload-swatch workload-work"></span>work<span class="workload-swatch workload-off"></span>time off<span class="workload-swatch workload-free"></span>available</span></summary><div id="workload-body"><div id="workload-names"><div class="workload-name" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span><span class="workload-free-label">218 h available</span></div><div class="workload-name" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span><span class="workload-free-label">154 h available</span></div><div class="workload-name" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span><span class="workload-free-label">136 h available</span></div><div class="workload-name" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span><span class="workload-free-label">41 h available</span></div></div><div id="workload-timeline"><div id="workload-canvas"></div></div></div></details>
 <div id="changes-summary" hidden></div>
 <div id="trend">
 <h3>Planned end date per run</h3>
@@ -1552,7 +1552,7 @@ function drawWorkload() {
       column.style.height = rowHeight - 8 + "px";
       var free = Math.max(0, c.normal - c.work - c.off);
       column.title = member + ", " + workloadColumnName(c.start, unit) + ": " + hours(c.work) +
-        " work, " + hours(c.off) + " off, " + hours(free) + " free of " + hours(c.normal);
+        " work, " + hours(c.off) + " off, " + hours(free) + " available of " + hours(c.normal);
       [["free", free], ["off", c.off], ["work", c.work]].forEach(function(part) {
         if (part[1] <= 0) return;
         var piece = document.createElement("div");
