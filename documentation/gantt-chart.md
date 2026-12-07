@@ -55,7 +55,14 @@ downloaded.
   no work planned on that day. Choose another mark for holidays, or none, with `holiday_icon`, and
   turn off the marks and bars of days off with `enable_vacation_banners = false`, both in
   `[visuals]`.
-- Colors remain when printing or saving as PDF.
+- **Export PDF**, at the right of the toolbar, saves the whole chart as one PDF page: all the rows
+  that are shown and the whole timeline, in the current view (day, week, month or quarter), with the
+  sections below the chart, such as the budget charts. Filters, selected team members and open or
+  closed epics are kept. The browser opens its print dialog: pick **Save as PDF** as the printer and
+  save. The proposed file name has the view in it, such as `Gantt Chart — 2026-12-07 (week view)`.
+  The toolbar is left out, and colors are kept. Printing the page in another way, such as with
+  Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
+  scaled down to fit, because PDF readers may not open larger pages.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.

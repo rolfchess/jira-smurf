@@ -2653,7 +2653,12 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   /* Keep bar colours and row backgrounds when printing / saving as PDF */
   @media print {{
     * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+    html, body {{ background: #fff; }}
   }}
+  /* While printing, and while the page size for printing is measured: the controls do nothing on
+     paper. The name buttons stay, to show which members are selected. */
+  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler,
+  .printing .tree-buttons {{ display: none !important; }}
   #gantt_here {{ width: 100%; height: calc(100vh - 150px); }}
   .gantt_task_line.task-done {{ opacity: 0.45; filter: grayscale(60%); }}
   .gantt_task_line.task-done .gantt_task_content {{ text-decoration: line-through; }}
@@ -2916,6 +2921,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
   <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="pdf-button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
   <div id="search-wrap">
     <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
     <span id="search-count"></span>
@@ -4043,6 +4049,7 @@ function drawDueMarkers() {{
 gantt.attachEvent("onDataRender", drawDueMarkers);
 // Make the chart as tall as its shown rows, but no taller than the window.
 function fitHeight() {{
+  if (printState) return;  // while printing, the chart is as large as all its rows
   var content = gantt.config.scale_height + gantt.getVisibleTaskCount() * gantt.config.row_height +
     (gantt.config.scroll_size || 20) + 2;
   var height = Math.max(150, Math.min(content, window.innerHeight - 110)) + "px";
@@ -4053,10 +4060,65 @@ function fitHeight() {{
 }}
 gantt.attachEvent("onDataRender", fitHeight);
 window.addEventListener("resize", fitHeight);
+// Printing, also with Export PDF, puts the whole chart on one page: all shown rows and the whole
+// timeline at the current zoom level, with the sections below the chart. Afterwards the page is put back.
+var printState = null;  // the page before printing: {{height, title, x, y}}
+var PDF_MAX_SIDE = 19000;  // px; PDF readers may not open a page side above 200 inches
+var printPageStyle = document.createElement("style");
+document.head.appendChild(printPageStyle);
+function preparePrint() {{
+  if (printState) return;
+  var container = document.getElementById("gantt_here");
+  var scroll = gantt.getScrollState();
+  printState = {{ height: container.style.height, title: document.title, x: scroll.x, y: scroll.y }};
+  var level = gantt.ext.zoom.getLevels()[gantt.ext.zoom.getCurrentLevel()];
+  // The print dialog proposes the title as the file name
+  if (level) document.title = printState.title + " (" + level.name + " view)";
+  var root = document.documentElement;
+  root.classList.add("printing");
+  gantt.config.autosize = "xy";
+  gantt.render();
+  // The sections below the chart get its width, so the page lays out as it will be printed
+  document.body.style.width = container.offsetWidth + "px";
+  var margin = parseFloat(getComputedStyle(document.body).marginLeft) || 0;
+  var width = container.offsetWidth + 2 * margin;
+  var height = Math.max(root.scrollHeight, document.body.getBoundingClientRect().bottom + window.scrollY + margin);
+  var scale = Math.min(1, PDF_MAX_SIDE / width, PDF_MAX_SIDE / height);
+  if (scale < 1) root.style.zoom = scale;
+  printPageStyle.textContent = "@page {{ size: " + Math.ceil(width * scale) + "px " +
+    Math.ceil(height * scale) + "px; margin: 0; }}";
+}}
+function restoreAfterPrint() {{
+  if (!printState) return;
+  var state = printState;
+  printState = null;
+  printPageStyle.textContent = "";
+  document.documentElement.style.zoom = "";
+  document.documentElement.classList.remove("printing");
+  document.body.style.width = "";
+  document.title = state.title;
+  gantt.config.autosize = false;
+  var container = document.getElementById("gantt_here");
+  container.style.width = "";
+  container.style.height = state.height;
+  // Only a new layout brings back the scrollbars that the automatic size took away
+  gantt.resetLayout();
+  attachMouseRuler();
+  fitHeight();
+  gantt.scrollTo(state.x, state.y);
+}}
+window.addEventListener("beforeprint", preparePrint);
+window.addEventListener("afterprint", restoreAfterPrint);
+function exportPdf() {{
+  preparePrint();
+  window.print();
+}}
 gantt.init("gantt_here");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
-(function() {{
+// The mouse ruler: a vertical line under the mouse over the timeline. A new layout, as after printing,
+// has a new timeline, so this runs again then.
+function attachMouseRuler() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
   var taskArea = gantt.$task;
@@ -4071,7 +4133,8 @@ gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.
   taskArea.addEventListener("mouseleave", function() {{
     ruler.style.display = "none";
   }});
-}})();
+}}
+attachMouseRuler();
 // The info popup of a story or epic. It shows over a bar and over the title in the Story column, but not
 // over the text next to a bar or over a badge, which have their own tooltips. It is placed under the row
 // and follows the mouse along the row.
