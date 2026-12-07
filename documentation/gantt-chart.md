@@ -70,6 +70,29 @@ Search also matches epic badges. A search also shows the stories it finds that a
 as done stories, until you clear the search box. The rows it finds have a frame in the color of the
 search box, violet by default, and the number of matches shows under the search box.
 
+## Workload per developer
+
+The **Workload** button in the toolbar shows a **Workload** row at the bottom of the chart, with a row
+for each member of `[team]` below it. Press the button again to hide them; they are hidden when the
+chart opens. Use them to find team members with free time in the plan.
+
+Each row has a bar for each column of the date header: a day in day and week view, a week in month
+view and a month in quarter view. The full height of a bar is the member's normal hours in that
+column, from their hours per weekday while they are in the team. It is split into three parts:
+
+- **work**, in blue: the hours of open stories planned for the member, including the stories the
+  planner assigned (`AUTO`). Done work does not count;
+- **time off**, hatched grey: the member's days off and the holidays;
+- **free**, in orange: the hours left, when the member has nothing planned, for example while a
+  story waits for its Start date or for another story, or after their last story.
+
+The bars start at the Today line and end with the last open story of the plan. Hover over a bar to
+see its hours, such as `Alice Baker, W51-2026: 20 h work, 8 h off, 4 h free of 32 h`. Next to each
+name are the member's free hours from now to the end of the plan. The name buttons above the chart
+also select the workload rows, and Export PDF prints them while they are shown. The plan never
+gives a member more work than their hours, so too much work shows as later end dates in the chart,
+not as a fuller bar. Leave out the button and the rows with `show_workload = false` in `[visuals]`.
+
 ## Budget per epic
 
 Below the Gantt chart, and below the trend chart, the **Budget per epic** section has a small line

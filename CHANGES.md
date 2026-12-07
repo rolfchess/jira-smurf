@@ -9,6 +9,9 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
   page, with the budget charts and the other sections below it. It uses the print dialog of the
   browser, so it needs no extra software.
+- A **Workload** button on the Gantt chart shows a row per team member at the bottom of the chart,
+  with per column of the timeline the hours of work, time off and free time, so you can see who is
+  underbooked. `show_workload = false` in `[visuals]` leaves out the button and the rows.
 
 ## Week of 2026-11-30
 
