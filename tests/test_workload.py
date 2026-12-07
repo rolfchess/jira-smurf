@@ -97,6 +97,29 @@ class WorkloadSegmentsTest(unittest.TestCase):
             ["2026-12-18", "2026-12-19", "work", 8],
             ["2026-12-21", "2026-12-22", "available", 8]])
 
+    def test_a_weekend_next_to_time_off_is_time_off(self):
+        # Friday 18th off, then a weekend, then available; and a weekend before Monday the 28th off
+        team = dict(TEAM, Ann=dict(TEAM["Ann"], days_off=TEAM["Ann"]["days_off"] | {date(2026, 12, 18),
+                                                                                  date(2026, 12, 28)}))
+        s = [story("Ann", "2026-12-17", "2026-12-18"), story("Ann", "2026-12-23", "2026-12-24"),
+             story("Ann", "2026-12-29", "2026-12-30")]
+        self.assertEqual(self.segments(s, team, datetime(2026, 12, 17))["Ann"], [
+            ["2026-12-17", "2026-12-18", "work", 8],
+            ["2026-12-18", "2026-12-21", "off", 8],
+            ["2026-12-21", "2026-12-23", "available", 16],
+            ["2026-12-23", "2026-12-24", "work", 8],
+            ["2026-12-24", "2026-12-25", "available", 8],
+            ["2026-12-25", "2026-12-29", "off", 16],
+            ["2026-12-29", "2026-12-30", "work", 8]])
+
+    def test_a_weekend_before_time_off_is_time_off(self):
+        team = dict(TEAM, Ann=dict(TEAM["Ann"], days_off=TEAM["Ann"]["days_off"] | {date(2026, 12, 21)}))
+        s = [story("Ann", "2026-12-18", "2026-12-19"), story("Ann", "2026-12-22", "2026-12-23")]
+        self.assertEqual(self.segments(s, team, datetime(2026, 12, 18))["Ann"], [
+            ["2026-12-18", "2026-12-19", "work", 8],
+            ["2026-12-19", "2026-12-22", "off", 8],
+            ["2026-12-22", "2026-12-23", "work", 8]])
+
     def test_time_outside_the_team_is_not_bridged(self):
         team = {"Ann": dict(TEAM["Ann"], in_team=[(None, date(2026, 12, 21)), (date(2026, 12, 23), None)]),
                 "Bob": dict(TEAM["Ann"])}

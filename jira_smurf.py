@@ -2289,8 +2289,8 @@ def workload_segments(scheduled, team, now):
     YYYY-MM-DD [HH:MM] and kind "work", "off" or "available". Like the planner, a member's hours of a day
     are spread over the whole day, so a story that ends at noon has work up to noon and the rest of
     the day is available. The range is that of workload_days. Days without hours, such as weekends,
-    are part of a piece when the pieces on both sides are of the same kind; days outside the team never
-    are. Without open work of the team, the result is {}.
+    are part of a piece when the pieces on both sides are of the same kind, and part of time off next
+    to them; days outside the team never are. Without open work of the team, the result is {}.
     """
     open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
     if not any(s["assignee"] in team for s in open_stories):
@@ -2344,6 +2344,18 @@ def workload_segments(scheduled, team, now):
                     merged[-1][3] += hours
                     continue
             merged.append([start, end, kind, hours])
+        # Days without hours next to time off are time off too, such as the weekend after a day off
+        for i, piece in enumerate(merged):
+            if piece[2] != "off":
+                continue
+            while (piece[0].time() == time() and piece[0] > now
+                   and (i == 0 or merged[i - 1][1] < piece[0])
+                   and is_rest_day(piece[0].date() - one_day, avail)):
+                piece[0] = max(piece[0] - one_day, now)
+            while (piece[1].time() == time() and piece[1].date() <= last
+                   and (i == len(merged) - 1 or piece[1] < merged[i + 1][0])
+                   and is_rest_day(piece[1].date(), avail)):
+                piece[1] += one_day
         if merged:
             result[name] = [[format_moment(start), format_moment(end), kind, round(hours, 2)]
                             for start, end, kind, hours in merged]

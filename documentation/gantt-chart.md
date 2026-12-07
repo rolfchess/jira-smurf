@@ -89,7 +89,7 @@ same dates as the stories. The bar has three kinds of parts:
 So available time shows as an interruption in the blue bar, at the moment it happens. As in the plan,
 a member's hours of a day are spread over the whole day: a story that ends at noon leaves the rest of
 that day available. Days the member does not work, such as weekends, do not break the bar when the
-same kind of part continues after them; otherwise they are left empty. The bar starts at the Today
+same kind of part continues after them, and are grey next to time off; otherwise they are left empty. The bar starts at the Today
 line and ends with the last open story of the plan. Hover over a part to see its kind, dates and
 hours, such as `Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's
 available hours from now to the end of the plan. The name buttons above the chart also select the
