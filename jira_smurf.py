@@ -2227,6 +2227,56 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
     return members
 
 
+def workload_days(scheduled, team, workdays, now):
+    """Return the hours of each team member per day, for the workload rows of the chart.
+
+    The result is {name: {"YYYY-MM-DD": [normal, work, off]}}, in the order of [team], with the hours
+    rounded to 2 decimals. normal is the member's weekday hours on a day in workdays while in the team,
+    off is normal on a day off or holiday, and work is the planned remaining work of their open stories,
+    so AUTO-assigned stories count too. The range runs from now to the last day of the last open story
+    of a team member. A day before now on the first day does not count, and days without normal hours
+    are left out, as is a member without any. Without open work of the team, the result is {}.
+    """
+    open_stories = [s for s in scheduled if s.get("progress", 0) < 1 and s["assignee"] in team]
+    if not open_stories:
+        return {}
+    first = now.date()
+    last = max(last_day(s["end"]) for s in open_stories)
+    one_day = timedelta(days=1)
+
+    def overlap(day, start, end):
+        """Return the part of day that lies in [start, end), as a fraction of the day."""
+        lo, hi = max(start, day_start(day)), min(end, day_start(day + one_day))
+        return max(0.0, (hi - lo) / one_day)
+
+    result = {}
+    for name, avail in team.items():
+        days = {}
+        d = first
+        while d <= last:
+            weekday = DAY_KEYS[d.weekday()]
+            normal = avail.get(weekday, 0) if weekday in workdays and is_in_team(d, avail) else 0
+            normal *= overlap(d, now, day_start(last + one_day))
+            if normal > 0:
+                off = normal if d in avail.get("days_off", ()) else 0
+                days[d.isoformat()] = [normal, 0.0, off]
+            d += one_day
+        for s in open_stories:
+            if s["assignee"] != name:
+                continue
+            start, end = parse_moment(s["start"]), parse_moment(s["end"])
+            # The done part of a started story is drawn before its remaining work; only the remaining work counts
+            start = max(end - (end - start) * (1 - s.get("progress", 0)), now)
+            d = start.date()
+            while day_start(d) < end:
+                if d.isoformat() in days:
+                    days[d.isoformat()][1] += hours_on(d, avail) * overlap(d, start, end)
+                d += one_day
+        if days:
+            result[name] = {key: [round(v, 2) for v in values] for key, values in days.items()}
+    return result
+
+
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
