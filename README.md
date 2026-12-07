@@ -45,6 +45,7 @@ show the projected end date over time and the budget for each epic.
 | Measured hours per story point                                | ![yes][yes] | ![unknown][unknown] |    ![unknown][unknown]    |   ![unknown][unknown]    |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Interactive chart for people without a Jira account           | ![yes][yes] |  ![partly][partly]  |     ![partly][partly]     |   ![unknown][unknown]    |      ![partly][partly]       |   ![partly][partly]    |         ![unknown][unknown]         |
 | Export stories as CSV or a spreadsheet                        | ![yes][yes] |     ![yes][yes]     |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |      ![yes][yes]       |         ![unknown][unknown]         |
+| Export the chart as a PDF                                     | ![yes][yes] |      ![no][no]      |         ![no][no]         |    ![partly][partly]     |         ![yes][yes]          |       ![no][no]        |             ![yes][yes]             |
 
 ![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's
 listing and documentation do not say. The table is based on the Marketplace listings and the
@@ -62,9 +63,11 @@ Details behind the comparison:
   people, but do not plan unassigned work across the team.
 - The other apps show a saved baseline as a grey bar behind each task. In BigPicture, comparing with
   saved versions needs the Enterprise edition.
-- Jira Plans and Timeline export a picture of the chart, Structure Gantt a PDF or image file and WBS
-  Gantt-Chart an Excel file, so those charts can no longer be filtered or zoomed. A `jira-smurf`
-  chart is one HTML file that works in any browser.
+- Jira Plans and Timeline export an image of the chart, and WBS Gantt-Chart an Excel file.
+  Structure Gantt and TeamBoard ProScheduler export a PDF, and BigPicture only with the paid
+  BigTemplate app. The **Export PDF** button of `jira-smurf` saves the whole chart as one PDF page
+  through the print dialog of the browser. None of these files can be filtered or zoomed, but a
+  `jira-smurf` chart is also one HTML file that works in any browser.
 - The [hours import](documentation/hours-import.md) writes worklogs to Jira and reads Qics exports;
   the Gantt chart itself only reads.
 
