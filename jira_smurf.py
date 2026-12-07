@@ -40,6 +40,12 @@ SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
 
 PAGE_SIZE = 100
 DEFAULT_ISSUE_TYPES = ("Story",)
+DEFAULT_HOURS = 40  # the estimate of an issue without points and without an Original estimate
+# These are the settings of gantt.toml that come before the first [section] line
+TOP_LEVEL_SETTINGS = ("start_date", "workdays", "holidays", "auto_assign", "default_hours", "velocity",
+                      "estimate_source", "work_starts_at", "progress_from_time_spent",
+                      "implementation_status", "include_open_sprints", "include_future_sprints", "use_backlog_order",
+                      "group_by_space", "show_age", "issue_types", "dependency_links", "budget_statuses", "exclude")
 
 
 def issue_type_clause(issue_types):
@@ -218,6 +224,12 @@ def estimate_hours(fields, velocity, estimate_source="points"):
     return first if first is not None else second
 
 
+def default_hours_for(fields, config):
+    """Return the hours of a story without an estimate: those of its type in default_hours_by_type, else default_hours."""
+    issue_type = ((fields.get("issuetype") or {}).get("name") or "").lower()
+    return config.default_hours_by_type.get(issue_type, config.default_hours)
+
+
 def get_time_spent_hours(fields):
     """Return the hours logged on a story in Jira, with those of its sub-tasks, or 0."""
     seconds = fields.get("aggregatetimespent") or fields.get("timespent") or 0
@@ -247,7 +259,8 @@ class GanttConfig:
     stories: list  # [key, ...] — ordered list of story keys
     epics: list  # [key, ...] — ordered list of epic keys
     statuses: dict  # {lowercase_name: progress_0_to_1}
-    default_hours: float
+    default_hours: float  # the hours of an issue without an estimate whose type is not in default_hours_by_type
+    default_hours_by_type: dict  # {lowercase issue type: hours}, from a default_hours table
     velocity: float
     estimate_source: str  # "points" or "hours": the estimate that is used when a story has both
     dependencies: dict  # {story_key: [dep_key, ...]}
@@ -340,6 +353,12 @@ def parse_periods(name, values, path):
     return periods
 
 
+def misplaced_settings(raw):
+    """Return (section, name) for each top-level setting that a TOML file has inside a section."""
+    return [(section, name) for section, values in raw.items() if isinstance(values, dict)
+            for name in values if name in TOP_LEVEL_SETTINGS]
+
+
 def load_gantt_config(path="gantt.toml"):
     """Parse and validate gantt.toml config file."""
     try:
@@ -347,6 +366,17 @@ def load_gantt_config(path="gantt.toml"):
             raw = tomllib.load(f)
     except FileNotFoundError:
         print(f"Error: {path} not found. Create it with [team] and [stories] sections.", file=sys.stderr)
+        sys.exit(1)
+
+    # TOML puts every line after a [section] line into that section, so a top-level setting below one is lost
+    misplaced = misplaced_settings(raw)
+    for section, name in misplaced:
+        print(f"Error: '{name}' is inside [{section}] in {path}, because that section starts above it. "
+              f"Move '{name}' above the first [section] line of the file.", file=sys.stderr)
+    if any(section == "default_hours" for section, _ in misplaced):
+        print("Or write the hours per issue type as top-level lines, such as default_hours.Bug = 8, "
+              "in place of the [default_hours] section.", file=sys.stderr)
+    if misplaced:
         sys.exit(1)
 
     # Validate start_date
@@ -408,10 +438,17 @@ def load_gantt_config(path="gantt.toml"):
         sys.exit(1)
 
     # Global scheduling settings
-    default_hours = raw.get("default_hours", 40)
-    if default_hours <= 0:
-        print(f"Error: 'default_hours' must be > 0", file=sys.stderr)
+    # default_hours is a number for every issue type, or a table of hours per issue type with "default" for the rest
+    default_hours_raw = raw.get("default_hours", DEFAULT_HOURS)
+    hours_table = default_hours_raw if isinstance(default_hours_raw, dict) else {"default": default_hours_raw}
+    if not hours_table or not all(isinstance(hours, (int, float)) and not isinstance(hours, bool) and hours > 0
+                                  for hours in hours_table.values()):
+        print(f"Error: 'default_hours' must be a number of hours > 0, or a table of issue types with hours > 0 "
+              f"such as default_hours.Bug = 8, got {default_hours_raw!r}", file=sys.stderr)
         sys.exit(1)
+    hours_table = {name.lower(): hours for name, hours in hours_table.items()}
+    default_hours = hours_table.pop("default", DEFAULT_HOURS)
+    default_hours_by_type = hours_table
     velocity = raw.get("velocity", 8.0)
     if velocity <= 0:
         print(f"Error: 'velocity' must be > 0", file=sys.stderr)
@@ -490,6 +527,11 @@ def load_gantt_config(path="gantt.toml"):
         print(f"Error: 'issue_types' must be a list of Jira issue type names such as [\"Story\", \"Bug\"], "
               f"got {issue_types!r}", file=sys.stderr)
         sys.exit(1)
+    planned_types = {name.strip().lower() for name in issue_types}
+    for name in default_hours_raw if isinstance(default_hours_raw, dict) else ():
+        if name.lower() != "default" and name.lower() not in planned_types:
+            print(f"Warning: issue type {name!r} of 'default_hours' is not in 'issue_types', so only "
+                  f"issues of that type listed under [stories] use its hours", file=sys.stderr)
     dependency_links = raw.get("dependency_links", ["Blocks"])
     if not isinstance(dependency_links, list) or not all(isinstance(name, str) for name in dependency_links):
         print(f"Error: 'dependency_links' must be a list of Jira link type names, got {dependency_links!r}",
@@ -528,7 +570,7 @@ def load_gantt_config(path="gantt.toml"):
 
     return GanttConfig(start_date=start, team=team, stories=story_keys,
                        epics=epic_keys, statuses=statuses,
-                       default_hours=default_hours, velocity=velocity, estimate_source=estimate_source,
+                       default_hours=default_hours, default_hours_by_type=default_hours_by_type, velocity=velocity, estimate_source=estimate_source,
                        dependencies=dependencies,
                        include_open_sprints=include_open_sprints,
                        include_future_sprints=include_future_sprints,
@@ -1521,7 +1563,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         sp = get_story_points_numeric(issue["fields"])
         estimate = estimate_hours(issue["fields"], config.velocity, config.estimate_source)
-        total_hours = estimate if estimate is not None else config.default_hours
+        total_hours = estimate if estimate is not None else default_hours_for(issue["fields"], config)
         progress, from_time_spent = story_progress(issue["fields"], total_hours, config)
 
         # Scale down remaining hours by progress (done stories keep full estimate)
@@ -2142,6 +2184,18 @@ def plan_history(snapshots, today):
         })
     plans.sort(key=lambda plan: plan["date"], reverse=True)
     return plans
+
+
+def earlier_story_keys(snapshots, current_keys, today):
+    """Return the keys of the stories in snapshots before today that are not in current_keys, each once."""
+    keys = {}
+    for snap in snapshots:
+        if snap["date"] >= today.isoformat():
+            continue
+        for s in snap["stories"]:
+            if s["key"] not in current_keys:
+                keys[s["key"]] = True
+    return list(keys)
 
 
 def removed_stories(snapshots, current_keys, today):
@@ -4517,6 +4571,25 @@ def run_gantt(config_path, history_dir=None, since=None):
             print(f"Excluded {len(excluded)} {'story' if len(excluded) == 1 else 'stories'}: "
                   f"{', '.join(excluded)}", file=sys.stderr)
 
+    # A done story of an earlier plan stays in the chart, even when the configuration no longer finds
+    # it, such as a bug of a sprint that has closed. All of them come from Jira in one search.
+    saved_snapshots = load_snapshots(history_dir) if history_dir else []
+    earlier_keys = [key for key in earlier_story_keys(saved_snapshots, story_data, date.today())
+                    if not is_excluded(key, config.exclude)]
+    if earlier_keys:
+        print(f"Checking {len(earlier_keys)} {'story' if len(earlier_keys) == 1 else 'stories'} "
+              f"of earlier plans...", file=sys.stderr)
+        earlier_issues = fetch_stories_by_keys(earlier_keys, warn_missing=False, start_date_field=start_date_field)
+        kept = 0
+        for key in earlier_keys:
+            issue = earlier_issues.get(key)
+            status = (issue or {}).get("fields", {}).get("status", {}).get("name", "")
+            if issue and config.statuses.get(status.lower(), 0) >= 1.0:
+                ordered_keys.append(key)
+                story_data[key] = issue
+                kept += 1
+        print(f"  Kept {kept} done {'story' if kept == 1 else 'stories'} of earlier plans", file=sys.stderr)
+
     # Fetch any dependency targets not already in the scheduled set
     dep_keys_needed = set()
     for deps in config.dependencies.values():
@@ -4661,7 +4734,7 @@ def run_gantt(config_path, history_dir=None, since=None):
     if history_dir:
         today = date.today()
         current = plan_snapshot(scheduled, config.statuses, today)
-        snapshots = [snap for snap in load_snapshots(history_dir) if snap["date"] != current["date"]]
+        snapshots = [snap for snap in saved_snapshots if snap["date"] != current["date"]]
         snapshots.append(current)
         if since:
             baseline = pick_baseline(snapshots, today, None if since == "last" else since)
@@ -4744,14 +4817,13 @@ def run_velocity(config_path, weeks):
 
     The hours are the team hours from the configuration file, without days off and holidays.
     The points are those of stories assigned to a team member that moved to a done status.
-    A story with only an Original estimate counts as its hours divided by the configured velocity,
-    and a story without either as default_hours divided by that velocity.
+    A story with only an Original estimate counts as its hours divided by the configured velocity.
+    A story without either counts as its hours in default_hours divided by that velocity.
     """
     config = load_gantt_config(config_path)
     end = date.today() - timedelta(days=date.today().weekday())  # Monday of the current week
     start = end - timedelta(weeks=weeks)
 
-    assumed_points = config.default_hours / config.velocity
     print(f"Fetching the stories finished from {start} to {end - timedelta(days=1)}...", file=sys.stderr)
     week_starts = [start + timedelta(weeks=i) for i in range(weeks)]
     points = {w: 0.0 for w in week_starts}
@@ -4777,7 +4849,7 @@ def run_velocity(config_path, weeks):
             unpointed[week] += 1
             issue_type = (fields.get("issuetype") or {}).get("name") or "Story"
             unpointed_types[issue_type] = unpointed_types.get(issue_type, 0) + 1
-            story_points = assumed_points
+            story_points = default_hours_for(fields, config) / config.velocity
         else:
             pointed[week] += 1
         points[week] += story_points
@@ -4818,8 +4890,19 @@ def run_velocity(config_path, weeks):
         names = sorted(unpointed_types, key=lambda name: order.index(name.lower()) if name.lower() in order else len(order))
         counts = [f"{unpointed_types[name]} finished {issue_type_noun(name, unpointed_types[name])}" for name in names]
         listed = counts[0] if len(counts) == 1 else ", ".join(counts[:-1]) + " and " + counts[-1]
-        print(f"{listed} had no story points. Each counts as {assumed_points:.1f} points: "
-              f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
+        rules = []
+        for name in names:
+            hours = config.default_hours_by_type.get(name.lower())
+            if hours is not None:
+                rules.append(f"A {name} counts as {hours / config.velocity:.1f} points: its {hours:g} hours in default_hours "
+                             f"divided by velocity {config.velocity:g}.")
+        default = (f"{config.default_hours / config.velocity:.1f} points: "
+                   f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
+        if not rules:
+            rules.append(f"Each counts as {default}")
+        elif any(name.lower() not in config.default_hours_by_type for name in names):
+            rules.append(f"The others count as {default}")
+        print(f"{listed} had no story points. {' '.join(rules)}")
 
 
 def run_export(fmt, config_path=None):

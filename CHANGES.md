@@ -9,6 +9,18 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
   page, with the budget charts and the other sections below it. It uses the print dialog of the
   browser, so it needs no extra software.
+- When using `--history`, a done story of an earlier plan stays in the chart, even when it was never 
+  part of the configuration. If it was once on the Gantt, we will keep track of it.
+- `default_hours` can be a single number or a table, so that each issue type can have it's own default
+  estimate. `default_hours.default` sets the hours of the other types, or else 40.
+- A setting such as `holidays` below a `[section]` line in `gantt.toml` stops the run with an error
+  that names it. Before, TOML read it as part of that section, and the setting was lost without a
+  warning.
+
+### Fixed
+
+- A story that was open in the compared plan and is done now is no longer listed as no longer in the
+  plan.
 
 ## Week of 2026-11-30
 
