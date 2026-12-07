@@ -82,7 +82,7 @@ same dates as the stories. The bar has three kinds of parts:
 
 - **work**, in blue: the open stories planned for the member, including the stories the planner
   assigned (`AUTO`). Done work does not count;
-- **time off**, hatched grey: the member's days off and the holidays;
+- **time off**, in grey as the weekends: the member's days off and the holidays;
 - **available**, in orange: time the member works but has nothing planned, for example while a
   story waits for its Start date or for another story, or after their last story.
 

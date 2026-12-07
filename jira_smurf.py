@@ -615,7 +615,7 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
-                   "show_workload": True, "workload_work_color": "#2a78d6", "workload_off_color": "#9e9e9e",
+                   "show_workload": True, "workload_work_color": "#2a78d6", "workload_off_color": "#f0f0f0",
                    "workload_available_color": "#eb6834"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
@@ -2761,7 +2761,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     past_due = visuals["past_due_color"]
     behind = visuals["behind_baseline_color"]
     search = visuals["search_color"]
-    # The parts of the bars in the workload section; time off is hatched with a lighter shade of its color
+    # The parts of the bars in the workload section; time off is grey by default, as the weekends
     work_color, off_color = visuals["workload_work_color"], visuals["workload_off_color"]
     available_color = visuals["workload_available_color"]
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
@@ -3014,7 +3014,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .workload-legend .workload-swatch {{ display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle; }}
   .workload-piece {{ position: absolute; z-index: 1; }}
   .workload-work {{ background: {work_color}; }}
-  .workload-off {{ background: repeating-linear-gradient(45deg, {off_color} 0 3px, color-mix(in srgb, {off_color} 40%, white) 3px 6px); }}
+  .workload-off {{ background: {off_color}; }}
   .workload-free {{ background: {available_color}; }}
   .workload-piece, .workload-swatch {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;

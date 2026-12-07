@@ -105,7 +105,7 @@ show_trend = true                  # show the trend chart below the Gantt chart;
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
 show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
 workload_work_color = "#2a78d6"    # CSS color of the planned work in the workload bars; defaults to blue
-workload_off_color = "#9e9e9e"     # CSS color of the hatched time off in the workload bars; defaults to grey
+workload_off_color = "#f0f0f0"     # CSS color of the time off in the workload bars; defaults to the grey of the weekends
 workload_available_color = "#eb6834"  # CSS color of the available hours in the workload bars; defaults to orange
 
 [columns]

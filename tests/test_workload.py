@@ -135,7 +135,7 @@ class WorkloadColorTest(unittest.TestCase):
     def test_colors_have_defaults_and_must_be_css_colors(self):
         visuals = js.parse_visuals({}, "x.toml")
         self.assertEqual((visuals["workload_work_color"], visuals["workload_off_color"],
-                          visuals["workload_available_color"]), ("#2a78d6", "#9e9e9e", "#eb6834"))
+                          visuals["workload_available_color"]), ("#2a78d6", "#f0f0f0", "#eb6834"))
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             js.parse_visuals({"workload_available_color": "red; }"}, "x.toml")
 
@@ -147,8 +147,7 @@ class WorkloadColorTest(unittest.TestCase):
             js.write_gantt_html([], {}, team=TEAM, workload={"Ann": {"2026-12-21": [8, 8, 0]}}, visuals=visuals)
         page = out.getvalue()
         self.assertIn(".workload-work { background: #112233; }", page)
-        self.assertIn(".workload-off { background: repeating-linear-gradient(45deg, purple 0 3px, "
-                      "color-mix(in srgb, purple 40%, white) 3px 6px); }", page)
+        self.assertIn(".workload-off { background: purple; }", page)
         self.assertIn(".workload-free { background: #abc; }", page)
 
 

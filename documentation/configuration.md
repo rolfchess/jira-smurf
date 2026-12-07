@@ -147,7 +147,7 @@ show_trend = true
 show_budget = true
 show_workload = true
 workload_work_color = "#2a78d6"
-workload_off_color = "#9e9e9e"
+workload_off_color = "#f0f0f0"
 workload_available_color = "#eb6834"
 ```
 
@@ -171,8 +171,8 @@ decimal. `show_trend` and `show_budget` turn the trend chart and the budget char
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
-work, time off and available parts of its bars: blue, grey and orange by default. Time off is hatched
-with a lighter shade of its color.
+work, time off and available parts of its bars: blue, grey and orange by default. The grey of time off
+is that of the weekends in the chart.
 
 ## Columns
 
