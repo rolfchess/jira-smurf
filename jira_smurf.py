@@ -614,14 +614,15 @@ def parse_badges(badges_raw, path):
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
-                   "moved_rounding": 1, "show_trend": True, "show_budget": True}
+                   "moved_rounding": 1, "show_trend": True, "show_budget": True,
+                   "show_workload": True}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding, show_trend, show_budget}.
+    moved_rounding, show_trend, show_budget, show_workload}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -634,7 +635,7 @@ def parse_visuals(visuals_raw, path):
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget"):
+                 "show_trend", "show_budget", "show_workload"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -2281,7 +2282,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
-                     columns=None, budget=(), budget_statuses=("in development",)):
+                     columns=None, budget=(), budget_statuses=("in development",), workload=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -2304,6 +2305,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
     budget is the list of budget_series, one per charted epic.
+    workload is the workload_days result. With it, a Workload button shows a header row and one row
+    per member below the other rows, with their work, time off and free hours on the timeline.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2620,6 +2623,33 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 
     for name in sorted(unknown_statuses):
         print(f"Warning: status '{name}' not in [statuses], using 0% progress", file=sys.stderr)
+
+    # The workload rows come after all other rows. They are hidden until the Workload button is pressed.
+    workload = workload or {}
+    if workload:
+        tasks.append({"id": "workload", "text": "Workload", "is_workload": True, "workload_header": True,
+                      "type": "project", "open": True, "progress": 0, "effort": "", "status": ""})
+        member_names = list(team or {})
+        for n, (name, days) in enumerate(workload.items(), 1):
+            first, last = min(days), max(days)
+            index = member_names.index(name) if name in member_names else n - 1
+            tasks.append({
+                "id": f"workload-{n}",
+                "parent": "workload",
+                "text": name,
+                "is_workload": True,
+                "workload_member": name,
+                "workload_color": MEMBER_COLORS[index % len(MEMBER_COLORS)],
+                "workload_free": round(sum(max(0, normal - work - off) for normal, work, off in days.values()), 1),
+                "start_date": first,
+                "end_date": (date.fromisoformat(last) + timedelta(days=1)).isoformat(),
+                "progress": 0,
+                "effort": "",
+                "status": "",
+            })
+    workload_json = json.dumps(workload, separators=(",", ":"))
+    workload_button = ('<button id="workload-button" onclick="toggleWorkload()" title="Show the work, time off '
+                       'and free hours of each team member">Workload</button>' if workload else "")
 
     # The chart reads every bar date with a time, also those of plans from before bars had times
     for task in tasks:
@@ -2966,6 +2996,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  {workload_button}
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
@@ -3396,6 +3427,7 @@ gantt.config.show_progress = true;
 // team members who are off in it. Only the team members that the Team member filter shows are marked.
 var holidayDays = new Set({holidays_json});
 var daysOff = {days_off_json};
+var WORKLOAD = {workload_json};  // {{member: {{"YYYY-MM-DD": [normal, work, off]}}}}, hours per day
 var HOLIDAY_ICON = {holiday_icon_json};  // the mark of a holiday in the date header, or "none"
 var offByDay = {{}};  // {{"YYYY-MM-DD": [{{member, run}}]}} for the days off of short absences
 var barLanes = 0;
@@ -4786,7 +4818,9 @@ def run_gantt(config_path, history_dir=None, since=None):
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
                      now=now, show_age=config.show_age, columns=config.columns, budget=budget,
-                     budget_statuses=config.budget_statuses)
+                     budget_statuses=config.budget_statuses,
+                     workload=(workload_days(scheduled, config.team, config.workdays, now)
+                               if config.visuals["show_workload"] else None))
 
 
 def run_velocity(config_path, weeks):

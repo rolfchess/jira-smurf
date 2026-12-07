@@ -1,3 +1,5 @@
+import contextlib
+import io
 import unittest
 from datetime import date, datetime
 
@@ -55,6 +57,34 @@ class WorkloadDaysTest(unittest.TestCase):
 
     def test_no_open_work_gives_nothing(self):
         self.assertEqual(js.workload_days([], TEAM, WORKDAYS, NOW), {})
+
+
+def render(workload):
+    """Return the HTML of a chart without stories, with the given workload_days result."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        js.write_gantt_html([], {}, team=TEAM, workload=workload)
+    return out.getvalue()
+
+
+class WorkloadSettingTest(unittest.TestCase):
+    def test_show_workload_defaults_to_true_and_must_be_bool(self):
+        self.assertTrue(js.parse_visuals({}, "x.toml")["show_workload"])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            js.parse_visuals({"show_workload": "yes"}, "x.toml")
+
+
+class WorkloadPageTest(unittest.TestCase):
+    def test_page_has_rows_data_and_button(self):
+        page = render({"Ann": {"2026-12-21": [8, 8, 0]}})
+        self.assertIn('id="workload-button"', page)
+        self.assertIn('var WORKLOAD = {"Ann":{"2026-12-21":[8,8,0]}}', page)
+        self.assertIn('"workload_member": "Ann"', page)
+
+    def test_no_workload_no_button(self):
+        page = render(None)
+        self.assertNotIn('id="workload-button"', page)
+        self.assertIn("var WORKLOAD = {}", page)
 
 
 if __name__ == "__main__":

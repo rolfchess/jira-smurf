@@ -103,6 +103,7 @@ enable_vacation_banners = true     # false shows no marks or bars for days off i
 moved_rounding = 1                 # the Moved column rounds to this many working days, such as 0.5 or 0.1; defaults to 1
 show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
+show_workload = true               # show the Workload button and rows in the chart; defaults to true
 
 [columns]
 # gantt sets the columns after the Story column of the chart, in their order. The chart can also
