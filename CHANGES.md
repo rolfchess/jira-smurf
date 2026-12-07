@@ -14,6 +14,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
   underbooked and when. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
   it out, and `workload_work_color`, `workload_off_color` and `workload_available_color` set its
   colors.
+- The **Budget per epic** section opens and closes in the same way: click its title. It is open at
+  first.
 
 ## Week of 2026-11-30
 

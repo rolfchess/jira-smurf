@@ -114,7 +114,8 @@ epic needs logged hours to have a chart.
   week of the first story with an estimate. Open stories without points or an Original estimate
   count as 0 and are listed in a warning when the chart is made.
 
-A dotted vertical line marks the current week. Hover over a week to see its three values.
+A dotted vertical line marks the current week. Hover over a week to see its three values. The
+section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
 Check **Show done stories** to show the charts of all epics. Turn the section off with

@@ -1960,11 +1960,13 @@ def budget_html(series, active_statuses):
                      f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
     if not cards:
         return ""
-    legend = ('<div class="budget-legend">'
+    legend = ('<span class="budget-legend">'
               '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
               '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
-              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></div>')
-    return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
+              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></span>')
+    # A section that opens and closes, as the workload section; open at first
+    return (f'<details id="budget" open><summary><h3>Budget per epic</h3>{legend}</summary>'
+            f'<div class="budget-grid">{"".join(cards)}</div></details>')
 
 
 def below_chart_html(trend, budget, visuals):
@@ -3003,15 +3005,16 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
   /* The workload section: a row per team member on the timeline of the chart, under it */
-  #workload {{ margin-top: 12px; border: 1px solid #cecece; border-radius: 6px; background: #fff; }}
-  #workload summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+  /* The sections that open and close: the workload and the budget */
+  #workload, #budget {{ margin-top: 12px; border: 1px solid #cecece; border-radius: 6px; background: #fff; }}
+  #workload summary, #budget summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
     background: #f8f8f8; border-radius: 6px; }}
-  #workload summary h3 {{ display: inline; margin: 0; font-size: 16px; }}
-  #workload summary::-webkit-details-marker {{ display: none; }}
+  #workload summary h3, #budget summary h3 {{ display: inline; margin: 0; font-size: 16px; }}
+  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker {{ display: none; }}
   /* The flex layout hides the marker of the summary, so it gets its own arrow */
-  #workload summary::before {{ content: "\\25B8"; width: 14px; color: #555; }}
-  #workload[open] summary::before {{ content: "\\25BE"; }}
-  #workload[open] summary {{ border-radius: 6px 6px 0 0; }}
+  #workload summary::before, #budget summary::before {{ content: "\\25B8"; width: 14px; color: #555; }}
+  #workload[open] summary::before, #budget[open] summary::before {{ content: "\\25BE"; }}
+  #workload[open] summary, #budget[open] summary {{ border-radius: 6px 6px 0 0; }}
   #workload-body {{ display: flex; border-top: 1px solid #cecece; }}
   #workload-names {{ flex: none; box-sizing: border-box; border-right: 1px solid #cecece; }}
   .workload-name {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
@@ -3064,10 +3067,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }}
   #trend tr.whole-plan-row td {{ font-weight: 700; }}
-  #budget {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
   #budget[hidden] {{ display: none; }}
-  #budget h3 {{ margin: 4px 0 8px; }}
-  .budget-legend {{ margin: 8px 0; font-size: 13px; }}
+  #budget .budget-grid {{ padding: 10px 12px; border-top: 1px solid #cecece; }}
+  .budget-legend {{ margin-left: 10px; font-size: 12px; }}
   .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
   .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
