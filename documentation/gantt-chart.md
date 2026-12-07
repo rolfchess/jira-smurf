@@ -65,6 +65,10 @@ downloaded.
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
 
+Check **Critical path** to outline the stories that set the end of the plan and fade all other
+stories. The tooltip of such a story says why it starts when it does, with or without the check. The
+color of the outline is `critical_path_color` in `[visuals]`.
+
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.
 Search also matches epic badges. A search also shows the stories it finds that a filter hides, such

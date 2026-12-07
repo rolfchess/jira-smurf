@@ -1,4 +1,6 @@
 """Tests for the reasons behind the planned starts and the critical path."""
+import contextlib
+import io
 import tempfile
 import unittest
 from datetime import datetime
@@ -39,6 +41,14 @@ def schedule(*stories, deps=None):
 
 def by_key(scheduled):
     return {s["key"]: s for s in scheduled}
+
+
+def render(scheduled, visuals=None):
+    """Return the HTML of a chart of the scheduled stories."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        js.write_gantt_html(scheduled, {"to do": 0.0, "done": 1.0}, visuals=visuals)
+    return out.getvalue()
 
 
 class CriticalReasonsTest(unittest.TestCase):
@@ -86,6 +96,29 @@ class CriticalPathTest(unittest.TestCase):
 
     def test_no_open_work_gives_no_path(self):
         self.assertEqual(js.critical_path([]), set())
+
+
+class CriticalPageTest(unittest.TestCase):
+    def test_setting_has_a_default_and_must_be_a_color(self):
+        self.assertEqual(js.parse_visuals({}, "x.toml")["critical_path_color"], "#1a1a1a")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            js.parse_visuals({"critical_path_color": "red; }"}, "x.toml")
+
+    def test_page_has_the_checkbox_and_the_path(self):
+        page = render(schedule(("A-1", "Alice", 16), ("A-2", "Alice", 8), ("B-1", "Bob", 8)),
+                      visuals=js.parse_visuals({"critical_path_color": "#123456"}, "x.toml"))
+        self.assertIn('<input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path', page)
+        self.assertIn("outline: 3px solid #123456", page)
+        self.assertIn('"critical_reasons": [\n      "after A-1 (Alice)"\n    ]', page)
+        self.assertEqual(page.count('"critical": true'), 2)
+
+    def test_reason_texts(self):
+        page = render(schedule(("B-1", "Bob", 16), ("A-1", "Alice", 8), deps={"A-1": ["B-1"]}))
+        self.assertIn('"critical_reasons": [\n      "blocked by B-1"\n    ]', page)
+        page = render(schedule(("A-1", "Alice", 8, "2027-01-06")))
+        self.assertIn('"critical_reasons": [\n      "waits for its Start date 2027-01-06"\n    ]', page)
+        page = render(schedule(("A-1", "Alice", 8)))
+        self.assertIn('"critical_reasons": [\n      "starts now"\n    ]', page)
 
 
 if __name__ == "__main__":
