@@ -615,14 +615,16 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
-                   "show_workload": True}
+                   "show_workload": True, "workload_work_color": "#2a78d6", "workload_off_color": "#9e9e9e",
+                   "workload_available_color": "#eb6834"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding, show_trend, show_budget, show_workload}.
+    moved_rounding, show_trend, show_budget, show_workload, workload_work_color, workload_off_color,
+    workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -639,7 +641,8 @@ def parse_visuals(visuals_raw, path):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
-    for name in ("past_due_color", "behind_baseline_color", "search_color"):
+    for name in ("past_due_color", "behind_baseline_color", "search_color", "workload_work_color",
+                 "workload_off_color", "workload_available_color"):
         if not is_css_color(visuals[name]):
             print(f"Error: '{name}' in [visuals] must be a CSS color such as \"{DEFAULT_VISUALS[name]}\", "
                   f"got {visuals[name]!r}", file=sys.stderr)
@@ -2688,6 +2691,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     past_due = visuals["past_due_color"]
     behind = visuals["behind_baseline_color"]
     search = visuals["search_color"]
+    # The parts of the bars in the workload section; time off is hatched with a lighter shade of its color
+    work_color, off_color = visuals["workload_work_color"], visuals["workload_off_color"]
+    available_color = visuals["workload_available_color"]
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
                   f"0 0 6px 3px color-mix(in srgb, {behind} 60%, transparent); }}")
     if visuals["behind_baseline_blink"]:
@@ -2938,9 +2944,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .workload-legend .workload-swatch {{ display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle; }}
   .workload-column {{ position: absolute; display: flex; flex-direction: column; z-index: 1;
     background: #fff; outline: 1px solid #ccc; }}
-  .workload-work {{ background: #2a78d6; }}
-  .workload-off {{ background: repeating-linear-gradient(45deg, #9e9e9e 0 3px, #d6d6d6 3px 6px); }}
-  .workload-free {{ background: #eb6834; }}
+  .workload-work {{ background: {work_color}; }}
+  .workload-off {{ background: repeating-linear-gradient(45deg, {off_color} 0 3px, color-mix(in srgb, {off_color} 40%, white) 3px 6px); }}
+  .workload-free {{ background: {available_color}; }}
   .workload-column div, .workload-swatch {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
     transform: rotate(45deg); z-index: 2; }}

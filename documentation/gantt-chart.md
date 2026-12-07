@@ -93,7 +93,8 @@ see its hours, such as `Alice Baker, W51-2026: 20 h work, 8 h off, 4 h available
 name are the member's available hours from now to the end of the plan. The name buttons above the chart
 also select the rows of the section, and Export PDF prints the section while it is open. The plan
 never gives a member more work than their hours, so too much work shows as later end dates in the
-chart, not as a fuller bar. Leave out the section with `show_workload = false` in `[visuals]`.
+chart, not as a fuller bar. Leave out the section with `show_workload = false` in `[visuals]`, and choose other colors with
+`workload_work_color`, `workload_off_color` and `workload_available_color`.
 
 ## Budget per epic
 

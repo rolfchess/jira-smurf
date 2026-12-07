@@ -12,7 +12,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - A **Workload per developer** section under the Gantt chart shows a row per team member with, per
   column of the timeline, the hours of work, time off and available time, so you can see who is
   underbooked. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
-  it out.
+  it out, and `workload_work_color`, `workload_off_color` and `workload_available_color` set its
+  colors.
 
 ## Week of 2026-11-30
 
