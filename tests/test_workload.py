@@ -72,11 +72,55 @@ class WorkloadDaysTest(unittest.TestCase):
         self.assertEqual(js.workload_days([], TEAM, WORKDAYS, NOW), {})
 
 
-def render(workload):
-    """Return the HTML of a chart without stories, with the given workload_days result."""
+class WorkloadSegmentsTest(unittest.TestCase):
+    def segments(self, stories, team=TEAM, now=NOW):
+        return js.workload_segments(stories, team, now)
+
+    def test_available_time_interrupts_the_work(self):
+        # Work until Tuesday noon, then nothing until the next story on Thursday
+        s = [story("Ann", "2026-12-21", "2026-12-22 12:00"), story("Ann", "2026-12-24", "2026-12-26")]
+        self.assertEqual(self.segments(s)["Ann"], [
+            ["2026-12-21", "2026-12-22 12:00", "work", 12],
+            ["2026-12-22 12:00", "2026-12-24", "available", 12],
+            ["2026-12-24", "2026-12-25", "work", 8],
+            ["2026-12-25", "2026-12-26", "off", 8]])
+
+    def test_a_weekend_does_not_interrupt_the_same_kind(self):
+        s = [story("Ann", "2026-12-18", "2026-12-22")]  # Friday to Monday
+        now = datetime(2026, 12, 18)
+        self.assertEqual(self.segments(s, now=now)["Ann"], [["2026-12-18", "2026-12-22", "work", 16]])
+
+    def test_a_weekend_between_two_kinds_stays_empty(self):
+        s = [story("Ann", "2026-12-18", "2026-12-19"), story("Bob", "2026-12-18", "2026-12-22")]
+        team = dict(TEAM, Bob=dict(TEAM["Ann"]))
+        self.assertEqual(self.segments(s, team, datetime(2026, 12, 18))["Ann"], [
+            ["2026-12-18", "2026-12-19", "work", 8],
+            ["2026-12-21", "2026-12-22", "available", 8]])
+
+    def test_time_outside_the_team_is_not_bridged(self):
+        team = {"Ann": dict(TEAM["Ann"], in_team=[(None, date(2026, 12, 21)), (date(2026, 12, 23), None)]),
+                "Bob": dict(TEAM["Ann"])}
+        s = [story("Bob", "2026-12-21", "2026-12-24")]
+        self.assertEqual(self.segments(s, team)["Ann"], [
+            ["2026-12-21", "2026-12-22", "available", 8],
+            ["2026-12-23", "2026-12-24", "available", 8]])
+
+    def test_it_starts_at_now_and_skips_done_work(self):
+        s = [story("Ann", "2026-12-21", "2026-12-23", progress=0.5)]  # remaining 8 h on the 22nd
+        now = datetime(2026, 12, 21, 12, 0)
+        self.assertEqual(self.segments(s, now=now)["Ann"], [
+            ["2026-12-21 12:00", "2026-12-22", "available", 4],
+            ["2026-12-22", "2026-12-23", "work", 8]])
+
+    def test_no_open_work_gives_nothing(self):
+        self.assertEqual(self.segments([]), {})
+
+
+def render(workload, segments=None):
+    """Return the HTML of a chart without stories, with the given workload_days and workload_segments."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        js.write_gantt_html([], {}, team=TEAM, workload=workload)
+        js.write_gantt_html([], {}, team=TEAM, workload=workload, workload_segments=segments)
     return out.getvalue()
 
 
@@ -110,9 +154,10 @@ class WorkloadColorTest(unittest.TestCase):
 
 class WorkloadPageTest(unittest.TestCase):
     def test_page_has_a_closed_section_and_the_data(self):
-        page = render({"Ann": {"2026-12-21": [8, 2, 0], "2026-12-22": [8, 0, 8]}})
+        page = render({"Ann": {"2026-12-21": [8, 2, 0], "2026-12-22": [8, 0, 8]}},
+                      {"Ann": [["2026-12-21", "2026-12-21 06:00", "work", 2]]})
         self.assertIn('<details id="workload"><summary><h3>Workload per developer</h3>', page)
-        self.assertIn('var WORKLOAD = {"Ann":{"2026-12-21":[8,2,0],"2026-12-22":[8,0,8]}}', page)
+        self.assertIn('var WORKLOAD = {"Ann":[["2026-12-21","2026-12-21 06:00","work",2]]}', page)
         self.assertIn('<div class="workload-name" data-member="Ann">', page)
         self.assertIn("6 h available", page)
 
@@ -133,7 +178,7 @@ class WorkloadPageTest(unittest.TestCase):
 
     def test_page_has_the_workload_script(self):
         page = render({"Ann": {"2026-12-21": [8, 8, 0]}})
-        for name in ("function workloadColumns", "function drawWorkload", "function scrollWorkload",
+        for name in ("workload-piece", "function drawWorkload", "function scrollWorkload",
                      'gantt.attachEvent("onDataRender", drawWorkload);',
                      'gantt.attachEvent("onGanttScroll", scrollWorkload);', ".workload-off"):
             self.assertIn(name, page)
