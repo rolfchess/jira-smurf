@@ -36,6 +36,7 @@ show the projected end date over time and the budget for each epic.
 | Durations from story points and hours per point               | ![yes][yes] |  ![partly][partly]  |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Working hours per person and weekday, days off, holidays      | ![yes][yes] |      ![no][no]      |    ![unknown][unknown]    |       ![yes][yes]        |      ![partly][partly]       |   ![partly][partly]    |          ![partly][partly]          |
 | Dependencies from Jira links move the plan                    | ![yes][yes] |     ![yes][yes]     |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Highlight the critical path                                   | ![yes][yes] |  ![partly][partly]  |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Compare with any earlier plan: moved, new and removed stories | ![yes][yes] |      ![no][no]      |    ![unknown][unknown]    |    ![partly][partly]     |      ![partly][partly]       |   ![partly][partly]    |          ![partly][partly]          |
 | Trend of the planned end date                                 | ![yes][yes] | ![unknown][unknown] |    ![unknown][unknown]    |   ![unknown][unknown]    |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Progress inside the bars                                      | ![yes][yes] | ![unknown][unknown] |     ![partly][partly]     |   ![unknown][unknown]    |     ![unknown][unknown]      |   ![partly][partly]    |         ![unknown][unknown]         |
@@ -49,7 +50,7 @@ show the projected end date over time and the budget for each epic.
 
 ![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's
 listing and documentation do not say. The table is based on the Marketplace listings and the
-vendors' documentation on 7 December 2026.
+vendors' documentation on 7 and 8 December 2026.
 
 Details behind the comparison:
 
@@ -61,6 +62,13 @@ Details behind the comparison:
 - Jira Plans plans by sprint, in story points per sprint, and assumes a 40-hour week for everyone.
   BigPicture, Structure Gantt and TeamBoard ProScheduler move dates for dependencies and overloaded
   people, but do not plan unassigned work across the team.
+- The critical path is the chain of stories that decides when the plan is finished: when one of them
+  is late, the whole plan is late. Jira Plans can show the issues that one issue depends on, but you
+  have to pick that issue yourself, because Plans does not work out the critical path for you. In
+  `jira-smurf`, the critical path also takes the workload of each person into account. When Alice
+  has to finish one story before she can start the next, both stories can be on the critical path,
+  even if they do not depend on each other in Jira. Point at a story on the path to see why it
+  starts when it does.
 - The other apps show a saved baseline as a grey bar behind each task. In BigPicture, comparing with
   saved versions needs the Enterprise edition.
 - Jira Plans and Timeline export an image of the chart, and WBS Gantt-Chart an Excel file.
