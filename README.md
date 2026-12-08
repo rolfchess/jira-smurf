@@ -36,6 +36,7 @@ show the projected end date over time and the budget for each epic.
 | Durations from story points and hours per point               | ![yes][yes] |  ![partly][partly]  |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Working hours per person and weekday, days off, holidays      | ![yes][yes] |      ![no][no]      |    ![unknown][unknown]    |       ![yes][yes]        |      ![partly][partly]       |   ![partly][partly]    |          ![partly][partly]          |
 | Dependencies from Jira links move the plan                    | ![yes][yes] |     ![yes][yes]     |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Highlight the critical path                                   | ![yes][yes] |  ![partly][partly]  |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Compare with any earlier plan: moved, new and removed stories | ![yes][yes] |      ![no][no]      |    ![unknown][unknown]    |    ![partly][partly]     |      ![partly][partly]       |   ![partly][partly]    |          ![partly][partly]          |
 | Trend of the planned end date                                 | ![yes][yes] | ![unknown][unknown] |    ![unknown][unknown]    |   ![unknown][unknown]    |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Progress inside the bars                                      | ![yes][yes] | ![unknown][unknown] |     ![partly][partly]     |   ![unknown][unknown]    |     ![unknown][unknown]      |   ![partly][partly]    |         ![unknown][unknown]         |
@@ -45,10 +46,11 @@ show the projected end date over time and the budget for each epic.
 | Measured hours per story point                                | ![yes][yes] | ![unknown][unknown] |    ![unknown][unknown]    |   ![unknown][unknown]    |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Interactive chart for people without a Jira account           | ![yes][yes] |  ![partly][partly]  |     ![partly][partly]     |   ![unknown][unknown]    |      ![partly][partly]       |   ![partly][partly]    |         ![unknown][unknown]         |
 | Export stories as CSV or a spreadsheet                        | ![yes][yes] |     ![yes][yes]     |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |      ![yes][yes]       |         ![unknown][unknown]         |
+| Export the chart as a PDF                                     | ![yes][yes] |      ![no][no]      |         ![no][no]         |    ![partly][partly]     |         ![yes][yes]          |       ![no][no]        |             ![yes][yes]             |
 
 ![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's
 listing and documentation do not say. The table is based on the Marketplace listings and the
-vendors' documentation on 7 December 2026.
+vendors' documentation on 7 and 8 December 2026.
 
 Details behind the comparison:
 
@@ -60,30 +62,37 @@ Details behind the comparison:
 - Jira Plans plans by sprint, in story points per sprint, and assumes a 40-hour week for everyone.
   BigPicture, Structure Gantt and TeamBoard ProScheduler move dates for dependencies and overloaded
   people, but do not plan unassigned work across the team.
+- The critical path is the chain of stories that decides when the plan is finished: when one of them
+  is late, the whole plan is late. Jira Plans can show the issues that one issue depends on, but you
+  have to pick that issue yourself, because Plans does not work out the critical path for you. In
+  `jira-smurf`, the critical path also takes the workload of each person into account. When Alice
+  has to finish one story before she can start the next, both stories can be on the critical path,
+  even if they do not depend on each other in Jira. Point at a story on the path to see why it
+  starts when it does.
 - The other apps show a saved baseline as a grey bar behind each task. In BigPicture, comparing with
   saved versions needs the Enterprise edition.
-- Jira Plans and Timeline export a picture of the chart, Structure Gantt a PDF or image file and WBS
-  Gantt-Chart an Excel file, so those charts can no longer be filtered or zoomed. A `jira-smurf`
-  chart is one HTML file that works in any browser.
+- Jira Plans and Timeline export an image of the chart, and WBS Gantt-Chart an Excel file.
+  Structure Gantt and TeamBoard ProScheduler export a PDF, and BigPicture only with the paid
+  BigTemplate app. The **Export PDF** button of `jira-smurf` saves the whole chart as one PDF page
+  through the print dialog of the browser. None of these files can be filtered or zoomed, but a
+  `jira-smurf` chart is also one HTML file that works in any browser.
 - The [hours import](documentation/hours-import.md) writes worklogs to Jira and reads Qics exports;
   the Gantt chart itself only reads.
+
+<!-- prettier-ignore-start -->
 
 [yes]: documentation/icons/yes.svg
 [no]: documentation/icons/no.svg
 [partly]: documentation/icons/partly.svg
 [unknown]: documentation/icons/unknown.svg
-[plans]:
-  https://support.atlassian.com/jira-software-cloud/docs/how-does-the-auto-scheduler-in-advanced-roadmaps-work/
-[timeline]:
-  https://support.atlassian.com/jira-software-cloud/docs/what-is-the-timeline-view-and-how-do-i-use-it/
-[bigpicture]:
-  https://marketplace.atlassian.com/apps/1212259/bigpicture-ppm-portfolio-project-management-for-jira
-[structure]:
-  https://marketplace.atlassian.com/apps/1217809/gantt-charts-for-structure-ppm-jira-roadmaps-tempo
-[wbs]:
-  https://marketplace.atlassian.com/apps/1211768/wbs-gantt-chart-for-jira-enterprise-project-management
-[teamboard]:
-  https://marketplace.atlassian.com/apps/1223423/project-management-resource-planning-gantt-chart-for-jira
+[plans]: https://support.atlassian.com/jira-software-cloud/docs/how-does-the-auto-scheduler-in-advanced-roadmaps-work/
+[timeline]: https://support.atlassian.com/jira-software-cloud/docs/what-is-the-timeline-view-and-how-do-i-use-it/
+[bigpicture]: https://marketplace.atlassian.com/apps/1212259/bigpicture-ppm-portfolio-project-management-for-jira
+[structure]: https://marketplace.atlassian.com/apps/1217809/gantt-charts-for-structure-ppm-jira-roadmaps-tempo
+[wbs]: https://marketplace.atlassian.com/apps/1211768/wbs-gantt-chart-for-jira-enterprise-project-management
+[teamboard]: https://marketplace.atlassian.com/apps/1223423/project-management-resource-planning-gantt-chart-for-jira
+
+<!-- prettier-ignore-end -->
 
 ## Quick start
 

@@ -4,7 +4,8 @@ Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gant
 controls with sample Jira data.
 
 The chart supports zooming, searching, and filtering by team member. Select several members—or
-“Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.
+“Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
+earlier plans stay in the chart, as [plan history](history.md) explains.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
@@ -63,6 +64,10 @@ downloaded.
   The toolbar is left out, and colors are kept. Printing the page in another way, such as with
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
+
+Check **Critical path** to outline the stories that set the end of the plan and fade all other
+stories. The tooltip of such a story says why it starts when it does, with or without the check. The
+color of the outline is `critical_path_color` in `[visuals]`.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.

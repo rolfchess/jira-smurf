@@ -6,6 +6,9 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
+  and fades the others. Their tooltip says why each starts when it does. The outline color is
+  `critical_path_color` in `[visuals]`.
 - An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
   page, with the budget charts and the other sections below it. It uses the print dialog of the
   browser, so it needs no extra software.
@@ -16,6 +19,18 @@ The tool has no version numbers yet. This file lists what changed each week, new
   colors.
 - The **Budget per epic** section opens and closes in the same way: click its title. It is open at
   first.
+- When using `--history`, a done story of an earlier plan stays in the chart, even when it was never 
+  part of the configuration. If it was once on the Gantt, we will keep track of it.
+- `default_hours` can be a single number or a table, so that each issue type can have it's own default
+  estimate. `default_hours.default` sets the hours of the other types, or else 40.
+- A setting such as `holidays` below a `[section]` line in `gantt.toml` stops the run with an error
+  that names it. Before, TOML read it as part of that section, and the setting was lost without a
+  warning.
+
+### Fixed
+
+- When comparing to an earlier baseline, Done stories that were part of that plan but no longer part 
+  of the config were not shown. Jira smurf now shows all Done stories that were part of earlier runs.
 
 ## Week of 2026-11-30
 

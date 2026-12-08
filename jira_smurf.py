@@ -40,6 +40,12 @@ SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
 
 PAGE_SIZE = 100
 DEFAULT_ISSUE_TYPES = ("Story",)
+DEFAULT_HOURS = 40  # the estimate of an issue without points and without an Original estimate
+# These are the settings of gantt.toml that come before the first [section] line
+TOP_LEVEL_SETTINGS = ("start_date", "workdays", "holidays", "auto_assign", "default_hours", "velocity",
+                      "estimate_source", "work_starts_at", "progress_from_time_spent",
+                      "implementation_status", "include_open_sprints", "include_future_sprints", "use_backlog_order",
+                      "group_by_space", "show_age", "issue_types", "dependency_links", "budget_statuses", "exclude")
 
 
 def issue_type_clause(issue_types):
@@ -218,6 +224,12 @@ def estimate_hours(fields, velocity, estimate_source="points"):
     return first if first is not None else second
 
 
+def default_hours_for(fields, config):
+    """Return the hours of a story without an estimate: those of its type in default_hours_by_type, else default_hours."""
+    issue_type = ((fields.get("issuetype") or {}).get("name") or "").lower()
+    return config.default_hours_by_type.get(issue_type, config.default_hours)
+
+
 def get_time_spent_hours(fields):
     """Return the hours logged on a story in Jira, with those of its sub-tasks, or 0."""
     seconds = fields.get("aggregatetimespent") or fields.get("timespent") or 0
@@ -247,7 +259,8 @@ class GanttConfig:
     stories: list  # [key, ...] — ordered list of story keys
     epics: list  # [key, ...] — ordered list of epic keys
     statuses: dict  # {lowercase_name: progress_0_to_1}
-    default_hours: float
+    default_hours: float  # the hours of an issue without an estimate whose type is not in default_hours_by_type
+    default_hours_by_type: dict  # {lowercase issue type: hours}, from a default_hours table
     velocity: float
     estimate_source: str  # "points" or "hours": the estimate that is used when a story has both
     dependencies: dict  # {story_key: [dep_key, ...]}
@@ -268,7 +281,7 @@ class GanttConfig:
     columns: dict  # {gantt, export, titles}: the columns of the chart and the exports, and their titles
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
-    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, ...}
+    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
 
 
@@ -340,6 +353,12 @@ def parse_periods(name, values, path):
     return periods
 
 
+def misplaced_settings(raw):
+    """Return (section, name) for each top-level setting that a TOML file has inside a section."""
+    return [(section, name) for section, values in raw.items() if isinstance(values, dict)
+            for name in values if name in TOP_LEVEL_SETTINGS]
+
+
 def load_gantt_config(path="gantt.toml"):
     """Parse and validate gantt.toml config file."""
     try:
@@ -347,6 +366,17 @@ def load_gantt_config(path="gantt.toml"):
             raw = tomllib.load(f)
     except FileNotFoundError:
         print(f"Error: {path} not found. Create it with [team] and [stories] sections.", file=sys.stderr)
+        sys.exit(1)
+
+    # TOML puts every line after a [section] line into that section, so a top-level setting below one is lost
+    misplaced = misplaced_settings(raw)
+    for section, name in misplaced:
+        print(f"Error: '{name}' is inside [{section}] in {path}, because that section starts above it. "
+              f"Move '{name}' above the first [section] line of the file.", file=sys.stderr)
+    if any(section == "default_hours" for section, _ in misplaced):
+        print("Or write the hours per issue type as top-level lines, such as default_hours.Bug = 8, "
+              "in place of the [default_hours] section.", file=sys.stderr)
+    if misplaced:
         sys.exit(1)
 
     # Validate start_date
@@ -408,10 +438,17 @@ def load_gantt_config(path="gantt.toml"):
         sys.exit(1)
 
     # Global scheduling settings
-    default_hours = raw.get("default_hours", 40)
-    if default_hours <= 0:
-        print(f"Error: 'default_hours' must be > 0", file=sys.stderr)
+    # default_hours is a number for every issue type, or a table of hours per issue type with "default" for the rest
+    default_hours_raw = raw.get("default_hours", DEFAULT_HOURS)
+    hours_table = default_hours_raw if isinstance(default_hours_raw, dict) else {"default": default_hours_raw}
+    if not hours_table or not all(isinstance(hours, (int, float)) and not isinstance(hours, bool) and hours > 0
+                                  for hours in hours_table.values()):
+        print(f"Error: 'default_hours' must be a number of hours > 0, or a table of issue types with hours > 0 "
+              f"such as default_hours.Bug = 8, got {default_hours_raw!r}", file=sys.stderr)
         sys.exit(1)
+    hours_table = {name.lower(): hours for name, hours in hours_table.items()}
+    default_hours = hours_table.pop("default", DEFAULT_HOURS)
+    default_hours_by_type = hours_table
     velocity = raw.get("velocity", 8.0)
     if velocity <= 0:
         print(f"Error: 'velocity' must be > 0", file=sys.stderr)
@@ -490,6 +527,11 @@ def load_gantt_config(path="gantt.toml"):
         print(f"Error: 'issue_types' must be a list of Jira issue type names such as [\"Story\", \"Bug\"], "
               f"got {issue_types!r}", file=sys.stderr)
         sys.exit(1)
+    planned_types = {name.strip().lower() for name in issue_types}
+    for name in default_hours_raw if isinstance(default_hours_raw, dict) else ():
+        if name.lower() != "default" and name.lower() not in planned_types:
+            print(f"Warning: issue type {name!r} of 'default_hours' is not in 'issue_types', so only "
+                  f"issues of that type listed under [stories] use its hours", file=sys.stderr)
     dependency_links = raw.get("dependency_links", ["Blocks"])
     if not isinstance(dependency_links, list) or not all(isinstance(name, str) for name in dependency_links):
         print(f"Error: 'dependency_links' must be a list of Jira link type names, got {dependency_links!r}",
@@ -528,7 +570,7 @@ def load_gantt_config(path="gantt.toml"):
 
     return GanttConfig(start_date=start, team=team, stories=story_keys,
                        epics=epic_keys, statuses=statuses,
-                       default_hours=default_hours, velocity=velocity, estimate_source=estimate_source,
+                       default_hours=default_hours, default_hours_by_type=default_hours_by_type, velocity=velocity, estimate_source=estimate_source,
                        dependencies=dependencies,
                        include_open_sprints=include_open_sprints,
                        include_future_sprints=include_future_sprints,
@@ -613,6 +655,7 @@ def parse_badges(badges_raw, path):
 
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
+                   "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
                    "show_workload": True, "workload_work_color": "#2f9300", "workload_off_color": "#f0f0f0",
@@ -622,9 +665,9 @@ HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
-    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding, show_trend, show_budget, show_workload, workload_work_color, workload_off_color,
-    workload_available_color}.
+    behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
+    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, workload_work_color,
+    workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -641,8 +684,8 @@ def parse_visuals(visuals_raw, path):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
-    for name in ("past_due_color", "behind_baseline_color", "search_color", "workload_work_color",
-                 "workload_off_color", "workload_available_color"):
+    for name in ("past_due_color", "behind_baseline_color", "search_color", "critical_path_color",
+                 "workload_work_color", "workload_off_color", "workload_available_color"):
         if not is_css_color(visuals[name]):
             print(f"Error: '{name}' in [visuals] must be a CSS color such as \"{DEFAULT_VISUALS[name]}\", "
                   f"got {visuals[name]!r}", file=sys.stderr)
@@ -1511,6 +1554,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
     scheduled = []
     story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
+    last_story = {}  # {member: key of the last open story planned on the member}
+    done_keys = set()  # the stories that are done, which never set the start of another story
     now = now or datetime.now()
 
     for story_key in ordered_keys:
@@ -1525,7 +1570,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         sp = get_story_points_numeric(issue["fields"])
         estimate = estimate_hours(issue["fields"], config.velocity, config.estimate_source)
-        total_hours = estimate if estimate is not None else config.default_hours
+        total_hours = estimate if estimate is not None else default_hours_for(issue["fields"], config)
         progress, from_time_spent = story_progress(issue["fields"], total_hours, config)
 
         # Scale down remaining hours by progress (done stories keep full estimate)
@@ -1551,6 +1596,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         member = None
         auto_assigned = False
+        reasons = []  # what set the start of an open story: member, dependency, start_date, plan_start, available
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
             first_day, done_day = done_dates[story_key]
@@ -1558,6 +1604,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
         else:
             # The story starts after its dependencies are finished, and an open story not in the past
             earliest = day_start(config.start_date)
+            start_limit = None  # the day of the Start date, when it was applied
             for dep_key in config.dependencies.get(story_key, []):
                 if dep_key in story_end_dates:
                     earliest = max(earliest, story_end_dates[dep_key])
@@ -1569,7 +1616,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
                     try:
-                        earliest = max(earliest, day_start(date.fromisoformat(issue["_start_date"])))
+                        start_limit = day_start(date.fromisoformat(issue["_start_date"]))
+                        earliest = max(earliest, start_limit)
                     except ValueError:
                         print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
                               f"ignoring it", file=sys.stderr)
@@ -1604,6 +1652,26 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                           f"{last_day(format_moment(plan[1]))}, so its bar ends there", file=sys.stderr)
             start_date, end_date, _ = plan
 
+            if progress < 1.0:
+                # A constraint sets the start when the member would start at the same moment given only that
+                def binds(moment):
+                    return next_working_moment(moment, team[member]) == start_date
+                if member in last_story and binds(member_states[member]):
+                    reasons.append({"kind": "member", "key": last_story[member]})
+                for dep_key in config.dependencies.get(story_key, []):
+                    if dep_key in story_end_dates and dep_key not in done_keys and binds(story_end_dates[dep_key]):
+                        reasons.append({"kind": "dependency", "key": dep_key})
+                if start_limit is not None and binds(start_limit):
+                    reasons.append({"kind": "start_date", "key": issue["_start_date"]})
+                if not reasons and start_date != now:
+                    # Nothing queued the story, yet it starts later than now: the plan starts later,
+                    # or the member was not working until then
+                    plan_first = day_start(config.start_date)
+                    if plan_first > now and start_date == next_working_moment(plan_first, team[member]):
+                        reasons.append({"kind": "plan_start", "key": ""})
+                    else:
+                        reasons.append({"kind": "available", "key": ""})
+
             if progress < 1.0 and hours < total_hours:
                 # The done part of a started story takes no capacity. It is drawn before the planned start of
                 # the remaining work, so the progress fill of the bar ends where the remaining work starts.
@@ -1617,7 +1685,11 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 del member_states[member]
             else:
                 member_states[member] = free_from
+            if progress < 1.0:
+                last_story[member] = story_key
         story_end_dates[story_key] = end_date
+        if progress >= 1.0:
+            done_keys.add(story_key)
 
         scheduled.append({
             "key": story_key,
@@ -1646,9 +1718,50 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             "estimated": estimate is not None,
             "start": format_moment(start_date),
             "end": format_moment(end_date),
+            "critical_reasons": reasons,
         })
 
     return scheduled
+
+
+def critical_texts(story, scheduled_by_key):
+    """Return the tooltip lines for the reasons that set the start of a story on the critical path."""
+    texts = []
+    for r in story["critical_reasons"]:
+        if r["kind"] == "start_date":
+            texts.append(f"waits for its Start date {r['key']}")
+        elif r["kind"] == "plan_start":
+            texts.append("starts at the plan start")
+        elif r["kind"] == "available":
+            texts.append(f"waits for {story['assignee']} to be available")
+        elif r["key"] in scheduled_by_key:
+            other = scheduled_by_key[r["key"]]
+            texts.append(f"after {r['key']} ({other['assignee']})" if r["kind"] == "member"
+                         else f"blocked by {r['key']}")
+    return texts or ["starts now"]
+
+
+def critical_path(scheduled):
+    """Return the keys of the open stories on the critical path of the plan.
+
+    The path walks back from the open stories that end last, through the member and dependency
+    reasons that set the start of each story. The other reasons (start_date, plan_start, available)
+    end the chain, as does a story without reasons, which starts now.
+    """
+    open_stories = {s["key"]: s for s in scheduled if s["progress"] < 1.0}
+    if not open_stories:
+        return set()
+    last_end = max(parse_moment(s["end"]) for s in open_stories.values())
+    todo = [key for key, s in open_stories.items() if parse_moment(s["end"]) == last_end]
+    path = set()
+    while todo:
+        key = todo.pop()
+        if key in path:
+            continue
+        path.add(key)
+        todo.extend(r["key"] for r in open_stories[key]["critical_reasons"]
+                    if r["kind"] in ("member", "dependency") and r["key"] in open_stories)
+    return path
 
 
 def plan_snapshot(scheduled, status_map, run_date):
@@ -2150,6 +2263,18 @@ def plan_history(snapshots, today):
     return plans
 
 
+def earlier_story_keys(snapshots, current_keys, today):
+    """Return the keys of the stories in snapshots before today that are not in current_keys, each once."""
+    keys = {}
+    for snap in snapshots:
+        if snap["date"] >= today.isoformat():
+            continue
+        for s in snap["stories"]:
+            if s["key"] not in current_keys:
+                keys[s["key"]] = True
+    return list(keys)
+
+
 def removed_stories(snapshots, current_keys, today):
     """Return the stories that are open in a snapshot before today and not in current_keys.
 
@@ -2446,6 +2571,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     tasks = []
     epic_task_ids = {}
     task_id = 0
+    path = critical_path(scheduled_stories)
+    scheduled_by_key = {s["key"]: s for s in scheduled_stories}
 
     # Build epic_name -> epic_key mapping from stories
     epic_name_to_key = {}
@@ -2642,6 +2769,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "text": f"{s['key']}: {s['title']}",
             "assignee": s["assignee"],
             "auto_assigned": s.get("auto_assigned", False),
+            "is_story": True,
+            "critical": s["key"] in path,
+            "critical_reasons": critical_texts(s, scheduled_by_key) if s["key"] in path else [],
             "start_date": s["start"],
             "end_date": s["end"],
             "progress": progress,
@@ -2778,6 +2908,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     # The parts of the bars in the workload section; time off is grey by default, as the weekends
     work_color, off_color = visuals["workload_work_color"], visuals["workload_off_color"]
     available_color = visuals["workload_available_color"]
+    critical_color = visuals["critical_path_color"]
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
                   f"0 0 6px 3px color-mix(in srgb, {behind} 60%, transparent); }}")
     if visuals["behind_baseline_blink"]:
@@ -2929,7 +3060,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
     border-radius: 2px; background: {SPACE_COLOR};
   }}
-  #show-done-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
+  #show-done-wrap, #show-critical-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
   #today-button {{ margin-left: auto; }}
   #search-wrap {{ position: relative; }}
   #search-input {{
@@ -2953,6 +3084,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #member-clear {{ border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }}
   .gantt_task_line.search-dim {{ opacity: 0.2; }}
   .gantt_row.search-dim-row {{ opacity: 0.45; }}
+  .gantt_task_line.critical {{ outline: 3px solid {critical_color}; outline-offset: 1px; }}
+  .gantt_task_line.critical-dim {{ opacity: 0.3; }}
+  .gantt_task_line.critical-dim.search-dim {{ opacity: 0.15; }}
   /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
   #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {{
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid {search};
@@ -3118,6 +3252,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
@@ -3494,6 +3629,7 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
+  if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
   if (task.unestimated) {{
     text += task.type === "project" || gantt.hasChild(task.id)
@@ -3915,6 +4051,11 @@ function buildMemberFilter() {{
   }};
   bar.appendChild(clear);
 }}
+var showCritical = false;
+function toggleCritical() {{
+  showCritical = document.getElementById("show-critical").checked;
+  gantt.render();
+}}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
   var budgetBlock = document.getElementById("budget");
@@ -4058,6 +4199,7 @@ gantt.templates.task_class = function(start, end, task) {{
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
+  if (showCritical && task.is_story) base += task.critical ? " critical" : " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
 }};
@@ -4774,6 +4916,25 @@ def run_gantt(config_path, history_dir=None, since=None):
             print(f"Excluded {len(excluded)} {'story' if len(excluded) == 1 else 'stories'}: "
                   f"{', '.join(excluded)}", file=sys.stderr)
 
+    # A done story of an earlier plan stays in the chart, even when the configuration no longer finds
+    # it, such as a bug of a sprint that has closed. All of them come from Jira in one search.
+    saved_snapshots = load_snapshots(history_dir) if history_dir else []
+    earlier_keys = [key for key in earlier_story_keys(saved_snapshots, story_data, date.today())
+                    if not is_excluded(key, config.exclude)]
+    if earlier_keys:
+        print(f"Checking {len(earlier_keys)} {'story' if len(earlier_keys) == 1 else 'stories'} "
+              f"of earlier plans...", file=sys.stderr)
+        earlier_issues = fetch_stories_by_keys(earlier_keys, warn_missing=False, start_date_field=start_date_field)
+        kept = 0
+        for key in earlier_keys:
+            issue = earlier_issues.get(key)
+            status = (issue or {}).get("fields", {}).get("status", {}).get("name", "")
+            if issue and config.statuses.get(status.lower(), 0) >= 1.0:
+                ordered_keys.append(key)
+                story_data[key] = issue
+                kept += 1
+        print(f"  Kept {kept} done {'story' if kept == 1 else 'stories'} of earlier plans", file=sys.stderr)
+
     # Fetch any dependency targets not already in the scheduled set
     dep_keys_needed = set()
     for deps in config.dependencies.values():
@@ -4918,7 +5079,7 @@ def run_gantt(config_path, history_dir=None, since=None):
     if history_dir:
         today = date.today()
         current = plan_snapshot(scheduled, config.statuses, today)
-        snapshots = [snap for snap in load_snapshots(history_dir) if snap["date"] != current["date"]]
+        snapshots = [snap for snap in saved_snapshots if snap["date"] != current["date"]]
         snapshots.append(current)
         if since:
             baseline = pick_baseline(snapshots, today, None if since == "last" else since)
@@ -5005,14 +5166,13 @@ def run_velocity(config_path, weeks):
 
     The hours are the team hours from the configuration file, without days off and holidays.
     The points are those of stories assigned to a team member that moved to a done status.
-    A story with only an Original estimate counts as its hours divided by the configured velocity,
-    and a story without either as default_hours divided by that velocity.
+    A story with only an Original estimate counts as its hours divided by the configured velocity.
+    A story without either counts as its hours in default_hours divided by that velocity.
     """
     config = load_gantt_config(config_path)
     end = date.today() - timedelta(days=date.today().weekday())  # Monday of the current week
     start = end - timedelta(weeks=weeks)
 
-    assumed_points = config.default_hours / config.velocity
     print(f"Fetching the stories finished from {start} to {end - timedelta(days=1)}...", file=sys.stderr)
     week_starts = [start + timedelta(weeks=i) for i in range(weeks)]
     points = {w: 0.0 for w in week_starts}
@@ -5038,7 +5198,7 @@ def run_velocity(config_path, weeks):
             unpointed[week] += 1
             issue_type = (fields.get("issuetype") or {}).get("name") or "Story"
             unpointed_types[issue_type] = unpointed_types.get(issue_type, 0) + 1
-            story_points = assumed_points
+            story_points = default_hours_for(fields, config) / config.velocity
         else:
             pointed[week] += 1
         points[week] += story_points
@@ -5079,8 +5239,19 @@ def run_velocity(config_path, weeks):
         names = sorted(unpointed_types, key=lambda name: order.index(name.lower()) if name.lower() in order else len(order))
         counts = [f"{unpointed_types[name]} finished {issue_type_noun(name, unpointed_types[name])}" for name in names]
         listed = counts[0] if len(counts) == 1 else ", ".join(counts[:-1]) + " and " + counts[-1]
-        print(f"{listed} had no story points. Each counts as {assumed_points:.1f} points: "
-              f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
+        rules = []
+        for name in names:
+            hours = config.default_hours_by_type.get(name.lower())
+            if hours is not None:
+                rules.append(f"A {name} counts as {hours / config.velocity:.1f} points: its {hours:g} hours in default_hours "
+                             f"divided by velocity {config.velocity:g}.")
+        default = (f"{config.default_hours / config.velocity:.1f} points: "
+                   f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
+        if not rules:
+            rules.append(f"Each counts as {default}")
+        elif any(name.lower() not in config.default_hours_by_type for name in names):
+            rules.append(f"The others count as {default}")
+        print(f"{listed} had no story points. {' '.join(rules)}")
 
 
 def run_export(fmt, config_path=None):
