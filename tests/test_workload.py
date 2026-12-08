@@ -1,7 +1,7 @@
 import contextlib
 import io
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from tests.helpers import js
 
@@ -83,18 +83,22 @@ class WorkloadSegmentsTest(unittest.TestCase):
             ["2026-12-21", "2026-12-22 12:00", "work", 12],
             ["2026-12-22 12:00", "2026-12-24", "available", 12],
             ["2026-12-24", "2026-12-25", "work", 8],
-            ["2026-12-25", "2026-12-26", "off", 8]])
+            ["2026-12-25", "2026-12-26", "off", 8, 1]])
 
-    def test_a_weekend_does_not_interrupt_the_same_kind(self):
+    def test_a_weekend_is_time_off(self):
         s = [story("Ann", "2026-12-18", "2026-12-22")]  # Friday to Monday
         now = datetime(2026, 12, 18)
-        self.assertEqual(self.segments(s, now=now)["Ann"], [["2026-12-18", "2026-12-22", "work", 16]])
+        self.assertEqual(self.segments(s, now=now)["Ann"], [
+            ["2026-12-18", "2026-12-19", "work", 8],
+            ["2026-12-19", "2026-12-21", "off", 0, 0],
+            ["2026-12-21", "2026-12-22", "work", 8]])
 
-    def test_a_weekend_between_two_kinds_stays_empty(self):
+    def test_a_weekend_between_two_kinds_is_time_off(self):
         s = [story("Ann", "2026-12-18", "2026-12-19"), story("Bob", "2026-12-18", "2026-12-22")]
         team = dict(TEAM, Bob=dict(TEAM["Ann"]))
         self.assertEqual(self.segments(s, team, datetime(2026, 12, 18))["Ann"], [
             ["2026-12-18", "2026-12-19", "work", 8],
+            ["2026-12-19", "2026-12-21", "off", 0, 0],
             ["2026-12-21", "2026-12-22", "available", 8]])
 
     def test_a_weekend_next_to_time_off_is_time_off(self):
@@ -105,11 +109,11 @@ class WorkloadSegmentsTest(unittest.TestCase):
              story("Ann", "2026-12-29", "2026-12-30")]
         self.assertEqual(self.segments(s, team, datetime(2026, 12, 17))["Ann"], [
             ["2026-12-17", "2026-12-18", "work", 8],
-            ["2026-12-18", "2026-12-21", "off", 8],
+            ["2026-12-18", "2026-12-21", "off", 8, 1],
             ["2026-12-21", "2026-12-23", "available", 16],
             ["2026-12-23", "2026-12-24", "work", 8],
             ["2026-12-24", "2026-12-25", "available", 8],
-            ["2026-12-25", "2026-12-29", "off", 16],
+            ["2026-12-25", "2026-12-29", "off", 16, 2],
             ["2026-12-29", "2026-12-30", "work", 8]])
 
     def test_a_weekend_before_time_off_is_time_off(self):
@@ -117,8 +121,20 @@ class WorkloadSegmentsTest(unittest.TestCase):
         s = [story("Ann", "2026-12-18", "2026-12-19"), story("Ann", "2026-12-22", "2026-12-23")]
         self.assertEqual(self.segments(s, team, datetime(2026, 12, 18))["Ann"], [
             ["2026-12-18", "2026-12-19", "work", 8],
-            ["2026-12-19", "2026-12-22", "off", 8],
+            ["2026-12-19", "2026-12-22", "off", 8, 1],
             ["2026-12-22", "2026-12-23", "work", 8]])
+
+    def test_a_gap_of_a_minute_between_two_stories_is_not_available_time(self):
+        # The moments of the plan are rounded to the minute, so the next story can start a minute later
+        s = [story("Ann", "2026-12-21", "2026-12-22 13:20"), story("Ann", "2026-12-22 13:21", "2026-12-24")]
+        self.assertEqual([piece[2] for piece in self.segments(s)["Ann"]], ["work"])
+
+    def test_time_off_counts_the_working_days_in_it(self):
+        # Ann is off for two weeks from Monday the 4th, which has ten working days and a weekend
+        team = dict(TEAM, Ann=dict(TEAM["Ann"], days_off={date(2027, 1, 4) + timedelta(days=n) for n in range(12)}))
+        s = [story("Ann", "2027-01-01", "2027-01-02"), story("Ann", "2027-01-18", "2027-01-19")]
+        pieces = self.segments(s, team, datetime(2027, 1, 1))["Ann"]
+        self.assertIn(["2027-01-02", "2027-01-18", "off", 80, 10], pieces)
 
     def test_time_outside_the_team_is_not_bridged(self):
         team = {"Ann": dict(TEAM["Ann"], in_team=[(None, date(2026, 12, 21)), (date(2026, 12, 23), None)]),
@@ -158,7 +174,7 @@ class WorkloadColorTest(unittest.TestCase):
     def test_colors_have_defaults_and_must_be_css_colors(self):
         visuals = js.parse_visuals({}, "x.toml")
         self.assertEqual((visuals["workload_work_color"], visuals["workload_off_color"],
-                          visuals["workload_available_color"]), ("#2f9300", "#f0f0f0", "#fc0000"))
+                          visuals["workload_available_color"]), ("#59a14f", "#f0f0f0", "#e15759"))
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             js.parse_visuals({"workload_available_color": "red; }"}, "x.toml")
 

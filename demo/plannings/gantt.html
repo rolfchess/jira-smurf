@@ -5,7 +5,13 @@
 <title>Gantt Chart — 2026-11-13</title>
 <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.css">
 <style>
-  body { font-family: sans-serif; margin: 20px; }
+  /* The page has the font, sizes and colors of the chart, from the variables of its style sheet */
+  :root { --small-font-size: calc(var(--dhx-gantt-font-size) - 2px); }
+  body { font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
+    color: var(--dhx-gantt-container-color); margin: 20px; }
+  h2, h3 { font-weight: var(--dhx-gantt-heading-font-weight); }
+  h3 { font-size: var(--dhx-gantt-heading-font-size); }
+  button, input, select { font-family: inherit; }
   /* Keep bar colours and row backgrounds when printing / saving as PDF */
   @media print {
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -197,32 +203,38 @@
   .delta-down { color: #2e7d32; font-weight: 600; }
   /* The workload section: a row per team member on the timeline of the chart, under it */
   /* The sections that open and close: the workload and the budget */
-  #workload, #budget { margin-top: 12px; border: 1px solid #cecece; border-radius: 6px; background: #fff; }
+  #workload, #budget { margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }
   #workload summary, #budget summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
     background: #f8f8f8; border-radius: 6px; }
-  #workload summary h3, #budget summary h3 { display: inline; margin: 0; font-size: 16px; }
+  #workload summary h3, #budget summary h3 { display: inline; margin: 0; }
   #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker { display: none; }
   /* The flex layout hides the marker of the summary, so it gets its own arrow */
-  #workload summary::before, #budget summary::before { content: "\25B8"; width: 14px; color: #555; }
+  #workload summary::before, #budget summary::before { content: "\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }
   #workload[open] summary::before, #budget[open] summary::before { content: "\25BE"; }
   #workload[open] summary, #budget[open] summary { border-radius: 6px 6px 0 0; }
-  #workload-body { display: flex; border-top: 1px solid #cecece; }
-  #workload-names { flex: none; box-sizing: border-box; border-right: 1px solid #cecece; }
+  #workload-body { display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
+  #workload-names { flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }
   .workload-name { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
-    border-bottom: 1px solid #ebebeb; box-sizing: border-box; }
+    border-bottom: var(--dhx-gantt-task-row-border); box-sizing: border-box; }
   .workload-name[hidden] { display: none; }
   #workload-timeline { flex: none; overflow: hidden; position: relative; }
   #workload-canvas { position: relative; }
-  .workload-today { position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 2; }
+  .workload-today { position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 3; }
   .workload-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-  .workload-free-label { color: #666; font-size: 12px; margin-left: 6px; }
-  .workload-legend { font-size: 12px; margin-left: 10px; }
-  .workload-legend .workload-swatch { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle; }
-  .workload-piece { position: absolute; z-index: 1; }
-  .workload-work { background: #2f9300; }
+  .workload-free-label { color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }
+  .workload-legend { font-size: var(--small-font-size); margin-left: 10px; }
+  .workload-legend .workload-swatch { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle;
+    border-radius: 2px; }
+  /* The rows have the lines of the rows of the chart, and the bars the shape of its bars */
+  .workload-row { position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--dhx-gantt-task-row-border);
+    z-index: 1; }
+  .workload-piece { position: absolute; z-index: 2; box-sizing: border-box; border: var(--dhx-gantt-task-border);
+    border-radius: var(--dhx-gantt-task-border-radius); }
+  #workload-canvas .workload-off { position: absolute; z-index: 0; }
+  .workload-work { background: #59a14f; }
   .workload-off { background: #f0f0f0; }
-  .workload-free { background: #fc0000; }
-  .workload-piece, .workload-swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .workload-free { background: #e15759; }
+  .workload-piece, .workload-off, .workload-swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .due-marker { position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
     transform: rotate(45deg); z-index: 2; }
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
@@ -236,10 +248,10 @@
   #changes-summary, #trend { margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }
   #changes-summary h3, #trend h3 { margin: 4px 0 8px; }
   #changes-summary ul { margin: 6px 0; }
-  #changes-summary details, #trend details { margin: 2px 0 6px; font-size: 13px; }
+  #changes-summary details, #trend details { margin: 2px 0 6px; }
   #trend-svg { width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }
   #trend-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
-  #trend-svg .axis { font-size: 11px; fill: #666; }
+  #trend-svg .axis { font-size: var(--small-font-size); fill: var(--dhx-gantt-scale-color); }
   #trend-svg .diagonal { stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }
   #trend-svg polyline { fill: none; stroke-width: 2; }
   #trend-svg .whole-plan polyline { stroke-width: 3; }
@@ -247,20 +259,23 @@
   #trend-svg .trend-series { transition: opacity 0.15s; }
   #trend-svg.highlighting .trend-series { opacity: 0.15; }
   #trend-svg.highlighting .trend-series.active { opacity: 1; }
-  #trend-legend { margin: 8px 0; font-size: 13px; }
+  #trend-legend { margin: 8px 0; font-size: var(--small-font-size); }
   .trend-legend-item { display: inline-flex; align-items: center; margin-right: 16px; cursor: default; }
   .trend-legend-item .swatch { display: inline-block; width: 14px; height: 3px; margin-right: 6px; }
-  .trend-help { font-size: 13px; color: #555; margin: 0; }
-  #trend table { border-collapse: collapse; margin-top: 6px; }
-  #trend th, #trend td { border: 1px solid #ddd; padding: 4px 10px; text-align: left; }
+  .trend-help { font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 0; }
+  /* The table has the header and the row lines of the grid of the chart */
+  #trend table { border-collapse: collapse; margin-top: 6px; background: #fff; }
+  #trend th, #trend td { height: 32px; padding: 0 10px; border-bottom: var(--dhx-gantt-task-row-border); text-align: left; }
+  #trend tr:first-child th { background: var(--dhx-gantt-grid-scale-background); color: var(--dhx-gantt-grid-scale-color);
+    font-weight: var(--dhx-gantt-regular-font-weight); border-bottom: var(--dhx-gantt-scale-border-horizontal); }
   /* The colors of the space rows of the chart */
   #trend tr.space-row th {
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }
   #trend tr.whole-plan-row td { font-weight: 700; }
   #budget[hidden] { display: none; }
-  #budget .budget-grid { padding: 10px 12px; border-top: 1px solid #cecece; }
-  .budget-legend { margin-left: 10px; font-size: 12px; }
+  #budget .budget-grid { padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
+  .budget-legend { margin-left: 10px; font-size: var(--small-font-size); }
   .budget-legend-item { display: inline-flex; align-items: center; margin-right: 16px; }
   .budget-legend .swatch { display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after { content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }
@@ -272,8 +287,8 @@
   .budget-card { padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
   .budget-card[hidden] { display: none; }
   .budget-title { font-weight: 700; }
-  .budget-key { font-weight: 400; color: #666; font-size: 12px; }
-  .budget-summary { font-size: 12px; color: #555; margin: 2px 0 4px; }
+  .budget-key { font-weight: 400; color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); }
+  .budget-summary { font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 2px 0 4px; }
   .budget-svg { width: 100%; height: auto; display: block; }
   .budget-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
   .budget-svg .axis { font-size: 10px; fill: #666; }
@@ -789,7 +804,8 @@ gantt.config.show_progress = true;
 // team members who are off in it. Only the team members that the Team member filter shows are marked.
 var holidayDays = new Set(["2026-12-25", "2026-12-26", "2027-01-01"]);
 var daysOff = [{"name":"Alice Baker","initials":"AB","color":"#e15759","runs":[{"first":"2026-12-21","last":"2026-12-31","days":["2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-28","2026-12-29","2026-12-30","2026-12-31"],"lane":0}]},{"name":"Bob Carter","initials":"BC","color":"#4e79a7","runs":[{"first":"2026-12-03","last":"2026-12-03","days":["2026-12-03"],"lane":null}]},{"name":"Carol Dixon","initials":"CD","color":"#59a14f","runs":[{"first":"2026-11-23","last":"2026-11-27","days":["2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27"],"lane":0}]}];
-var WORKLOAD = {"Alice Baker":[["2026-11-13 10:00","2026-11-16 18:18","work",9.6],["2026-11-16 18:18","2026-11-18 09:36","available",13.1],["2026-11-18 09:36","2026-11-23 15:36","work",24.0],["2026-11-23 15:36","2026-12-08","available",78.8],["2026-12-08","2026-12-16 06:00","work",48.0],["2026-12-16 06:00","2026-12-19","available",20.0],["2026-12-19","2027-01-04","off",76.0],["2027-01-04","2027-01-09","available",38.0],["2027-01-11","2027-01-15","work",32.0],["2027-01-15","2027-01-28","available",68.0]],"Bob Carter":[["2026-11-13 10:00","2026-11-24 18:00","work",50.67],["2026-11-24 18:00","2026-11-25","available",2.0],["2026-11-26","2026-12-02","work",32.0],["2026-12-02","2026-12-04","off",8.0],["2026-12-04","2026-12-16","work",56.0],["2026-12-17","2026-12-25","available",40.0],["2026-12-25","2026-12-28","off",8.0],["2026-12-28","2027-01-01","available",24.0],["2027-01-01","2027-01-04","off",8.0],["2027-01-04","2027-01-09","available",32.0],["2027-01-11","2027-01-15","work",24.0],["2027-01-15","2027-01-27","available",56.0]],"Carol Dixon":[["2026-11-13 10:00","2026-11-21","work",44.67],["2026-11-21","2026-11-30","off",40.0],["2026-11-30","2026-12-15","work",88.0],["2026-12-15","2026-12-25","available",64.0],["2026-12-25","2026-12-28","off",8.0],["2026-12-28","2027-01-01","available",32.0],["2027-01-01","2027-01-04","off",8.0],["2027-01-04","2027-01-09","available",40.0],["2027-01-11","2027-01-28","work",104.0]],"Dave Evans":[["2026-11-16","2026-11-18 09:36","work",14.4],["2026-11-18 09:36","2026-11-18 09:36","available",0.0],["2026-11-18 09:36","2027-01-18 04:48","work",202.8],["2027-01-18 04:48","2027-01-28","available",40.8]]};  // {member: [[start, end, kind, hours]]}, the pieces of the workload bars
+var WORKLOAD = {"Alice Baker":[["2026-11-13 10:00","2026-11-14","work",3.5],["2026-11-14","2026-11-16","off",0.0,0],["2026-11-16","2026-11-16 18:18","work",6.1],["2026-11-16 18:18","2026-11-18 09:36","available",13.1],["2026-11-18 09:36","2026-11-21","work",18.8],["2026-11-21","2026-11-23","off",0.0,0],["2026-11-23","2026-11-23 15:36","work",5.2],["2026-11-23 15:36","2026-11-28","available",32.8],["2026-11-28","2026-11-30","off",0.0,0],["2026-11-30","2026-12-05","available",38.0],["2026-12-05","2026-12-07","off",0.0,0],["2026-12-07","2026-12-08","available",8.0],["2026-12-08","2026-12-12","work",30.0],["2026-12-12","2026-12-14","off",0.0,0],["2026-12-14","2026-12-16 06:00","work",18.0],["2026-12-16 06:00","2026-12-19","available",20.0],["2026-12-19","2027-01-04","off",76.0,10],["2027-01-04","2027-01-09","available",38.0],["2027-01-09","2027-01-11","off",0.0,0],["2027-01-11","2027-01-15","work",32.0],["2027-01-15","2027-01-16","available",6.0],["2027-01-16","2027-01-18","off",0.0,0],["2027-01-18","2027-01-23","available",38.0],["2027-01-23","2027-01-25","off",0.0,0],["2027-01-25","2027-01-28","available",24.0]],"Bob Carter":[["2026-11-13 10:00","2026-11-14","work",4.67],["2026-11-14","2026-11-16","off",0.0,0],["2026-11-16","2026-11-18","work",16.0],["2026-11-18","2026-11-19","off",0.0,0],["2026-11-19","2026-11-21","work",16.0],["2026-11-21","2026-11-23","off",0.0,0],["2026-11-23","2026-11-24 18:00","work",14.0],["2026-11-24 18:00","2026-11-25","available",2.0],["2026-11-25","2026-11-26","off",0.0,0],["2026-11-26","2026-11-28","work",16.0],["2026-11-28","2026-11-30","off",0.0,0],["2026-11-30","2026-12-02","work",16.0],["2026-12-02","2026-12-04","off",8.0,1],["2026-12-04","2026-12-05","work",8.0],["2026-12-05","2026-12-07","off",0.0,0],["2026-12-07","2026-12-09","work",16.0],["2026-12-09","2026-12-10","off",0.0,0],["2026-12-10","2026-12-12","work",16.0],["2026-12-12","2026-12-14","off",0.0,0],["2026-12-14","2026-12-16","work",16.0],["2026-12-16","2026-12-17","off",0.0,0],["2026-12-17","2026-12-19","available",16.0],["2026-12-19","2026-12-21","off",0.0,0],["2026-12-21","2026-12-23","available",16.0],["2026-12-23","2026-12-24","off",0.0,0],["2026-12-24","2026-12-25","available",8.0],["2026-12-25","2026-12-28","off",8.0,1],["2026-12-28","2026-12-30","available",16.0],["2026-12-30","2026-12-31","off",0.0,0],["2026-12-31","2027-01-01","available",8.0],["2027-01-01","2027-01-04","off",8.0,1],["2027-01-04","2027-01-06","available",16.0],["2027-01-06","2027-01-07","off",0.0,0],["2027-01-07","2027-01-09","available",16.0],["2027-01-09","2027-01-11","off",0.0,0],["2027-01-11","2027-01-13","work",16.0],["2027-01-13","2027-01-14","off",0.0,0],["2027-01-14","2027-01-15","work",8.0],["2027-01-15","2027-01-16","available",8.0],["2027-01-16","2027-01-18","off",0.0,0],["2027-01-18","2027-01-20","available",16.0],["2027-01-20","2027-01-21","off",0.0,0],["2027-01-21","2027-01-23","available",16.0],["2027-01-23","2027-01-25","off",0.0,0],["2027-01-25","2027-01-27","available",16.0],["2027-01-27","2027-01-28","off",0.0,0]],"Carol Dixon":[["2026-11-13 10:00","2026-11-14","work",4.67],["2026-11-14","2026-11-16","off",0.0,0],["2026-11-16","2026-11-21","work",40.0],["2026-11-21","2026-11-30","off",40.0,5],["2026-11-30","2026-12-05","work",40.0],["2026-12-05","2026-12-07","off",0.0,0],["2026-12-07","2026-12-12","work",40.0],["2026-12-12","2026-12-14","off",0.0,0],["2026-12-14","2026-12-15","work",8.0],["2026-12-15","2026-12-19","available",32.0],["2026-12-19","2026-12-21","off",0.0,0],["2026-12-21","2026-12-25","available",32.0],["2026-12-25","2026-12-28","off",8.0,1],["2026-12-28","2027-01-01","available",32.0],["2027-01-01","2027-01-04","off",8.0,1],["2027-01-04","2027-01-09","available",40.0],["2027-01-09","2027-01-11","off",0.0,0],["2027-01-11","2027-01-16","work",40.0],["2027-01-16","2027-01-18","off",0.0,0],["2027-01-18","2027-01-23","work",40.0],["2027-01-23","2027-01-25","off",0.0,0],["2027-01-25","2027-01-28","work",24.0]],"Dave Evans":[["2026-11-13 10:00","2026-11-16","off",0.0,0],["2026-11-16","2026-11-20","work",24.0],["2026-11-20","2026-11-23","off",0.0,0],["2026-11-23","2026-11-27","work",24.0],["2026-11-27","2026-11-30","off",0.0,0],["2026-11-30","2026-12-04","work",24.0],["2026-12-04","2026-12-07","off",0.0,0],["2026-12-07","2026-12-11","work",24.0],["2026-12-11","2026-12-14","off",0.0,0],["2026-12-14","2026-12-18","work",24.0],["2026-12-18","2026-12-21","off",0.0,0],["2026-12-21","2026-12-25","work",24.0],["2026-12-25","2026-12-28","off",0.0,0],["2026-12-28","2027-01-01","work",24.0],["2027-01-01","2027-01-04","off",0.0,0],["2027-01-04","2027-01-08","work",24.0],["2027-01-08","2027-01-11","off",0.0,0],["2027-01-11","2027-01-15","work",24.0],["2027-01-15","2027-01-18","off",0.0,0],["2027-01-18","2027-01-18 04:48","work",1.2],["2027-01-18 04:48","2027-01-22","available",22.8],["2027-01-22","2027-01-25","off",0.0,0],["2027-01-25","2027-01-28","available",18.0]]};  // {member: [[start, end, kind, hours, days]]}, the pieces of the workload bars
+var DAYS_OFF_BAR_FROM = 5;  // the working days off that make a bar in the date header
 var HOLIDAY_ICON = "flag";  // the mark of a holiday in the date header, or "none"
 var offByDay = {};  // {"YYYY-MM-DD": [{member, run}]} for the days off of short absences
 var barLanes = 0;
@@ -1500,6 +1516,23 @@ gantt.attachEvent("onDataRender", drawDueMarkers);
 // The bars of the workload section, on the timeline of the chart: the names column is as wide as the
 // grid and the bars as wide as the timeline, which they follow when it scrolls. Only the rows of the
 // selected team members are shown.
+// Time off of fewer than minDays working days is left out: the pieces on both sides of it join into
+// one bar, and a different kind of piece starts where the time off ended
+function joinOverTimeOff(pieces, minDays) {
+  var joined = [];
+  pieces.forEach(function(piece) {
+    if (piece[2] === "off" && piece[4] < minDays) return;
+    var last = joined[joined.length - 1];
+    if (last && last[2] === piece[2]) {
+      last[1] = piece[1];
+      last[3] += piece[3];
+      return;
+    }
+    if (last) last[1] = piece[0];
+    joined.push(piece.slice());
+  });
+  return joined;
+}
 function drawWorkload() {
   var section = document.getElementById("workload");
   if (!section || !gantt.$task) return;
@@ -1511,6 +1544,10 @@ function drawWorkload() {
   canvas.innerHTML = "";
   canvas.style.width = gantt.getScale().full_width + "px";
   var rowHeight = 32;
+  var barHeight = Math.min(gantt.config.bar_height, rowHeight - 4);  // as the bars of the chart
+  // In a scale of days, all time off is grey, as the weekends and holidays in the chart. In the other
+  // scales, only time off long enough for a bar in the date header is.
+  var showTimeOff = gantt.getState().scale_unit === "day";
   var parse = parseMoment;
   var shortDay = gantt.date.date_to_str("%d %M");
   var kindNames = { work: "work", off: "time off", available: "available" };
@@ -1520,16 +1557,23 @@ function drawWorkload() {
     label.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
     if (label.hidden) return;
     var top = row++ * rowHeight;
-    // One bar along the timeline: work, interrupted by time off and available time
-    (WORKLOAD[member] || []).forEach(function(piece) {
+    var line = document.createElement("div");
+    line.className = "workload-row";
+    line.style.top = top + "px";
+    line.style.height = rowHeight + "px";
+    canvas.appendChild(line);
+    // Work and available time are bars, as in the chart; time off is a grey background, as the weekends
+    var pieces = WORKLOAD[member] || [];
+    (showTimeOff ? pieces : joinOverTimeOff(pieces, DAYS_OFF_BAR_FROM)).forEach(function(piece) {
       var start = parse(piece[0]), end = parse(piece[1]);
       var left = gantt.posFromDate(start);
+      var off = piece[2] === "off";
       var bar = document.createElement("div");
-      bar.className = "workload-piece workload-" + (piece[2] === "available" ? "free" : piece[2]);
+      bar.className = off ? "workload-off" : "workload-piece workload-" + (piece[2] === "available" ? "free" : "work");
       bar.style.left = left + "px";
       bar.style.width = Math.max(1, gantt.posFromDate(end) - left) + "px";
-      bar.style.top = top + 7 + "px";
-      bar.style.height = rowHeight - 14 + "px";
+      bar.style.top = (off ? top : top + (rowHeight - barHeight) / 2) + "px";
+      bar.style.height = (off ? rowHeight : barHeight) + "px";
       var first = shortDay(start), last = shortDay(lastDayOf(end));
       bar.title = member + ": " + kindNames[piece[2]] + ", " + (first === last ? first : first + " – " + last) +
         ", " + Math.round(piece[3] * 10) / 10 + " h";
@@ -1548,6 +1592,26 @@ function scrollWorkload() {
   if (canvas) canvas.style.transform = "translateX(" + -gantt.getScrollState().x + "px)";
 }
 gantt.attachEvent("onGanttScroll", scrollWorkload);
+// Swiping left or right over the workload bars scrolls the timeline of the chart, and so the bars
+(function() {
+  var view = document.getElementById("workload-timeline");
+  if (!view) return;
+  view.addEventListener("wheel", function(event) {
+    var dx = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+    if (!dx) return;  // an up or down scroll scrolls the page
+    event.preventDefault();
+    gantt.scrollTo(gantt.getScrollState().x + dx, null);
+  }, { passive: false });
+  var touchX = null;
+  view.addEventListener("touchstart", function(event) { touchX = event.touches[0].clientX; }, { passive: true });
+  view.addEventListener("touchmove", function(event) {
+    if (touchX === null) return;
+    var x = event.touches[0].clientX;
+    gantt.scrollTo(gantt.getScrollState().x + touchX - x, null);
+    touchX = x;
+  }, { passive: true });
+  view.addEventListener("touchend", function() { touchX = null; });
+})();
 window.addEventListener("resize", drawWorkload);
 gantt.attachEvent("onDataRender", drawWorkload);
 // Make the chart as tall as its shown rows, but no taller than the window.

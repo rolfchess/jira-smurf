@@ -14,7 +14,9 @@ The tool has no version numbers yet. This file lists what changed each week, new
   browser, so it needs no extra software.
 - A **Workload per developer** section under the Gantt chart shows a bar per team member along the
   timeline: their planned work, interrupted by time off and by available time, so you can see who is
-  underbooked and when. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
+  underbooked and when. In day and week view, weekends and days off are grey, as in the chart, and
+  the bars stop for them. In month and quarter view, only an absence of `days_off_bar_from` working
+  days or more is grey. Swiping left or right over the bars scrolls the timeline. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
   it out, and `workload_work_color`, `workload_off_color` and `workload_available_color` set its
   colors.
 - The **Budget per epic** section opens and closes in the same way: click its title. It is open at
@@ -26,6 +28,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - A setting such as `holidays` below a `[section]` line in `gantt.toml` stops the run with an error
   that names it. Before, TOML read it as part of that section, and the setting was lost without a
   warning.
+
+### Changed
+
+- The sections above and below the Gantt chart use the font, text sizes, colors and lines of the
+  chart. The table under the trend chart has the header and the row lines of the grid of the chart.
 
 ### Fixed
 
