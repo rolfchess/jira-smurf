@@ -22,8 +22,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Fixed
 
-- A story that was open in the compared plan and is done now is no longer listed as no longer in the
-  plan.
+- When comparing to an earlier baseline, Done stories that were part of that plan but no longer part 
+  of the config were not shown. Jira smurf now shows all Done stories that were part of earlier runs.
 
 ## Week of 2026-11-30
 
