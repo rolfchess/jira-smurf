@@ -66,8 +66,10 @@ downloaded.
   scaled down to fit, because PDF readers may not open larger pages.
 
 Check **Critical path** to outline the stories that set the end of the plan and fade all other
-stories. The tooltip of such a story says why it starts when it does, with or without the check. The
-color of the outline is `critical_path_color` in `[visuals]`.
+stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
+rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
+it does, with or without the check. The color of the outline is `critical_path_color` in
+`[visuals]`.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.

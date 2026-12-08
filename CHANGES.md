@@ -7,7 +7,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 ### Added
 
 - A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
-  and fades the others. Their tooltip says why each starts when it does. The outline color is
+  and fades the others, and the epics and spaces without such a story. Their tooltip says why each starts when it does. The outline color is
   `critical_path_color` in `[visuals]`.
 - An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
   page, with the budget charts and the other sections below it. It uses the print dialog of the

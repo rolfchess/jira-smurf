@@ -143,6 +143,8 @@
   .gantt_task_line.critical { outline: 3px solid #1a1a1a; outline-offset: 1px; }
   .gantt_task_line.critical-dim { opacity: 0.3; }
   .gantt_task_line.critical-dim.search-dim { opacity: 0.15; }
+  .gantt_row.critical-dim-row { opacity: 0.3; }
+  .gantt_row.critical-dim-row.search-dim-row { opacity: 0.15; }
   /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
   #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid #9c27b0;
@@ -223,6 +225,7 @@
   .workload-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
   .workload-free-label { color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }
   .workload-legend { font-size: var(--small-font-size); margin-left: 10px; }
+  #workload:not([open]) .workload-legend { display: none; }  /* the legend shows only while the section is open */
   .workload-legend .workload-swatch { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle;
     border-radius: 2px; }
   /* The rows have the lines of the rows of the chart, and the bars the shape of its bars */
@@ -1314,13 +1317,27 @@ function changeRowClass(task) {
 function joinClasses() {
   return Array.prototype.filter.call(arguments, Boolean).join(" ");
 }
+// True when a story under the epic or space is on the critical path
+function hasCriticalStory(task) {
+  var found = false;
+  gantt.eachTask(function(child) { if (child.is_story && child.critical) found = true; }, task.id);
+  return found;
+}
+// True when the critical path is shown and the row is not on it: a story off the path, or an epic or
+// space without a story on it
+function isCriticalDim(task) {
+  if (!showCritical) return false;
+  if (task.is_story) return !task.critical;
+  return (task.is_epic || task.is_space) && !hasCriticalStory(task);
+}
 gantt.templates.task_class = function(start, end, task) {
   // Red for ending after the due date wins over yellow for being behind the baseline
   var pastDueDate = !task.removed && task.progress < 1 && endsAfterDueDate(task);
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
-  if (showCritical && task.is_story) base += task.critical ? " critical" : " critical-dim";
+  if (showCritical && task.is_story && task.critical) base += " critical";
+  if (isCriticalDim(task)) base += " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
 };
@@ -1338,7 +1355,7 @@ gantt.templates.task_row_class = function(start, end, task) {
 };
 gantt.templates.grid_row_class = function(start, end, task) {
   var base = joinClasses(epicRowClass(task), task.progress >= 1 ? "task-done-row" : "",
-    statusRowClass(task), changeRowClass(task), task.stripe_class || "");
+    statusRowClass(task), changeRowClass(task), task.stripe_class || "", isCriticalDim(task) ? "critical-dim-row" : "");
   if (!searchTerm) return base;
   if (searchMatchIds[task.id]) return (base + " search-match-row").trim();
   if (searchVisibleIds[task.id]) return base;
