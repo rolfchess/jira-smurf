@@ -75,6 +75,15 @@ Done work is placed from Jira history. It starts when it first reaches `work_sta
 status, and ends on its last transition to 100% progress. Without `work_starts_at`, the first status
 above 0% is used. If the history is incomplete, the story is placed at the plan's start.
 
+The critical path is the chain of open stories that sets the end of the plan. It starts at the story
+that ends last, and goes back through each story that decides when it starts. A story starts when it
+does because of one of these reasons: the same person is busy with another story until then (shown
+as "after A-1 (Alice)"), a story it depends on ends then ("blocked by B-1"), its Start date is
+that day ("waits for its Start date 2027-01-06"), the plan starts then ("starts at the plan start"),
+or the person was not working until then ("waits for Alice to be available"). A story without a
+reason starts now. When two reasons end at the same moment, both count, so the path can branch.
+The path stops at a story whose reason is not another story.
+
 ## Epics and Jira project types
 
 An epic runs from its first story to its last. An empty epic is shown from its Jira Start date to

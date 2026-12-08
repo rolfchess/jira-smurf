@@ -110,7 +110,7 @@
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
     border-radius: 2px; background: #8a9bb0;
   }
-  #show-done-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  #show-done-wrap, #show-critical-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
   #today-button { margin-left: auto; }
   #search-wrap { position: relative; }
   #search-input {
@@ -134,6 +134,9 @@
   #member-clear { border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }
   .gantt_task_line.search-dim { opacity: 0.2; }
   .gantt_row.search-dim-row { opacity: 0.45; }
+  .gantt_task_line.critical { outline: 3px solid #1a1a1a; outline-offset: 1px; }
+  .gantt_task_line.critical-dim { opacity: 0.3; }
+  .gantt_task_line.critical-dim.search-dim { opacity: 0.15; }
   /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
   #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid #9c27b0;
@@ -280,6 +283,7 @@
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
@@ -701,6 +705,7 @@ gantt.templates.tooltip_text = function(start, end, task) {
   if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
+  if (task.critical) task.critical_reasons.forEach(function(reason) { text += "<br/>Critical path: " + reason; });
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
   if (task.unestimated) {
     text += task.type === "project" || gantt.hasChild(task.id)
@@ -1121,6 +1126,11 @@ function buildMemberFilter() {
   };
   bar.appendChild(clear);
 }
+var showCritical = false;
+function toggleCritical() {
+  showCritical = document.getElementById("show-critical").checked;
+  gantt.render();
+}
 function applyFilters() {
   hideDone = !document.getElementById("show-done").checked;
   var budgetBlock = document.getElementById("budget");
@@ -1264,6 +1274,7 @@ gantt.templates.task_class = function(start, end, task) {
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
+  if (showCritical && task.is_story) base += task.critical ? " critical" : " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
 };
@@ -1863,6 +1874,9 @@ gantt.parse({ data: [
     "text": "SHOP-11: Sign-up form",
     "assignee": "Alice Baker",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-09-07 00:00",
     "end_date": "2026-09-15 00:00",
     "progress": 1.0,
@@ -1897,6 +1911,9 @@ gantt.parse({ data: [
     "text": "SHOP-12: Email verification",
     "assignee": "Bob Carter",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-09-15 00:00",
     "end_date": "2026-09-24 00:00",
     "progress": 1.0,
@@ -1931,6 +1948,9 @@ gantt.parse({ data: [
     "text": "SHOP-13: Password rules",
     "assignee": "Alice Baker",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-09-16 00:00",
     "end_date": "2026-09-22 00:00",
     "progress": 1.0,
@@ -1965,6 +1985,9 @@ gantt.parse({ data: [
     "text": "SHOP-14: Welcome email",
     "assignee": "Alice Baker",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-11 04:28",
     "end_date": "2026-11-16 18:18",
     "progress": 0.4,
@@ -1999,6 +2022,9 @@ gantt.parse({ data: [
     "text": "SHOP-15: Log in with Google",
     "assignee": "Carol Dixon",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-06 12:50",
     "end_date": "2026-11-19 00:00",
     "progress": 0.5520833333333334,
@@ -2033,6 +2059,9 @@ gantt.parse({ data: [
     "text": "SHOP-16: Accept the terms of use",
     "assignee": "Bob Carter",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-16 00:00",
     "end_date": "2026-11-16 18:00",
     "progress": 0.0,
@@ -2067,6 +2096,9 @@ gantt.parse({ data: [
     "text": "SHOP-21: Cart page",
     "assignee": "Bob Carter",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-09-24 00:00",
     "end_date": "2026-10-06 00:00",
     "progress": 1.0,
@@ -2101,6 +2133,9 @@ gantt.parse({ data: [
     "text": "SHOP-22: Change quantities in the cart",
     "assignee": "Bob Carter",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-10-06 00:00",
     "end_date": "2026-10-15 00:00",
     "progress": 1.0,
@@ -2135,6 +2170,9 @@ gantt.parse({ data: [
     "text": "SHOP-23: Discount codes",
     "assignee": "Dave Evans",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-14 09:36",
     "end_date": "2026-11-18 09:36",
     "progress": 0.4,
@@ -2169,6 +2207,9 @@ gantt.parse({ data: [
     "text": "SHOP-24: Save the cart for later",
     "assignee": "Alice Baker",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-18 09:36",
     "end_date": "2026-11-23 15:36",
     "progress": 0.0,
@@ -2203,6 +2244,9 @@ gantt.parse({ data: [
     "text": "SHOP-25: Shipping costs",
     "assignee": "Bob Carter",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-16 18:00",
     "end_date": "2026-11-24 18:00",
     "progress": 0.0,
@@ -2237,6 +2281,9 @@ gantt.parse({ data: [
     "text": "SHOP-26: Connect the payment provider",
     "assignee": "Carol Dixon",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-19 00:00",
     "end_date": "2026-12-08 00:00",
     "progress": 0.0,
@@ -2271,6 +2318,9 @@ gantt.parse({ data: [
     "text": "SHOP-27: Order confirmation page",
     "assignee": "Alice Baker",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-08 00:00",
     "end_date": "2026-12-11 00:00",
     "progress": 0.0,
@@ -2305,6 +2355,9 @@ gantt.parse({ data: [
     "text": "SHOP-31: PDF invoice",
     "assignee": "Alice Baker",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-10-13 00:00",
     "end_date": "2026-10-29 00:00",
     "progress": 1.0,
@@ -2339,6 +2392,9 @@ gantt.parse({ data: [
     "text": "SHOP-32: CSV export",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-18 01:01",
     "end_date": "2026-11-25 04:48",
     "progress": 0.050000000000000155,
@@ -2373,6 +2429,9 @@ gantt.parse({ data: [
     "text": "SHOP-33: Send invoices to the accounting system",
     "assignee": "Bob Carter",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-26 00:00",
     "end_date": "2026-12-11 00:00",
     "progress": 0.0,
@@ -2407,6 +2466,9 @@ gantt.parse({ data: [
     "text": "SHOP-34: Credit notes",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-25 04:48",
     "end_date": "2026-11-30 04:48",
     "progress": 0.0,
@@ -2441,6 +2503,9 @@ gantt.parse({ data: [
     "text": "SHOP-36: Payment reminders",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-30 04:48",
     "end_date": "2026-12-09 20:48",
     "progress": 0.0,
@@ -2475,6 +2540,9 @@ gantt.parse({ data: [
     "text": "SHOP-41: Header on small screens",
     "assignee": "Dave Evans",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-10-01 00:00",
     "end_date": "2026-10-09 00:00",
     "progress": 1.0,
@@ -2509,6 +2577,9 @@ gantt.parse({ data: [
     "text": "SHOP-42: Product grid on phones",
     "assignee": "Carol Dixon",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-08 00:00",
     "end_date": "2026-12-15 00:00",
     "progress": 0.0,
@@ -2543,6 +2614,9 @@ gantt.parse({ data: [
     "text": "SHOP-43: Touch-friendly cart",
     "assignee": "Bob Carter",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-11 00:00",
     "end_date": "2026-12-16 00:00",
     "progress": 0.0,
@@ -2577,6 +2651,9 @@ gantt.parse({ data: [
     "text": "SHOP-44: Swipe through product photos",
     "assignee": "Alice Baker",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-11 00:00",
     "end_date": "2026-12-16 06:00",
     "progress": 0.0,
@@ -2611,6 +2688,11 @@ gantt.parse({ data: [
     "text": "SHOP-51: Points for each order",
     "assignee": "Carol Dixon",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": true,
+    "critical_reasons": [
+      "waits for its Start date 2027-01-11"
+    ],
     "start_date": "2027-01-11 00:00",
     "end_date": "2027-01-16 00:00",
     "progress": 0.0,
@@ -2645,6 +2727,9 @@ gantt.parse({ data: [
     "text": "SHOP-52: Points balance page",
     "assignee": "Alice Baker",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2027-01-11 00:00",
     "end_date": "2027-01-14 00:00",
     "progress": 0.0,
@@ -2679,6 +2764,12 @@ gantt.parse({ data: [
     "text": "SHOP-53: Pay with points at checkout",
     "assignee": "Carol Dixon",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": true,
+    "critical_reasons": [
+      "after SHOP-51 (Carol Dixon)",
+      "blocked by SHOP-51"
+    ],
     "start_date": "2027-01-18 00:00",
     "end_date": "2027-01-28 00:00",
     "progress": 0.0,
@@ -2713,6 +2804,9 @@ gantt.parse({ data: [
     "text": "SHOP-54: Loyalty emails",
     "assignee": "Bob Carter",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2027-01-11 00:00",
     "end_date": "2027-01-15 00:00",
     "progress": 0.0,
@@ -2747,6 +2841,9 @@ gantt.parse({ data: [
     "text": "SHOP-61: Search box",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-09 20:48",
     "end_date": "2026-12-16 20:48",
     "progress": 0.0,
@@ -2781,6 +2878,9 @@ gantt.parse({ data: [
     "text": "SHOP-62: Filter by price and brand",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-16 20:48",
     "end_date": "2026-12-23 20:48",
     "progress": 0.0,
@@ -2815,6 +2915,9 @@ gantt.parse({ data: [
     "text": "SHOP-63: Search suggestions",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-12-23 20:48",
     "end_date": "2027-01-05 12:48",
     "progress": 0.0,
@@ -2849,6 +2952,9 @@ gantt.parse({ data: [
     "text": "SHOP-64: Sort the results",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2027-01-05 12:48",
     "end_date": "2027-01-11 04:48",
     "progress": 0.0,
@@ -2883,6 +2989,9 @@ gantt.parse({ data: [
     "text": "SHOP-90: Login times out after 5 minutes",
     "assignee": "Bob Carter",
     "auto_assigned": false,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2026-11-12 00:00",
     "end_date": "2026-11-14 00:00",
     "progress": 0.7083333333333334,
@@ -2917,6 +3026,9 @@ gantt.parse({ data: [
     "text": "SHOP-91: Upgrade the database",
     "assignee": "Dave Evans",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2027-01-11 04:48",
     "end_date": "2027-01-18 04:48",
     "progress": 0.0,
@@ -2951,6 +3063,9 @@ gantt.parse({ data: [
     "text": "SHOP-92: Prices round to the wrong cent",
     "assignee": "Alice Baker",
     "auto_assigned": true,
+    "is_story": true,
+    "critical": false,
+    "critical_reasons": [],
     "start_date": "2027-01-14 00:00",
     "end_date": "2027-01-15 00:00",
     "progress": 0.0,

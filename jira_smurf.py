@@ -281,7 +281,7 @@ class GanttConfig:
     columns: dict  # {gantt, export, titles}: the columns of the chart and the exports, and their titles
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
-    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, ...}
+    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
 
 
@@ -655,6 +655,7 @@ def parse_badges(badges_raw, path):
 
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
+                   "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
@@ -662,7 +663,7 @@ HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
-    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
+    behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
     moved_rounding, show_trend, show_budget}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
@@ -680,7 +681,7 @@ def parse_visuals(visuals_raw, path):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
-    for name in ("past_due_color", "behind_baseline_color", "search_color"):
+    for name in ("past_due_color", "behind_baseline_color", "search_color", "critical_path_color"):
         if not is_css_color(visuals[name]):
             print(f"Error: '{name}' in [visuals] must be a CSS color such as \"{DEFAULT_VISUALS[name]}\", "
                   f"got {visuals[name]!r}", file=sys.stderr)
@@ -1549,6 +1550,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
     scheduled = []
     story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
+    last_story = {}  # {member: key of the last open story planned on the member}
+    done_keys = set()  # the stories that are done, which never set the start of another story
     now = now or datetime.now()
 
     for story_key in ordered_keys:
@@ -1589,6 +1592,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         member = None
         auto_assigned = False
+        reasons = []  # what set the start of an open story: member, dependency, start_date, plan_start, available
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
             first_day, done_day = done_dates[story_key]
@@ -1596,6 +1600,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
         else:
             # The story starts after its dependencies are finished, and an open story not in the past
             earliest = day_start(config.start_date)
+            start_limit = None  # the day of the Start date, when it was applied
             for dep_key in config.dependencies.get(story_key, []):
                 if dep_key in story_end_dates:
                     earliest = max(earliest, story_end_dates[dep_key])
@@ -1607,7 +1612,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
                     try:
-                        earliest = max(earliest, day_start(date.fromisoformat(issue["_start_date"])))
+                        start_limit = day_start(date.fromisoformat(issue["_start_date"]))
+                        earliest = max(earliest, start_limit)
                     except ValueError:
                         print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
                               f"ignoring it", file=sys.stderr)
@@ -1642,6 +1648,26 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                           f"{last_day(format_moment(plan[1]))}, so its bar ends there", file=sys.stderr)
             start_date, end_date, _ = plan
 
+            if progress < 1.0:
+                # A constraint sets the start when the member would start at the same moment given only that
+                def binds(moment):
+                    return next_working_moment(moment, team[member]) == start_date
+                if member in last_story and binds(member_states[member]):
+                    reasons.append({"kind": "member", "key": last_story[member]})
+                for dep_key in config.dependencies.get(story_key, []):
+                    if dep_key in story_end_dates and dep_key not in done_keys and binds(story_end_dates[dep_key]):
+                        reasons.append({"kind": "dependency", "key": dep_key})
+                if start_limit is not None and binds(start_limit):
+                    reasons.append({"kind": "start_date", "key": issue["_start_date"]})
+                if not reasons and start_date != now:
+                    # Nothing queued the story, yet it starts later than now: the plan starts later,
+                    # or the member was not working until then
+                    plan_first = day_start(config.start_date)
+                    if plan_first > now and start_date == next_working_moment(plan_first, team[member]):
+                        reasons.append({"kind": "plan_start", "key": ""})
+                    else:
+                        reasons.append({"kind": "available", "key": ""})
+
             if progress < 1.0 and hours < total_hours:
                 # The done part of a started story takes no capacity. It is drawn before the planned start of
                 # the remaining work, so the progress fill of the bar ends where the remaining work starts.
@@ -1655,7 +1681,11 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 del member_states[member]
             else:
                 member_states[member] = free_from
+            if progress < 1.0:
+                last_story[member] = story_key
         story_end_dates[story_key] = end_date
+        if progress >= 1.0:
+            done_keys.add(story_key)
 
         scheduled.append({
             "key": story_key,
@@ -1684,9 +1714,50 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             "estimated": estimate is not None,
             "start": format_moment(start_date),
             "end": format_moment(end_date),
+            "critical_reasons": reasons,
         })
 
     return scheduled
+
+
+def critical_texts(story, scheduled_by_key):
+    """Return the tooltip lines for the reasons that set the start of a story on the critical path."""
+    texts = []
+    for r in story["critical_reasons"]:
+        if r["kind"] == "start_date":
+            texts.append(f"waits for its Start date {r['key']}")
+        elif r["kind"] == "plan_start":
+            texts.append("starts at the plan start")
+        elif r["kind"] == "available":
+            texts.append(f"waits for {story['assignee']} to be available")
+        elif r["key"] in scheduled_by_key:
+            other = scheduled_by_key[r["key"]]
+            texts.append(f"after {r['key']} ({other['assignee']})" if r["kind"] == "member"
+                         else f"blocked by {r['key']}")
+    return texts or ["starts now"]
+
+
+def critical_path(scheduled):
+    """Return the keys of the open stories on the critical path of the plan.
+
+    The path walks back from the open stories that end last, through the member and dependency
+    reasons that set the start of each story. The other reasons (start_date, plan_start, available)
+    end the chain, as does a story without reasons, which starts now.
+    """
+    open_stories = {s["key"]: s for s in scheduled if s["progress"] < 1.0}
+    if not open_stories:
+        return set()
+    last_end = max(parse_moment(s["end"]) for s in open_stories.values())
+    todo = [key for key, s in open_stories.items() if parse_moment(s["end"]) == last_end]
+    path = set()
+    while todo:
+        key = todo.pop()
+        if key in path:
+            continue
+        path.add(key)
+        todo.extend(r["key"] for r in open_stories[key]["critical_reasons"]
+                    if r["kind"] in ("member", "dependency") and r["key"] in open_stories)
+    return path
 
 
 def plan_snapshot(scheduled, status_map, run_date):
@@ -2333,6 +2404,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     tasks = []
     epic_task_ids = {}
     task_id = 0
+    path = critical_path(scheduled_stories)
+    scheduled_by_key = {s["key"]: s for s in scheduled_stories}
 
     # Build epic_name -> epic_key mapping from stories
     epic_name_to_key = {}
@@ -2529,6 +2602,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "text": f"{s['key']}: {s['title']}",
             "assignee": s["assignee"],
             "auto_assigned": s.get("auto_assigned", False),
+            "is_story": True,
+            "critical": s["key"] in path,
+            "critical_reasons": critical_texts(s, scheduled_by_key) if s["key"] in path else [],
             "start_date": s["start"],
             "end_date": s["end"],
             "progress": progress,
@@ -2657,6 +2733,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     past_due = visuals["past_due_color"]
     behind = visuals["behind_baseline_color"]
     search = visuals["search_color"]
+    critical_color = visuals["critical_path_color"]
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
                   f"0 0 6px 3px color-mix(in srgb, {behind} 60%, transparent); }}")
     if visuals["behind_baseline_blink"]:
@@ -2808,7 +2885,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
     border-radius: 2px; background: {SPACE_COLOR};
   }}
-  #show-done-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
+  #show-done-wrap, #show-critical-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
   #today-button {{ margin-left: auto; }}
   #search-wrap {{ position: relative; }}
   #search-input {{
@@ -2832,6 +2909,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #member-clear {{ border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }}
   .gantt_task_line.search-dim {{ opacity: 0.2; }}
   .gantt_row.search-dim-row {{ opacity: 0.45; }}
+  .gantt_task_line.critical {{ outline: 3px solid {critical_color}; outline-offset: 1px; }}
+  .gantt_task_line.critical-dim {{ opacity: 0.3; }}
+  .gantt_task_line.critical-dim.search-dim {{ opacity: 0.15; }}
   /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
   #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {{
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid {search};
@@ -2970,6 +3050,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
@@ -3345,6 +3426,7 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
+  if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
   if (task.unestimated) {{
     text += task.type === "project" || gantt.hasChild(task.id)
@@ -3765,6 +3847,11 @@ function buildMemberFilter() {{
   }};
   bar.appendChild(clear);
 }}
+var showCritical = false;
+function toggleCritical() {{
+  showCritical = document.getElementById("show-critical").checked;
+  gantt.render();
+}}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
   var budgetBlock = document.getElementById("budget");
@@ -3908,6 +3995,7 @@ gantt.templates.task_class = function(start, end, task) {{
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
+  if (showCritical && task.is_story) base += task.critical ? " critical" : " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
 }};
