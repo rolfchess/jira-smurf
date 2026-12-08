@@ -1,13 +1,12 @@
-# Copy to hours.toml and adjust. Qics rows dated before start_date are never imported.
-start_date = "2026-11-02"
+# Copy this file to hours.toml and adjust it. Qics rows dated before start_date are never imported.
+start_date = "2026-09-07"
 
-# Qics budget name = Jira epic key.
-# Budgets that are not listed here (such as "Governance / Architecture") are skipped.
+# Each line maps a Qics budget to a Jira epic, here the demo epics in demo/demo.toml.
+# The rows of a budget that is not listed, such as "Project management", are skipped.
 [budgets]
-"Vehicle Location Service" = "GIVA3-184"
-"Treinkoppeling" = "GIVA3-194"
-"VIS CAF Adapter" = "GIVA3-181"
-"Vehicle Monitoring Agent" = "GIVA3-188"
-"LASS" = "GIVA3-189"
-"VIS FMS" = "GIVA3-183"
-"VIS MVB" = "GIVA3-180"
+"Customer sign-up" = "SHOP-1"
+"Shopping cart" = "SHOP-2"
+"Invoice export" = "SHOP-3"
+"Mobile layout" = "SHOP-4"
+"Loyalty programme" = "SHOP-5"
+"Product search" = "SHOP-6"

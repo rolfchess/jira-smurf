@@ -2203,18 +2203,19 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         current_space = space
         rows.append(table_row(name, points))
     rows.append(table_row("Whole plan", whole_plan, "whole-plan-row"))
-    table = ("<details><summary>Show as table</summary><table><tr><th>Epic</th>"
+    table = ("<table><tr><th>Epic</th>"
              f"<th>Planned end {compare_run}</th>"
-             "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table></details>")
+             "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table>")
 
-    return f"""<div id="trend">
-<h3>Planned end date per run</h3>
+    # The section opens and closes as one, with the chart and the table in it. It is closed at first.
+    return f"""<details id="trend"><summary><h3>Planned end date per run</h3></summary>
+<div class="trend-body">
 <p class="trend-help">Each line is an epic. A flat line means its planned end did not move.
 A rising line means it moved later. The gray diagonal shows where the planned end equals the run date.</p>
 <div id="trend-legend">{legend}</div>
 {"".join(parts)}
 {table}
-</div>"""
+</div></details>"""
 
 
 # Icons shown before the title in the Story column, by lowercase Jira issue type
@@ -3141,16 +3142,16 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
   /* The workload section: a row per team member on the timeline of the chart, under it */
-  /* The sections that open and close: the workload and the budget */
-  #workload, #budget {{ margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }}
-  #workload summary, #budget summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+  /* The sections that open and close: the workload, the budget and the trend */
+  #workload, #budget, #trend {{ margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }}
+  #workload summary, #budget summary, #trend summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
     background: #f8f8f8; border-radius: 6px; }}
-  #workload summary h3, #budget summary h3 {{ display: inline; margin: 0; }}
-  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker {{ display: none; }}
+  #workload summary h3, #budget summary h3, #trend summary h3 {{ display: inline; margin: 0; }}
+  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker, #trend summary::-webkit-details-marker {{ display: none; }}
   /* The flex layout hides the marker of the summary, so it gets its own arrow */
-  #workload summary::before, #budget summary::before {{ content: "\\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }}
-  #workload[open] summary::before, #budget[open] summary::before {{ content: "\\25BE"; }}
-  #workload[open] summary, #budget[open] summary {{ border-radius: 6px 6px 0 0; }}
+  #workload summary::before, #budget summary::before, #trend summary::before {{ content: "\\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }}
+  #workload[open] summary::before, #budget[open] summary::before, #trend[open] summary::before {{ content: "\\25BE"; }}
+  #workload[open] summary, #budget[open] summary, #trend[open] summary {{ border-radius: 6px 6px 0 0; }}
   #workload-body {{ display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
   #workload-names {{ flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }}
   .workload-name {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
@@ -3184,10 +3185,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #compare-plan {{ padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }}
   #compare-plan.comparing {{ border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }}
   #changes-summary[hidden] {{ display: none; }}
-  #changes-summary, #trend {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
-  #changes-summary h3, #trend h3 {{ margin: 4px 0 8px; }}
+  #changes-summary {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
+  .trend-body {{ padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
+  #changes-summary h3 {{ margin: 4px 0 8px; }}
   #changes-summary ul {{ margin: 6px 0; }}
-  #changes-summary details, #trend details {{ margin: 2px 0 6px; }}
+  #changes-summary details {{ margin: 2px 0 6px; }}
   #trend-svg {{ width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }}
   #trend-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
   #trend-svg .axis {{ font-size: var(--small-font-size); fill: var(--dhx-gantt-scale-color); }}

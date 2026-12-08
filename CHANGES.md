@@ -21,6 +21,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
   colors.
 - The **Budget per epic** section opens and closes in the same way: click its title. It is open at
   first.
+- The **Planned end date per run** section also opens and closes as one, with its chart and its
+  table. It is closed at first. The table no longer has its own **Show as table** title.
 - When using `--history`, a done story of an earlier plan stays in the chart, even when it was never 
   part of the configuration. If it was once on the Gantt, we will keep track of it.
 - `default_hours` can be a single number or a table, so that each issue type can have it's own default
