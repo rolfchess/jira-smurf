@@ -171,9 +171,9 @@ moved_rounding = 1
 show_trend = true
 show_budget = true
 show_workload = true
-workload_work_color = "#2f9300"
+workload_work_color = "#59a14f"
 workload_off_color = "#f0f0f0"
-workload_available_color = "#fc0000"
+workload_available_color = "#e15759"
 ```
 
 `[status_colors]` gives the rows of a status a background color, both in the Gantt chart and in the
@@ -186,7 +186,8 @@ plan: still and yellow by default. `search_color` is the color of the search box
 and of the frame around the rows it finds: violet by default. `critical_path_color` is the color of the
 outline of the stories on the critical path: near black by default. `days_off_bar_from` is the number of
 working days off in a row from which an absence is one bar in the date header, instead of a mark on
-each day: 5 by default. With 1, every day off is a bar. `holiday_icon` sets the red mark on each
+each day: 5 by default. With 1, every day off is a bar. In the month and quarter views, time off
+of that many working days or more also stays grey in the workload section. `holiday_icon` sets the red mark on each
 holiday in the date header: `"flag"`, the default, `"star"`, `"calendar"` for a small calendar page,
 `"dot"`, `"text"` for the letters HOL, or `"none"` for no mark. Holidays stay grey in the chart
 either way. With `enable_vacation_banners = false`, the date header shows no marks or bars for days
@@ -197,7 +198,8 @@ decimal. `show_trend` and `show_budget` turn the trend chart and the budget char
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
-work, time off and available parts of its bars: green, grey and red by default. The grey of time off
+work, time off and available parts of its bars: by default the green and red of the bars in the
+chart, and grey. The grey of time off
 is that of the weekends in the chart.
 
 ## Columns

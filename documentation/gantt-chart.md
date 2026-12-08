@@ -66,8 +66,10 @@ downloaded.
   scaled down to fit, because PDF readers may not open larger pages.
 
 Check **Critical path** to outline the stories that set the end of the plan and fade all other
-stories. The tooltip of such a story says why it starts when it does, with or without the check. The
-color of the outline is `critical_path_color` in `[visuals]`.
+stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
+rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
+it does, with or without the check. The color of the outline is `critical_path_color` in
+`[visuals]`.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.
@@ -91,16 +93,19 @@ same dates as the stories. The bar has three kinds of parts:
 - **available**, in red: time the member works but has nothing planned, for example while a
   story waits for its Start date or for another story, or after their last story.
 
-So available time shows as an interruption in the green bar, at the moment it happens. As in the plan,
-a member's hours of a day are spread over the whole day: a story that ends at noon leaves the rest of
-that day available. Days the member does not work, such as weekends, do not break the bar when the
-same kind of part continues after them, and are grey next to time off; otherwise they are left empty. The bar starts at the Today
-line and ends with the last open story of the plan. Hover over a part to see its kind, dates and
-hours, such as `Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's
-available hours from now to the end of the plan. The name buttons above the chart also select the
-rows of the section, and Export PDF prints the section while it is open. The plan never gives a
-member more work than their hours, so too much work shows as later end dates in the chart, not in
-this section. Leave out the section with `show_workload = false` in `[visuals]`, and choose other colors with
+So available time shows as an interruption in the green bar, at the moment it happens. As in the
+plan, a member's hours of a day are spread over the whole day: a story that ends at noon leaves the
+rest of that day available. In a scale of days, where the chart shows weekends and holidays in grey,
+the days off, holidays and days the member does not work are grey in the section too, and the bar
+stops for them. In the other scales, the chart does not show those days, so the bar runs on without
+a break. Only time off of `days_off_bar_from` working days or more, 5 by default, stays grey there,
+as it is long enough to be a bar in the date header too. The bar starts at the Today line and ends
+with the last open story of the plan. Hover over a part to see its kind, dates and hours, such as
+`Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's available hours
+from now to the end of the plan. The name buttons above the chart also select the rows of the
+section, and Export PDF prints the section while it is open. The plan never gives a member more work
+than their hours, so too much work shows as later end dates in the chart, not in this section. Leave
+out the section with `show_workload = false` in `[visuals]`, and choose other colors with
 `workload_work_color`, `workload_off_color` and `workload_available_color`.
 
 ## Budget per epic

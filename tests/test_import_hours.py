@@ -36,7 +36,7 @@ def make_xlsx(tmpdir, rows, sheet="Export", title=False, extra_first_sheet=False
 
 
 def data_row(start=timedelta(hours=9)):
-    return [373742, "Jan", datetime(2026, 11, 27), start, 2, "Treinkoppeling", "Work", None]
+    return [373742, "Jan", datetime(2026, 11, 27), start, 2, "Shopping cart", "Work", None]
 
 
 class ReadQicsRowsTest(unittest.TestCase):
@@ -51,7 +51,7 @@ class ReadQicsRowsTest(unittest.TestCase):
         self.assertEqual(rows[0].id, "373742")
         self.assertEqual(rows[0].started, datetime(2026, 11, 27, 9, 0, tzinfo=AMS))
         self.assertEqual(rows[0].hours, 2.0)
-        self.assertEqual(rows[0].budget, "Treinkoppeling")
+        self.assertEqual(rows[0].budget, "Shopping cart")
         self.assertEqual(rows[0].task, "")
 
     def test_reads_header_below_title_row(self):
@@ -75,9 +75,9 @@ class HoursConfigTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_load_hours_config(self):
-        path = write_toml(self.tmp.name, '[budgets]\n"Treinkoppeling" = "giva3-194"\n')
+        path = write_toml(self.tmp.name, '[budgets]\n"Shopping cart" = "shop-2"\n')
         cfg = ih.load_hours_config(path)
-        self.assertEqual(cfg.budgets, {"Treinkoppeling": "GIVA3-194"})
+        self.assertEqual(cfg.budgets, {"Shopping cart": "SHOP-2"})
         self.assertEqual(cfg.start_date, date(2026, 11, 2))
 
     def test_bad_hours_config_is_an_error(self):
@@ -86,19 +86,19 @@ class HoursConfigTest(unittest.TestCase):
             ih.load_hours_config(path)
 
 
-def qrow(id="1", started=datetime(2026, 11, 3, 9, 0, tzinfo=AMS), hours=2.0, budget="Treinkoppeling",
+def qrow(id="1", started=datetime(2026, 11, 3, 9, 0, tzinfo=AMS), hours=2.0, budget="Shopping cart",
          description="Work", task="", employee="Jan"):
     return ih.QicsRow(id=id, employee=employee, started=started, hours=hours, budget=budget,
                       description=description, task=task)
 
 
-def worklog_for(row, epic="GIVA3-194", wid=None, hours=None):
+def worklog_for(row, epic="SHOP-2", wid=None, hours=None):
     return ih.Worklog(id=wid or "w" + row.id, epic=epic, started=row.started,
                       hours=row.hours if hours is None else hours,
                       comment=ih.comment_for(row), qics_id=row.id)
 
 
-CONFIG = ih.HoursConfig(budgets={"Treinkoppeling": "GIVA3-194", "LASS": "GIVA3-189"}, start_date=date(2026, 11, 2))
+CONFIG = ih.HoursConfig(budgets={"Shopping cart": "SHOP-2", "Invoice export": "SHOP-3"}, start_date=date(2026, 11, 2))
 
 
 class CommentForTest(unittest.TestCase):
@@ -126,22 +126,22 @@ class PlanSyncTest(unittest.TestCase):
         self.assertEqual(plan.unchanged, [])
 
     def test_row_moved_to_other_epic_is_deleted_and_recreated(self):
-        row = qrow("1", budget="LASS")
-        config = ih.HoursConfig(budgets={"LASS": "GIVA3-184"}, start_date=date(2026, 11, 2))
-        old = worklog_for(row, epic="GIVA3-194")
+        row = qrow("1", budget="Invoice export")
+        config = ih.HoursConfig(budgets={"Invoice export": "SHOP-4"}, start_date=date(2026, 11, 2))
+        old = worklog_for(row, epic="SHOP-2")
         plan = ih.plan_sync([row], config, {"1": old})
         self.assertEqual(len(plan.move), 1)
-        self.assertEqual(plan.move[0][1], "GIVA3-184")
+        self.assertEqual(plan.move[0][1], "SHOP-4")
         with mock.patch.object(ih, "_jira_write") as write:
             ih.apply_sync(plan, delete_missing=False)
         self.assertEqual([c.args[:2] for c in write.call_args_list],
-                         [("DELETE", "issue/GIVA3-194/worklog/w1"), ("POST", "issue/GIVA3-184/worklog")])
+                         [("DELETE", "issue/SHOP-2/worklog/w1"), ("POST", "issue/SHOP-4/worklog")])
 
     def test_unmapped_budget_and_old_rows_are_skipped(self):
-        rows = [qrow("1", budget="Governance / Architecture", hours=3),
+        rows = [qrow("1", budget="Project management", hours=3),
                 qrow("2", started=datetime(2026, 10, 30, 9, 0, tzinfo=AMS), hours=8)]
         plan = ih.plan_sync(rows, CONFIG, {})
-        self.assertEqual(plan.skipped, {"budget Governance / Architecture": 3.0, "before 2026-11-02": 8.0})
+        self.assertEqual(plan.skipped, {"budget Project management": 3.0, "before 2026-11-02": 8.0})
         self.assertEqual(plan.create, [])
 
     def test_zero_hours_are_skipped(self):
@@ -162,7 +162,7 @@ class PlanSyncTest(unittest.TestCase):
         write.assert_not_called()
         with mock.patch.object(ih, "_jira_write") as write:
             ih.apply_sync(plan, delete_missing=True)
-        self.assertEqual(write.call_args.args[:2], ("DELETE", "issue/GIVA3-194/worklog/w8"))
+        self.assertEqual(write.call_args.args[:2], ("DELETE", "issue/SHOP-2/worklog/w8"))
 
 
 class ApplySyncTest(unittest.TestCase):
@@ -172,11 +172,11 @@ class ApplySyncTest(unittest.TestCase):
         with mock.patch.object(ih, "_jira_write") as write:
             ih.apply_sync(plan, delete_missing=False)
         calls = {c.args[:2]: c.args[2] for c in write.call_args_list}
-        body = calls[("POST", "issue/GIVA3-194/worklog")]
+        body = calls[("POST", "issue/SHOP-2/worklog")]
         self.assertEqual(body["timeSpentSeconds"], 7200)
         self.assertEqual(body["started"], "2026-11-03T09:00:00.000+0100")
         self.assertTrue(body["comment"]["content"][0]["content"][0]["text"].endswith("Qics #1"))
-        self.assertIn(("PUT", "issue/GIVA3-194/worklog/w2"), calls)
+        self.assertIn(("PUT", "issue/SHOP-2/worklog/w2"), calls)
 
     def test_http_error_stops_with_exit(self):
         plan = ih.plan_sync([qrow("1")], CONFIG, {})
@@ -202,27 +202,27 @@ class FetchTest(unittest.TestCase):
             stamp("12"),
         ]}
         with mock.patch.object(ih.jira_smurf, "jira_get", return_value=page) as get:
-            found, duplicates = ih.fetch_qics_worklogs(["GIVA3-194"])
+            found, duplicates = ih.fetch_qics_worklogs(["SHOP-2"])
         self.assertEqual(duplicates, [])
         self.assertEqual(list(found), ["1"])
         self.assertEqual(found["1"].hours, 1.0)
-        self.assertEqual(found["1"].epic, "GIVA3-194")
+        self.assertEqual(found["1"].epic, "SHOP-2")
         self.assertEqual(found["1"].comment, "Jan: Work \u2014 Qics #1")
-        self.assertEqual(get.call_args.args[0], "issue/GIVA3-194/worklog")
+        self.assertEqual(get.call_args.args[0], "issue/SHOP-2/worklog")
 
     def test_marker_only_counts_at_the_end(self):
         page = {"total": 1, "worklogs": [{**stamp("10"), "comment": adf("Jan: redo Qics #123 entry \u2014 Qics #7")}]}
         with mock.patch.object(ih.jira_smurf, "jira_get", return_value=page):
-            found, _ = ih.fetch_qics_worklogs(["GIVA3-194"])
+            found, _ = ih.fetch_qics_worklogs(["SHOP-2"])
         self.assertEqual(list(found), ["7"])
 
     def test_duplicate_markers_are_collected(self):
-        pages = {"issue/GIVA3-194/worklog": {"total": 1, "worklogs": [{**stamp("10"), "comment": adf("Jan \u2014 Qics #1")}]},
-                 "issue/GIVA3-195/worklog": {"total": 1, "worklogs": [{**stamp("20"), "comment": adf("Jan \u2014 Qics #1")}]}}
+        pages = {"issue/SHOP-2/worklog": {"total": 1, "worklogs": [{**stamp("10"), "comment": adf("Jan \u2014 Qics #1")}]},
+                 "issue/SHOP-5/worklog": {"total": 1, "worklogs": [{**stamp("20"), "comment": adf("Jan \u2014 Qics #1")}]}}
         with mock.patch.object(ih.jira_smurf, "jira_get", side_effect=lambda path, params=None: pages[path]):
-            found, duplicates = ih.fetch_qics_worklogs(["GIVA3-194", "GIVA3-195"])
+            found, duplicates = ih.fetch_qics_worklogs(["SHOP-2", "SHOP-5"])
         self.assertEqual(found["1"].id, "10")
-        self.assertEqual([(kept.id, extra.id, extra.epic) for kept, extra in duplicates], [("10", "20", "GIVA3-195")])
+        self.assertEqual([(kept.id, extra.id, extra.epic) for kept, extra in duplicates], [("10", "20", "SHOP-5")])
 
     def test_find_qics_issue_keys_paginates(self):
         calls = []
@@ -230,11 +230,11 @@ class FetchTest(unittest.TestCase):
         def handler(path, params=None):
             calls.append((path, dict(params)))
             if "nextPageToken" not in params:
-                return {"issues": [{"key": "GIVA3-194"}], "nextPageToken": "t2"}
-            return {"issues": [{"key": "GIVA3-35"}]}
+                return {"issues": [{"key": "SHOP-2"}], "nextPageToken": "t2"}
+            return {"issues": [{"key": "SHOP-35"}]}
         with mock.patch.object(ih.jira_smurf, "jira_get", side_effect=handler):
             keys = ih.find_qics_issue_keys()
-        self.assertEqual(keys, ["GIVA3-194", "GIVA3-35"])
+        self.assertEqual(keys, ["SHOP-2", "SHOP-35"])
         self.assertEqual(calls[0][0], "search/jql")
         self.assertEqual(calls[0][1]["jql"], 'worklogComment ~ "Qics"')
         self.assertEqual(calls[1][1]["nextPageToken"], "t2")
@@ -243,24 +243,24 @@ class FetchTest(unittest.TestCase):
 class DuplicatePlanTest(unittest.TestCase):
     def test_extra_copy_is_missing_and_reported(self):
         row = qrow("1")
-        kept, extra = worklog_for(row, wid="w1"), worklog_for(row, epic="GIVA3-195", wid="w9")
+        kept, extra = worklog_for(row, wid="w1"), worklog_for(row, epic="SHOP-5", wid="w9")
         plan = ih.plan_sync([row], CONFIG, {"1": kept}, [(kept, extra)])
         self.assertEqual(plan.unchanged, [kept])
         self.assertEqual(plan.missing, [extra])
         out = StringIO()
         with redirect_stdout(out):
             ih.print_report(plan, applied=False)
-        self.assertIn("duplicate Qics #1 on GIVA3-194 and GIVA3-195", out.getvalue())
+        self.assertIn("duplicate Qics #1 on SHOP-2 and SHOP-5", out.getvalue())
         with mock.patch.object(ih, "_jira_write") as write:
             ih.apply_sync(plan, delete_missing=False)
         write.assert_not_called()
         with mock.patch.object(ih, "_jira_write") as write:
             ih.apply_sync(plan, delete_missing=True)
-        self.assertEqual(write.call_args.args[:2], ("DELETE", "issue/GIVA3-195/worklog/w9"))
+        self.assertEqual(write.call_args.args[:2], ("DELETE", "issue/SHOP-5/worklog/w9"))
 
     def test_copy_on_mapped_epic_is_kept(self):
         row = qrow("1")
-        first, on_epic = worklog_for(row, epic="GIVA3-100", wid="w1"), worklog_for(row, wid="w9")
+        first, on_epic = worklog_for(row, epic="SHOP-6", wid="w1"), worklog_for(row, wid="w9")
         plan = ih.plan_sync([row], CONFIG, {"1": first}, [(first, on_epic)])
         self.assertEqual((plan.move, plan.unchanged, plan.missing), ([], [on_epic], [first]))
         self.assertEqual(plan.duplicates, [(on_epic, first)])
@@ -268,14 +268,14 @@ class DuplicatePlanTest(unittest.TestCase):
 
 class ReportTest(unittest.TestCase):
     def test_report_lists_weeks_and_dry_run_hint(self):
-        plan = ih.plan_sync([qrow("1", hours=4), qrow("2", hours=3, budget="Governance / Architecture")], CONFIG, {})
+        plan = ih.plan_sync([qrow("1", hours=4), qrow("2", hours=3, budget="Project management")], CONFIG, {})
         out = StringIO()
         with redirect_stdout(out):
             ih.print_report(plan, applied=False)
         text = out.getvalue()
-        self.assertIn("GIVA3-194", text)
+        self.assertIn("SHOP-2", text)
         self.assertIn("W45-2026: 4 h", text)
-        self.assertIn("budget Governance / Architecture", text)
+        self.assertIn("budget Project management", text)
         self.assertIn("Dry run: nothing was written to Jira. Run again with --apply to write.", text)
 
     def missing_plan(self):
@@ -327,16 +327,16 @@ class MainTest(unittest.TestCase):
         write.assert_not_called()
 
     def test_worklog_on_unmapped_epic_is_moved_not_created(self):
-        config = ih.HoursConfig(budgets={"Treinkoppeling": "GIVA3-195"}, start_date=date(2026, 11, 2))
+        config = ih.HoursConfig(budgets={"Shopping cart": "SHOP-5"}, start_date=date(2026, 11, 2))
         self.patch("load_hours_config", return_value=config)
         self.patch("read_qics_rows", return_value=[qrow("1")])
         fetched = []
 
         def handler(path, params=None):
             if path == "search/jql":
-                return {"issues": [{"key": "GIVA3-194"}]}
+                return {"issues": [{"key": "SHOP-2"}]}
             fetched.append(path)
-            if path == "issue/GIVA3-194/worklog":
+            if path == "issue/SHOP-2/worklog":
                 return {"total": 1, "worklogs": [{"id": "w1", "started": "2026-11-03T09:00:00.000+0100",
                                                   "timeSpentSeconds": 7200, "comment": adf("Jan: Work \u2014 Qics #1")}]}
             return {"total": 0, "worklogs": []}
@@ -346,9 +346,9 @@ class MainTest(unittest.TestCase):
         write = self.patch("_jira_write")
         with redirect_stdout(StringIO()):
             ih.main(["x.xlsx", "--apply"])
-        self.assertEqual(sorted(fetched), ["issue/GIVA3-194/worklog", "issue/GIVA3-195/worklog"])
+        self.assertEqual(sorted(fetched), ["issue/SHOP-2/worklog", "issue/SHOP-5/worklog"])
         self.assertEqual([c.args[:2] for c in write.call_args_list],
-                         [("DELETE", "issue/GIVA3-194/worklog/w1"), ("POST", "issue/GIVA3-195/worklog")])
+                         [("DELETE", "issue/SHOP-2/worklog/w1"), ("POST", "issue/SHOP-5/worklog")])
 
 
 if __name__ == "__main__":

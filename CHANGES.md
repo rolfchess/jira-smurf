@@ -7,18 +7,22 @@ The tool has no version numbers yet. This file lists what changed each week, new
 ### Added
 
 - A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
-  and fades the others. Their tooltip says why each starts when it does. The outline color is
+  and fades the others, and the epics and spaces without such a story. Their tooltip says why each starts when it does. The outline color is
   `critical_path_color` in `[visuals]`.
 - An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
   page, with the budget charts and the other sections below it. It uses the print dialog of the
   browser, so it needs no extra software.
 - A **Workload per developer** section under the Gantt chart shows a bar per team member along the
   timeline: their planned work, interrupted by time off and by available time, so you can see who is
-  underbooked and when. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
+  underbooked and when. In day and week view, weekends and days off are grey, as in the chart, and
+  the bars stop for them. In month and quarter view, only an absence of `days_off_bar_from` working
+  days or more is grey. Swiping left or right over the bars scrolls the timeline. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
   it out, and `workload_work_color`, `workload_off_color` and `workload_available_color` set its
   colors.
 - The **Budget per epic** section opens and closes in the same way: click its title. It is open at
   first.
+- The **Planned end date per run** section also opens and closes as one, with its chart and its
+  table. It is closed at first. The table no longer has its own **Show as table** title.
 - When using `--history`, a done story of an earlier plan stays in the chart, even when it was never 
   part of the configuration. If it was once on the Gantt, we will keep track of it.
 - `default_hours` can be a single number or a table, so that each issue type can have it's own default
@@ -26,6 +30,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - A setting such as `holidays` below a `[section]` line in `gantt.toml` stops the run with an error
   that names it. Before, TOML read it as part of that section, and the setting was lost without a
   warning.
+
+### Changed
+
+- The sections above and below the Gantt chart use the font, text sizes, colors and lines of the
+  chart. The table under the trend chart has the header and the row lines of the grid of the chart.
 
 ### Fixed
 
