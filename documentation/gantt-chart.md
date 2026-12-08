@@ -75,6 +75,34 @@ Search also matches epic badges. A search also shows the stories it finds that a
 as done stories, until you clear the search box. The rows it finds have a frame in the color of the
 search box, violet by default, and the number of matches shows under the search box.
 
+## Workload per developer
+
+Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
+`[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
+members with available time in the plan.
+
+Each row is one bar along the timeline, like the bars of the stories above it. It follows the
+chart: when you scroll sideways or pick another view, it moves with it, so each part is under the
+same dates as the stories. The bar has three kinds of parts:
+
+- **work**, in green: the open stories planned for the member, including the stories the planner
+  assigned (`AUTO`). Done work does not count;
+- **time off**, in grey as the weekends: the member's days off and the holidays;
+- **available**, in red: time the member works but has nothing planned, for example while a
+  story waits for its Start date or for another story, or after their last story.
+
+So available time shows as an interruption in the green bar, at the moment it happens. As in the plan,
+a member's hours of a day are spread over the whole day: a story that ends at noon leaves the rest of
+that day available. Days the member does not work, such as weekends, do not break the bar when the
+same kind of part continues after them, and are grey next to time off; otherwise they are left empty. The bar starts at the Today
+line and ends with the last open story of the plan. Hover over a part to see its kind, dates and
+hours, such as `Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's
+available hours from now to the end of the plan. The name buttons above the chart also select the
+rows of the section, and Export PDF prints the section while it is open. The plan never gives a
+member more work than their hours, so too much work shows as later end dates in the chart, not in
+this section. Leave out the section with `show_workload = false` in `[visuals]`, and choose other colors with
+`workload_work_color`, `workload_off_color` and `workload_available_color`.
+
 ## Budget per epic
 
 Below the Gantt chart, and below the trend chart, the **Budget per epic** section has a small line
@@ -91,7 +119,8 @@ epic needs logged hours to have a chart.
   week of the first story with an estimate. Open stories without points or an Original estimate
   count as 0 and are listed in a warning when the chart is made.
 
-A dotted vertical line marks the current week. Hover over a week to see its three values.
+A dotted vertical line marks the current week. Hover over a week to see its three values. The
+section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
 Check **Show done stories** to show the charts of all epics. Turn the section off with

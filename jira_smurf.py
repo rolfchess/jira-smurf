@@ -657,14 +657,17 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
                    "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
-                   "moved_rounding": 1, "show_trend": True, "show_budget": True}
+                   "moved_rounding": 1, "show_trend": True, "show_budget": True,
+                   "show_workload": True, "workload_work_color": "#2f9300", "workload_off_color": "#f0f0f0",
+                   "workload_available_color": "#fc0000"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
-    behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding, show_trend, show_budget}.
+    behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
+    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, workload_work_color,
+    workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -677,11 +680,12 @@ def parse_visuals(visuals_raw, path):
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget"):
+                 "show_trend", "show_budget", "show_workload"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
-    for name in ("past_due_color", "behind_baseline_color", "search_color", "critical_path_color"):
+    for name in ("past_due_color", "behind_baseline_color", "search_color", "critical_path_color",
+                 "workload_work_color", "workload_off_color", "workload_available_color"):
         if not is_css_color(visuals[name]):
             print(f"Error: '{name}' in [visuals] must be a CSS color such as \"{DEFAULT_VISUALS[name]}\", "
                   f"got {visuals[name]!r}", file=sys.stderr)
@@ -2069,11 +2073,13 @@ def budget_html(series, active_statuses):
                      f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
     if not cards:
         return ""
-    legend = ('<div class="budget-legend">'
+    legend = ('<span class="budget-legend">'
               '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
               '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
-              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></div>')
-    return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
+              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></span>')
+    # A section that opens and closes, as the workload section; open at first
+    return (f'<details id="budget" open><summary><h3>Budget per epic</h3>{legend}</summary>'
+            f'<div class="budget-grid">{"".join(cards)}</div></details>')
 
 
 def below_chart_html(trend, budget, visuals):
@@ -2352,11 +2358,169 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
     return members
 
 
+def workload_days(scheduled, team, workdays, now):
+    """Return the hours of each team member per day, for the workload rows of the chart.
+
+    The result is {name: {"YYYY-MM-DD": [normal, work, off]}}, in the order of [team], with the hours
+    rounded to 2 decimals. normal is the member's hours on that weekday while in the team,
+    off is normal on a day off or holiday, and work is the planned remaining work of their open stories,
+    so AUTO-assigned stories count too. The range runs from now to the last day of the last open story
+    of the plan. workdays is not used: as in the planner, the member's hours decide the days they work. A day before now on the first day does not count, and days without normal hours
+    are left out, as is a member without any. Without open work of the team, the result is {}.
+    """
+    open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
+    if not any(s["assignee"] in team for s in open_stories):
+        return {}
+    first = now.date()
+    # Up to the end of the plan, also of work outside [team], as team members are free while it runs
+    last = max(last_day(s["end"]) for s in open_stories)
+    one_day = timedelta(days=1)
+
+    def overlap(day, start, end):
+        """Return the part of day that lies in [start, end), as a fraction of the day."""
+        lo, hi = max(start, day_start(day)), min(end, day_start(day + one_day))
+        return max(0.0, (hi - lo) / one_day)
+
+    result = {}
+    for name, avail in team.items():
+        days = {}
+        d = first
+        while d <= last:
+            # The member's own hours decide on which days they work, as in the planner, also outside workdays
+            normal = avail.get(DAY_KEYS[d.weekday()], 0) if is_in_team(d, avail) else 0
+            normal *= overlap(d, now, day_start(last + one_day))
+            if normal > 0:
+                off = normal if d in avail.get("days_off", ()) else 0
+                days[d.isoformat()] = [normal, 0.0, off]
+            d += one_day
+        for s in open_stories:
+            if s["assignee"] != name:
+                continue
+            start, end = parse_moment(s["start"]), parse_moment(s["end"])
+            # The done part of a started story is drawn before its remaining work; only the remaining work counts
+            start = max(end - (end - start) * (1 - s.get("progress", 0)), now)
+            d = start.date()
+            while day_start(d) < end:
+                if d.isoformat() in days:
+                    days[d.isoformat()][1] += hours_on(d, avail) * overlap(d, start, end)
+                d += one_day
+        if days:
+            result[name] = {key: [round(v, 2) for v in values] for key, values in days.items()}
+    return result
+
+
+def workload_segments(scheduled, team, now):
+    """Return the workload of each team member as pieces of a bar along the timeline.
+
+    The result is {name: [[start, end, kind, hours]]}, in the order of [team], with start and end as
+    YYYY-MM-DD [HH:MM] and kind "work", "off" or "available". Like the planner, a member's hours of a day
+    are spread over the whole day, so a story that ends at noon has work up to noon and the rest of
+    the day is available. The range is that of workload_days. Days without hours, such as weekends,
+    are part of a piece when the pieces on both sides are of the same kind, and part of time off next
+    to them; days outside the team never are. Without open work of the team, the result is {}.
+    """
+    open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
+    if not any(s["assignee"] in team for s in open_stories):
+        return {}
+    last = max(last_day(s["end"]) for s in open_stories)
+    one_day = timedelta(days=1)
+
+    def is_rest_day(d, avail):
+        return is_in_team(d, avail) and not avail.get(DAY_KEYS[d.weekday()], 0)
+
+    result = {}
+    for name, avail in team.items():
+        # The remaining work of the member's open stories, as in workload_days
+        work = []
+        for s in open_stories:
+            if s["assignee"] == name:
+                start, end = parse_moment(s["start"]), parse_moment(s["end"])
+                work.append((max(end - (end - start) * (1 - s.get("progress", 0)), now), end))
+        work.sort()
+        pieces = []
+        d = now.date()
+        while d <= last:
+            normal = avail.get(DAY_KEYS[d.weekday()], 0) if is_in_team(d, avail) else 0
+            lo, hi = max(day_start(d), now), day_start(d + one_day)
+            if normal > 0 and lo < hi:
+                if d in avail.get("days_off", ()):
+                    pieces.append([lo, hi, "off"])
+                else:
+                    cursor = lo
+                    for work_start, work_end in work:
+                        a, b = max(work_start, cursor), min(work_end, hi)
+                        if a >= b:
+                            continue
+                        if cursor < a:
+                            pieces.append([cursor, a, "available"])
+                        pieces.append([a, b, "work"])
+                        cursor = b
+                    if cursor < hi:
+                        pieces.append([cursor, hi, "available"])
+                for piece in pieces:
+                    if len(piece) == 3:
+                        piece.append(normal * ((piece[1] - piece[0]) / one_day))
+            d += one_day
+        merged = []
+        for start, end, kind, hours in pieces:
+            if merged and merged[-1][2] == kind:
+                gap_days = [merged[-1][1].date() + timedelta(days=n) for n in range((start - merged[-1][1]).days)]
+                if merged[-1][1] == start or (merged[-1][1].time() == time() and start.time() == time()
+                                              and all(is_rest_day(g, avail) for g in gap_days)):
+                    merged[-1][1] = end
+                    merged[-1][3] += hours
+                    continue
+            merged.append([start, end, kind, hours])
+        # Days without hours next to time off are time off too, such as the weekend after a day off
+        for i, piece in enumerate(merged):
+            if piece[2] != "off":
+                continue
+            while (piece[0].time() == time() and piece[0] > now
+                   and (i == 0 or merged[i - 1][1] < piece[0])
+                   and is_rest_day(piece[0].date() - one_day, avail)):
+                piece[0] = max(piece[0] - one_day, now)
+            while (piece[1].time() == time() and piece[1].date() <= last
+                   and (i == len(merged) - 1 or piece[1] < merged[i + 1][0])
+                   and is_rest_day(piece[1].date(), avail)):
+                piece[1] += one_day
+        if merged:
+            result[name] = [[format_moment(start), format_moment(end), kind, round(hours, 2)]
+                            for start, end, kind, hours in merged]
+    return result
+
+
+def workload_html(workload, team):
+    """Return the HTML of the "Workload per developer" section, or "" without workload.
+
+    workload is the workload_days result. The section is closed at first. Each member has a row with a
+    color mark, the name and the free hours from now to the end of the plan; the script of the chart
+    draws the bars of the rows on its timeline.
+    """
+    if not workload:
+        return ""
+    names = list(team)
+    rows = []
+    for n, (name, days) in enumerate(workload.items()):
+        index = names.index(name) if name in names else n
+        color = MEMBER_COLORS[index % len(MEMBER_COLORS)]
+        free = sum(max(0, normal - work - off) for normal, work, off in days.values())
+        rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
+                    f'<span class="workload-dot" style="background:{color}"></span>'
+                    f'<span>{html.escape(name)}</span><span class="workload-free-label">{free:.0f} h available</span></div>')
+    legend = ''.join(f'<span class="workload-swatch workload-{kind}"></span>{label}'
+                     for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
+    return (f'<details id="workload"><summary><h3>Workload per developer</h3>'
+            f'<span class="workload-legend">{legend}</span></summary>'
+            f'<div id="workload-body"><div id="workload-names">{"".join(rows)}</div>'
+            f'<div id="workload-timeline"><div id="workload-canvas"></div></div></div></details>')
+
+
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
-                     columns=None, budget=(), budget_statuses=("in development",)):
+                     columns=None, budget=(), budget_statuses=("in development",), workload=None,
+                     workload_segments=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -2379,6 +2543,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
     budget is the list of budget_series, one per charted epic.
+    workload is the workload_days result. With it, a "Workload per developer" section under the chart,
+    closed at first, shows a row per member with their available hours. workload_segments, the
+    workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2701,6 +2868,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     for name in sorted(unknown_statuses):
         print(f"Warning: status '{name}' not in [statuses], using 0% progress", file=sys.stderr)
 
+    # The workload section under the chart: a row per team member, on the timeline of the chart
+    workload = workload or {}
+    workload_json = json.dumps(workload_segments or {}, separators=(",", ":"))
+    workload_section = workload_html(workload, team or {})
+
     # The chart reads every bar date with a time, also those of plans from before bars had times
     for task in tasks:
         for field in ("start_date", "end_date"):
@@ -2733,6 +2905,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     past_due = visuals["past_due_color"]
     behind = visuals["behind_baseline_color"]
     search = visuals["search_color"]
+    # The parts of the bars in the workload section; time off is grey by default, as the weekends
+    work_color, off_color = visuals["workload_work_color"], visuals["workload_off_color"]
+    available_color = visuals["workload_available_color"]
     critical_color = visuals["critical_path_color"]
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
                   f"0 0 6px 3px color-mix(in srgb, {behind} 60%, transparent); }}")
@@ -2963,6 +3138,34 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 {past_due_css}
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
+  /* The workload section: a row per team member on the timeline of the chart, under it */
+  /* The sections that open and close: the workload and the budget */
+  #workload, #budget {{ margin-top: 12px; border: 1px solid #cecece; border-radius: 6px; background: #fff; }}
+  #workload summary, #budget summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: #f8f8f8; border-radius: 6px; }}
+  #workload summary h3, #budget summary h3 {{ display: inline; margin: 0; font-size: 16px; }}
+  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker {{ display: none; }}
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  #workload summary::before, #budget summary::before {{ content: "\\25B8"; width: 14px; color: #555; }}
+  #workload[open] summary::before, #budget[open] summary::before {{ content: "\\25BE"; }}
+  #workload[open] summary, #budget[open] summary {{ border-radius: 6px 6px 0 0; }}
+  #workload-body {{ display: flex; border-top: 1px solid #cecece; }}
+  #workload-names {{ flex: none; box-sizing: border-box; border-right: 1px solid #cecece; }}
+  .workload-name {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: 1px solid #ebebeb; box-sizing: border-box; }}
+  .workload-name[hidden] {{ display: none; }}
+  #workload-timeline {{ flex: none; overflow: hidden; position: relative; }}
+  #workload-canvas {{ position: relative; }}
+  .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 2; }}
+  .workload-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }}
+  .workload-free-label {{ color: #666; font-size: 12px; margin-left: 6px; }}
+  .workload-legend {{ font-size: 12px; margin-left: 10px; }}
+  .workload-legend .workload-swatch {{ display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle; }}
+  .workload-piece {{ position: absolute; z-index: 1; }}
+  .workload-work {{ background: {work_color}; }}
+  .workload-off {{ background: {off_color}; }}
+  .workload-free {{ background: {available_color}; }}
+  .workload-piece, .workload-swatch {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
     transform: rotate(45deg); z-index: 2; }}
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
@@ -2998,10 +3201,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }}
   #trend tr.whole-plan-row td {{ font-weight: 700; }}
-  #budget {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
   #budget[hidden] {{ display: none; }}
-  #budget h3 {{ margin: 4px 0 8px; }}
-  .budget-legend {{ margin: 8px 0; font-size: 13px; }}
+  #budget .budget-grid {{ padding: 10px 12px; border-top: 1px solid #cecece; }}
+  .budget-legend {{ margin-left: 10px; font-size: 12px; }}
   .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
   .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
@@ -3120,6 +3322,7 @@ function refreshChart() {{
 }}
 </script>
 <div id="gantt_here"></div>
+{workload_section}
 <div id="changes-summary" hidden></div>
 {below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
@@ -3482,6 +3685,7 @@ gantt.config.show_progress = true;
 // team members who are off in it. Only the team members that the Team member filter shows are marked.
 var holidayDays = new Set({holidays_json});
 var daysOff = {days_off_json};
+var WORKLOAD = {workload_json};  // {{member: [[start, end, kind, hours]]}}, the pieces of the workload bars
 var HOLIDAY_ICON = {holiday_icon_json};  // the mark of a holiday in the date header, or "none"
 var offByDay = {{}};  // {{"YYYY-MM-DD": [{{member, run}}]}} for the days off of short absences
 var barLanes = 0;
@@ -4189,6 +4393,59 @@ function drawDueMarkers() {{
   }});
 }}
 gantt.attachEvent("onDataRender", drawDueMarkers);
+// The bars of the workload section, on the timeline of the chart: the names column is as wide as the
+// grid and the bars as wide as the timeline, which they follow when it scrolls. Only the rows of the
+// selected team members are shown.
+function drawWorkload() {{
+  var section = document.getElementById("workload");
+  if (!section || !gantt.$task) return;
+  var names = document.getElementById("workload-names");
+  var view = document.getElementById("workload-timeline");
+  var canvas = document.getElementById("workload-canvas");
+  names.style.width = gantt.$grid.offsetWidth + "px";
+  view.style.width = gantt.$task.offsetWidth + "px";
+  canvas.innerHTML = "";
+  canvas.style.width = gantt.getScale().full_width + "px";
+  var rowHeight = 32;
+  var parse = parseMoment;
+  var shortDay = gantt.date.date_to_str("%d %M");
+  var kindNames = {{ work: "work", off: "time off", available: "available" }};
+  var row = 0;
+  names.querySelectorAll(".workload-name").forEach(function(label) {{
+    var member = label.getAttribute("data-member");
+    label.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
+    if (label.hidden) return;
+    var top = row++ * rowHeight;
+    // One bar along the timeline: work, interrupted by time off and available time
+    (WORKLOAD[member] || []).forEach(function(piece) {{
+      var start = parse(piece[0]), end = parse(piece[1]);
+      var left = gantt.posFromDate(start);
+      var bar = document.createElement("div");
+      bar.className = "workload-piece workload-" + (piece[2] === "available" ? "free" : piece[2]);
+      bar.style.left = left + "px";
+      bar.style.width = Math.max(1, gantt.posFromDate(end) - left) + "px";
+      bar.style.top = top + 7 + "px";
+      bar.style.height = rowHeight - 14 + "px";
+      var first = shortDay(start), last = shortDay(lastDayOf(end));
+      bar.title = member + ": " + kindNames[piece[2]] + ", " + (first === last ? first : first + " \u2013 " + last) +
+        ", " + Math.round(piece[3] * 10) / 10 + " h";
+      canvas.appendChild(bar);
+    }});
+  }});
+  canvas.style.height = row * rowHeight + "px";
+  var today = document.createElement("div");
+  today.className = "workload-today";
+  today.style.left = gantt.posFromDate(nowMoment) + "px";
+  canvas.appendChild(today);
+  scrollWorkload();
+}}
+function scrollWorkload() {{
+  var canvas = document.getElementById("workload-canvas");
+  if (canvas) canvas.style.transform = "translateX(" + -gantt.getScrollState().x + "px)";
+}}
+gantt.attachEvent("onGanttScroll", scrollWorkload);
+window.addEventListener("resize", drawWorkload);
+gantt.attachEvent("onDataRender", drawWorkload);
 // Make the chart as tall as its shown rows, but no taller than the window.
 function fitHeight() {{
   if (printState) return;  // while printing, the chart is as large as all its rows
@@ -4897,7 +5154,11 @@ def run_gantt(config_path, history_dir=None, since=None):
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
                      now=now, show_age=config.show_age, columns=config.columns, budget=budget,
-                     budget_statuses=config.budget_statuses)
+                     budget_statuses=config.budget_statuses,
+                     workload=(workload_days(scheduled, config.team, config.workdays, now)
+                               if config.visuals["show_workload"] else None),
+                     workload_segments=(workload_segments(scheduled, config.team, now)
+                                        if config.visuals["show_workload"] else None))
 
 
 def run_velocity(config_path, weeks):

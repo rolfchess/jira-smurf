@@ -12,6 +12,13 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
   page, with the budget charts and the other sections below it. It uses the print dialog of the
   browser, so it needs no extra software.
+- A **Workload per developer** section under the Gantt chart shows a bar per team member along the
+  timeline: their planned work, interrupted by time off and by available time, so you can see who is
+  underbooked and when. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
+  it out, and `workload_work_color`, `workload_off_color` and `workload_available_color` set its
+  colors.
+- The **Budget per epic** section opens and closes in the same way: click its title. It is open at
+  first.
 - When using `--history`, a done story of an earlier plan stays in the chart, even when it was never 
   part of the configuration. If it was once on the Gantt, we will keep track of it.
 - `default_hours` can be a single number or a table, so that each issue type can have it's own default

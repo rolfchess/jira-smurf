@@ -170,6 +170,10 @@ enable_vacation_banners = true
 moved_rounding = 1
 show_trend = true
 show_budget = true
+show_workload = true
+workload_work_color = "#2f9300"
+workload_off_color = "#f0f0f0"
+workload_available_color = "#fc0000"
 ```
 
 `[status_colors]` gives the rows of a status a background color, both in the Gantt chart and in the
@@ -190,7 +194,11 @@ off; the planning still uses the days off. The date header takes up less vertica
 no markers to display. `moved_rounding` is the step in working days to which the Moved column
 rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
-chart on or off: both are `true` by default.
+chart on or off: both are `true` by default. `show_workload = false` leaves out the
+[workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+`workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
+work, time off and available parts of its bars: green, grey and red by default. The grey of time off
+is that of the weekends in the chart.
 
 ## Columns
 
