@@ -2,6 +2,17 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-12-07
+
+### Added
+
+- Groups: an `[epics]` entry of a non-epic type in `group_types` (default `["Milestone"]`), such as a
+  milestone or a spike, gets its sub-tasks and the issues linked to it with a link type in
+  `group_links`, as an epic gets its child issues. A Milestone row ends in a dark diamond on the day its work is done.
+- External work: an issue with a value in `processing_time_field` takes that many weekdays,
+  Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
+  outline, and it is left out of the velocity and the budget charts. Blocks links set the order.
+
 ## Week of 2026-11-30
 
 ### Changed
