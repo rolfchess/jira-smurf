@@ -283,6 +283,12 @@ class GanttConfig:
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
     visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
+    # Groups: an issue of one of these lowercase types in [epics], such as a milestone, gets the issues
+    # linked to it with one of these lowercase link types, as an epic gets its child issues
+    group_types: tuple = ("milestone",)
+    group_links: list = ()
+    # An issue with a value in this field is external work: its value is weekdays (Monday to Friday), without a team member
+    processing_time_field: str = ""
 
 
 def is_excluded(key, exclude):
@@ -429,6 +435,13 @@ def load_gantt_config(path="gantt.toml"):
         avail["own_days_off"] = days_off  # without the holidays, for the marks in the date header
         avail["days_off"] = days_off | holidays
         avail["in_team"] = parse_periods(name, avail.get("in_team"), path)
+        # An optional velocity of this member, in hours per story point, in place of the team velocity
+        member_velocity = avail.get("velocity")
+        if member_velocity is not None and (isinstance(member_velocity, bool)
+                                            or not isinstance(member_velocity, (int, float)) or member_velocity <= 0):
+            print(f"Error: 'velocity' for team member '{name}' must be a number > 0, got {member_velocity!r}",
+                  file=sys.stderr)
+            sys.exit(1)
         if auto_assign and not has_working_hours(avail):
             print(f"Error: team member '{name}' has no working hours configured. "
                   f"Add hours or set auto_assign = false", file=sys.stderr)
@@ -559,6 +572,30 @@ def load_gantt_config(path="gantt.toml"):
         print(f"Error: 'exclude' must be a list of issue keys or project keys, got {exclude!r}", file=sys.stderr)
         sys.exit(1)
 
+    # Groups are issues that are not epics, such as milestones, that gather the issues linked to them
+    for old in ("milestone_types", "milestone_links"):
+        if old in raw:
+            print(f"Error: '{old}' in {path} is renamed to '{old.replace('milestone', 'group')}'", file=sys.stderr)
+            sys.exit(1)
+    group_types = raw.get("group_types", ["Milestone"])
+    if (not isinstance(group_types, list)
+            or not all(isinstance(name, str) and name.strip() for name in group_types)):
+        print(f"Error: 'group_types' must be a list of Jira issue type names such as [\"Milestone\"], "
+              f"got {group_types!r}", file=sys.stderr)
+        sys.exit(1)
+    group_links = raw.get("group_links", [])
+    if (not isinstance(group_links, list)
+            or not all(isinstance(name, str) and name.strip() for name in group_links)):
+        print(f"Error: 'group_links' must be a list of Jira link type names, got {group_links!r}",
+              file=sys.stderr)
+        sys.exit(1)
+    processing_time_field = raw.get("processing_time_field", "")
+    if not isinstance(processing_time_field, str) or (processing_time_field.strip() and not re.fullmatch(
+            r"customfield_\d+", processing_time_field.strip())):
+        print(f"Error: 'processing_time_field' must be a field ID such as \"customfield_10444\", "
+              f"got {processing_time_field!r}", file=sys.stderr)
+        sys.exit(1)
+
     badges = parse_badges(raw.get("badges", []), path)
     visuals = parse_visuals(raw.get("visuals", {}), path)
     columns = parse_columns(raw.get("columns", {}), path)
@@ -590,7 +627,10 @@ def load_gantt_config(path="gantt.toml"):
                        exclude=[entry.strip().upper() for entry in exclude],
                        badges=badges,
                        visuals=visuals,
-                       workdays=workdays)
+                       workdays=workdays,
+                       group_types=tuple(name.strip().lower() for name in group_types),
+                       group_links=[name.strip().lower() for name in group_links],
+                       processing_time_field=processing_time_field.strip())
 
 
 DEFAULT_BADGE_COLOR = "#d9a520"  # amber, so a badge does not look like the orange "over the estimate" badge
@@ -788,21 +828,24 @@ def parse_columns(columns_raw, path):
 DEFAULT_COLUMNS = parse_columns({}, "")
 
 
-def story_fields(start_date_field=None):
-    """Return the Jira fields to fetch for a story to plan, with the Start date field when there is one."""
+def story_fields(start_date_field=None, extra_fields=()):
+    """Return the Jira fields to fetch for a story to plan, with the Start date field when there is one.
+
+    extra_fields are more Jira fields to fetch, such as the processing time field.
+    """
     fields = (f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,"
               f"customfield_10016,duedate,created,issuetype,issuelinks,timespent,aggregatetimespent,"
               f"timeoriginalestimate")
-    return f"{fields},{start_date_field}" if start_date_field else fields
+    return ",".join([fields, *([start_date_field] if start_date_field else []), *extra_fields])
 
 
-def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES):
+def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES, extra_fields=()):
     """Fetch all issues of the given issue types belonging to an epic.
 
     Tries next-gen (parent) first, falls back to classic (Epic Link).
     Returns list of issue dicts.
     """
-    fields = story_fields(start_date_field)
+    fields = story_fields(start_date_field, extra_fields)
 
     for jql in (
         f"parent = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC",
@@ -834,14 +877,15 @@ def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=DEFAULT_
     return []
 
 
-def fetch_stories_by_keys(story_keys, warn_missing=True, start_date_field=None):
+def fetch_stories_by_keys(story_keys, warn_missing=True, start_date_field=None, extra_fields=()):
     """Fetch specific stories by their Jira keys.
 
     With warn_missing, print a warning for each key that Jira does not return.
+    extra_fields are more Jira fields to fetch, such as the processing time field.
     """
     keys_str = ", ".join(story_keys)
     jql = f"key in ({keys_str})"
-    fields = story_fields(start_date_field)
+    fields = story_fields(start_date_field, extra_fields)
     issues = []
     next_page_token = None
 
@@ -888,6 +932,53 @@ def fetch_backlog_order(story_keys):
     return positions
 
 
+def fetch_groups(epic_keys, group_types, group_links):
+    """Return {group key: [key of a work item, ...]} for the issues of epic_keys that are groups.
+
+    A group is an issue of one of the lowercase group_types, such as a milestone. Its work items are its
+    sub-tasks, of any issue type, and then the issues linked to it with one of the lowercase group_links,
+    in either direction, in the order of its links.
+    """
+    if not epic_keys or not group_types:
+        return {}
+    groups = {}
+    next_page_token = None
+    while True:
+        params = {"jql": f"key in ({', '.join(epic_keys)})", "fields": "issuetype,issuelinks,subtasks",
+                  "maxResults": PAGE_SIZE}
+        if next_page_token:
+            params["nextPageToken"] = next_page_token
+        data = jira_get("search/jql", params=params)
+        for issue in data["issues"]:
+            fields = issue["fields"]
+            if ((fields.get("issuetype") or {}).get("name") or "").lower() not in group_types:
+                continue
+            items = [task["key"] for task in fields.get("subtasks") or [] if task.get("key")]
+            for link in fields.get("issuelinks") or []:
+                if ((link.get("type") or {}).get("name") or "").lower() not in group_links:
+                    continue
+                other = link.get("outwardIssue") or link.get("inwardIssue")
+                if other and other.get("key") and other["key"] not in items:
+                    items.append(other["key"])
+            groups[issue["key"]] = items
+        next_page_token = data.get("nextPageToken")
+        if not next_page_token:
+            break
+    return groups
+
+
+def processing_days(fields, processing_time_field):
+    """Return the processing time of an external work item in weekdays, or None when it has none."""
+    value = fields.get(processing_time_field) if processing_time_field else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+        return float(value)
+    try:
+        days = float(str(value).strip()) if value is not None else None
+    except ValueError:
+        return None
+    return days if days is not None and days >= 0 else None
+
+
 def issue_type_noun(name, count):
     """Return a Jira issue type name as a lowercase noun for the count, such as "story", "stories" or "bugs"."""
     noun = name.lower()
@@ -898,12 +989,15 @@ def issue_type_noun(name, count):
     return noun + ("es" if noun.endswith(("s", "x", "ch", "sh")) else "s")
 
 
-def fetch_finished_stories(start, end, issue_types=DEFAULT_ISSUE_TYPES):
-    """Fetch the issues of the given issue types that moved to a done status from start up to end (not included)."""
+def fetch_finished_stories(start, end, issue_types=DEFAULT_ISSUE_TYPES, extra_fields=()):
+    """Fetch the issues of the given issue types that moved to a done status from start up to end (not included).
+
+    extra_fields are more Jira fields to fetch, such as the processing time field.
+    """
     jql = (f'project = {JIRA_PROJECT} AND {issue_type_clause(issue_types)} AND statusCategory = Done '
            f'AND statusCategoryChangedDate >= "{start}" AND statusCategoryChangedDate < "{end}" ORDER BY key ASC')
-    fields = (f"summary,assignee,issuetype,statuscategorychangedate,{STORY_POINTS_FIELD},customfield_10016,"
-              f"timeoriginalestimate")
+    fields = ",".join([f"summary,assignee,issuetype,statuscategorychangedate,{STORY_POINTS_FIELD},customfield_10016,"
+                       f"timeoriginalestimate", *extra_fields])
     issues = []
     next_page_token = None
     while True:
@@ -918,7 +1012,8 @@ def fetch_finished_stories(start, end, issue_types=DEFAULT_ISSUE_TYPES):
     return issues
 
 
-def fetch_sprint_stories(include_open, include_future, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES):
+def fetch_sprint_stories(include_open, include_future, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES,
+                         extra_fields=()):
     """Fetch the project's issues of the given issue types in open sprints, future sprints or both."""
     sprint_functions = []
     if include_open:
@@ -927,7 +1022,7 @@ def fetch_sprint_stories(include_open, include_future, start_date_field=None, is
         sprint_functions.append("futureSprints()")
     sprint_clause = " OR ".join(f"sprint in {f}" for f in sprint_functions)
     jql = f"project = {JIRA_PROJECT} AND {issue_type_clause(issue_types)} AND ({sprint_clause}) ORDER BY key ASC"
-    fields = story_fields(start_date_field)
+    fields = story_fields(start_date_field, extra_fields)
     issues = []
     next_page_token = None
 
@@ -1059,6 +1154,15 @@ def work_dates(status_changes, statuses, work_start_progress=0.0):
     if start is None or start > end:
         start = end
     return start, end
+
+
+def work_start_day(status_changes, statuses, work_start_progress=0.0):
+    """Return the first day of a change to a status with progress above 0 and at least work_start_progress, or None."""
+    for day, status in status_changes:
+        progress = statuses.get(status.lower(), 0)
+        if progress > 0 and progress >= work_start_progress:
+            return day
+    return None
 
 
 def implementation_stretches(status_changes, status, statuses):
@@ -1232,7 +1336,8 @@ def epic_badges(fields, badges, field_names):
 
 
 def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
-    """Return {epic key: {key, name, space, start, due, badges, status, original_estimate}} for the given epics.
+    """Return {epic key: {key, name, space, start, due, badges, status, original_estimate, issue_type,
+    issue_type_icon_url}} for the given epics.
 
     space is the name of the Jira space (project) of the epic, and space_avatar the address of its
     avatar image, or "".
@@ -1242,7 +1347,8 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
     status is the name of the Jira status, or "". original_estimate is the Original estimate in hours,
     or None when the epic has none.
     """
-    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate"] + ([start_date_field] if start_date_field else [])
+    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate", "issuetype"]
+                      + ([start_date_field] if start_date_field else [])
                       + [badge["field"] for badge in badges])
     jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
@@ -1265,6 +1371,8 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                 "status": (f.get("status") or {}).get("name", ""),
                 "original_estimate": (f["timeoriginalestimate"] / 3600
                                       if f.get("timeoriginalestimate") is not None else None),
+                "issue_type": (f.get("issuetype") or {}).get("name", ""),
+                "issue_type_icon_url": (f.get("issuetype") or {}).get("iconUrl", ""),
             }
         next_page_token = data.get("nextPageToken")
         if not next_page_token:
@@ -1442,12 +1550,13 @@ def pick_member(member_states, team, earliest, hours):
 
     member_states has the first free moment of each member. A member who can finish the work wins
     over a member who leaves the team before it is done. If nobody can finish it, the member with
-    the fewest hours left wins.
+    the fewest hours left wins. hours is a number, or a function that gives the hours of a member's name,
+    for members with their own velocity.
     """
     plans = {}
     for name, free_from in member_states.items():
         if team[name].get("auto_assign", True):
-            plan = plan_work(max(free_from, earliest), team[name], hours)
+            plan = plan_work(max(free_from, earliest), team[name], hours(name) if callable(hours) else hours)
             if plan is not None:
                 plans[name] = plan
     if not plans:
@@ -1540,7 +1649,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
     # A story assigned in Jira to someone outside [team] stays with that person, who gets
     # their own row on a standard week and is never given other stories
-    outsiders = sorted({get_assignee(story_data[key]["fields"]) for key in ordered_keys if key in story_data}
+    outsiders = sorted({get_assignee(story_data[key]["fields"]) for key in ordered_keys
+                        if key in story_data and not story_data[key].get("_external")}
                        - set(team) - {"Unassigned"})
     for name in outsiders:
         print(f"Note: {name} is not in [team], planning their stories on a standard week", file=sys.stderr)
@@ -1569,31 +1679,49 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
         assignee_name = get_assignee(issue["fields"])
         sprint = get_sprint(issue["fields"])
 
+        if issue.get("_external"):
+            entry = schedule_external(config, story_key, issue, done_dates, story_end_dates, story_data, now)
+            story_end_dates[story_key] = parse_moment(entry["end"])
+            scheduled.append(entry)
+            continue
+
         sp = get_story_points_numeric(issue["fields"])
         estimate = estimate_hours(issue["fields"], config.velocity, config.estimate_source)
-        total_hours = estimate if estimate is not None else default_hours_for(issue["fields"], config)
-        progress, from_time_spent = story_progress(issue["fields"], total_hours, config)
 
-        # Scale down remaining hours by progress (done stories keep full estimate)
-        hours = total_hours if progress >= 1.0 else total_hours * (1.0 - progress)
+        def work_for(member_name):
+            """Return (total hours, hours left, progress, progress from time spent) for this member.
 
-        # A story that started in the implementation status has already used part of its estimate.
-        # It has what is left of the estimate after the hours worked in that status or a later one,
-        # or what its status says is left if that is less. Over the estimate, only its status says
-        # what is left. The days it was parked in an earlier status don't count as worked.
-        # The hours worked are counted on the week of the Jira assignee, or a standard week.
-        # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
-        if progress < 1.0 and issue.get("_implementation_date"):
-            worked_week = team.get(assignee_name, standard_week)
-            stretches = issue.get("_implementation_stretches", [])
-            worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else now.date(),
-                                      worked_week)
-                         for start, end in stretches)
-            if any(not end for _, end in stretches):
-                # A story still in the implementation status has also used the part of today before now
-                worked += hours_on(now.date(), worked_week) * ((now - day_start(now.date())) / timedelta(days=1))
-            if total_hours - worked > 0 and not from_time_spent:
-                hours = min(hours, total_hours - worked)
+            Story points count at the velocity of the member, or the team velocity when the member has none.
+            """
+            velocity = team.get(member_name, {}).get("velocity") or config.velocity
+            member_estimate = estimate_hours(issue["fields"], velocity, config.estimate_source)
+            total = member_estimate if member_estimate is not None else default_hours_for(issue["fields"], config)
+            done, from_spent = story_progress(issue["fields"], total, config)
+
+            # Scale down remaining hours by progress (done stories keep full estimate)
+            left = total if done >= 1.0 else total * (1.0 - done)
+
+            # A story that started in the implementation status has already used part of its estimate.
+            # It has what is left of the estimate after the hours worked in that status or a later one,
+            # or what its status says is left if that is less. Over the estimate, only its status says
+            # what is left. The days it was parked in an earlier status don't count as worked.
+            # The hours worked are counted on the week of the Jira assignee, or a standard week.
+            # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
+            if done < 1.0 and issue.get("_implementation_date"):
+                worked_week = team.get(assignee_name, standard_week)
+                stretches = issue.get("_implementation_stretches", [])
+                worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else now.date(),
+                                          worked_week)
+                             for start, end in stretches)
+                if any(not end for _, end in stretches):
+                    # A story still in the implementation status has also used the part of today before now
+                    worked += hours_on(now.date(), worked_week) * ((now - day_start(now.date())) / timedelta(days=1))
+                if total - worked > 0 and not from_spent:
+                    left = min(left, total - worked)
+            return total, left, done, from_spent
+
+        # The Jira assignee's velocity, until the story goes to another member
+        total_hours, hours, progress, from_time_spent = work_for(assignee_name)
 
         member = None
         auto_assigned = False
@@ -1643,7 +1771,9 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                         print(f"Warning: assignee '{assignee_name}' for {story_key} has no working hours left "
                               f"in the plan, {action}", file=sys.stderr)
                     if config.auto_assign:
-                        member, plan = pick_member(member_states, team, earliest, hours)
+                        # Each member is planned with the hours of the story at their own velocity
+                        member, plan = pick_member(member_states, team, earliest, lambda name: work_for(name)[1])
+                        total_hours, hours, progress, from_time_spent = work_for(member)
                         auto_assigned = True
                     else:
                         member = "Unassigned"
@@ -1723,6 +1853,126 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
         })
 
     return scheduled
+
+
+EXTERNAL_ASSIGNEE = "External"  # the assignee shown for external work, which has a processing time
+
+
+def is_weekday(d):
+    """Return True if date d is a weekday, Monday to Friday."""
+    return d.weekday() < 5
+
+
+def first_weekday_moment(moment):
+    """Return moment when it is on a weekday, else the start of the next Monday."""
+    while not is_weekday(moment.date()):
+        moment = day_start(moment.date() + timedelta(days=1))
+    return moment
+
+
+def add_weekdays(moment, days):
+    """Return (start, end) of days weekdays of work from moment on: Monday to Friday, whole days of 24 hours.
+
+    The work starts at the first weekday moment from moment on, and skips Saturdays and Sundays.
+    """
+    start = moment = first_weekday_moment(moment)
+    remaining = days
+    while True:
+        left_today = 1 - (moment - day_start(moment.date())) / timedelta(days=1)
+        if remaining <= left_today:
+            return start, moment + timedelta(days=remaining)
+        remaining -= left_today
+        moment = first_weekday_moment(day_start(moment.date() + timedelta(days=1)))
+
+
+def weekdays_between(start, end):
+    """Return the weekdays, in parts of a day, from moment start up to moment end."""
+    total = 0.0
+    moment = start
+    while moment < end:
+        next_day = day_start(moment.date() + timedelta(days=1))
+        if is_weekday(moment.date()):
+            total += (min(next_day, end) - moment) / timedelta(days=1)
+        moment = next_day
+    return total
+
+
+def schedule_external(config, story_key, issue, done_dates, story_end_dates, story_data, now):
+    """Return the scheduled entry of an external work item, as in schedule_stories.
+
+    An external work item has a processing time in weekdays, Monday to Friday, holidays included, and
+    takes no hours of the team. A done item is placed on the days of its status history. A started item
+    runs from the day it started, and while it is open it does not end before now. Other items start after
+    the work they wait for, at now at the earliest, and not before their Start date in Jira.
+    """
+    fields = issue["fields"]
+    status = fields.get("status", {}).get("name", "")
+    progress = config.statuses.get(status.lower(), 0)
+    days = processing_days(fields, config.processing_time_field) or 0.0
+
+    if progress >= 1.0:
+        if story_key in done_dates:
+            first_day, done_day = done_dates[story_key]
+            start, end = day_start(first_day), day_start(done_day + timedelta(days=1))
+        else:
+            start, end = add_weekdays(day_start(config.start_date), days)
+    elif issue.get("_external_started"):
+        start, end = add_weekdays(day_start(date.fromisoformat(issue["_external_started"])), days)
+        end = max(end, now)
+        # Its bar fills up with the part of the processing time that has passed, in weekdays
+        total = weekdays_between(start, end)
+        progress = min(weekdays_between(start, now) / total, 0.99) if total > 0 else 0.0
+    else:
+        start = max(day_start(config.start_date), now)
+        for dep_key in config.dependencies.get(story_key, []):
+            if dep_key in story_end_dates:
+                start = max(start, story_end_dates[dep_key])
+            elif dep_key not in story_data:
+                print(f"Warning: dependency {dep_key} for {story_key} not in scheduled set, ignoring", file=sys.stderr)
+        if issue.get("_start_date"):
+            try:
+                start = max(start, day_start(date.fromisoformat(issue["_start_date"])))
+            except ValueError:
+                print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
+                      f"ignoring it", file=sys.stderr)
+        start, end = add_weekdays(start, days)
+        progress = 0.0
+
+    return {
+        "key": story_key,
+        "title": fields["summary"],
+        "epic": issue.get("_epic", NO_EPIC),
+        "epic_key": issue.get("_epic_key", ""),
+        "assignee": EXTERNAL_ASSIGNEE,
+        "auto_assigned": False,
+        "status": status,
+        "sprint": get_sprint(fields),
+        "due": fields.get("duedate") or "",
+        # Only its own Start date: that of its epic or group is just the earliest start of a whole chain
+        "start_date": issue.get("_own_start_date", ""),
+        "created": (fields.get("created") or "")[:10],
+        "implementation_date": "",
+        "implementation_stretches": [],
+        "implementation_status": config.implementation_status,
+        "issue_type": (fields.get("issuetype") or {}).get("name", ""),
+        "issue_type_icon_url": (fields.get("issuetype") or {}).get("iconUrl", ""),
+        # External work takes no hours of the team
+        "effort": 0,
+        "total_hours": 0,
+        "progress": progress,
+        "time_spent": None,
+        "points": None,
+        "hours_estimate": None,
+        "estimated": True,
+        "external": True,
+        "processing_days": days,
+        # The weekdays left of the processing time, from now
+        "remaining_days": 0.0 if progress >= 1.0 else max(0.0, min(days, weekdays_between(max(start, now), end))),
+        "start": format_moment(start),
+        "end": format_moment(end),
+        # External work has no team member to wait for, so its start has no critical reasons
+        "critical_reasons": [],
+    }
 
 
 def critical_texts(story, scheduled_by_key):
@@ -2221,6 +2471,7 @@ A rising line means it moved later. The gray diagonal shows where the planned en
 # Icons shown before the title in the Story column, by lowercase Jira issue type
 ISSUE_TYPE_ICONS = {
     "epic": "📖",
+    "milestone": "◆",
     "story": "🔖",
     "bug": "🐛",
     "task": "🔧",
@@ -2692,13 +2943,18 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         weighted_progress = 0
         for s in epic_stories:
             progress = s.get("progress", status_map.get(s["status"].lower(), 0))
-            weight = s.get("total_hours", 1)
+            # External work weighs by its processing time, as it takes no hours of the team
+            weight = s["processing_days"] * HOURS_PER_DAY if s.get("external") else s.get("total_hours", 1)
             weighted_progress += progress * weight
             total_weight += weight
         epic_progress = weighted_progress / total_weight if total_weight > 0 else 0
 
         epic_points = sum(s.get("points") or 0 for s in epic_stories)
         epic_hours_estimate = sum(s.get("hours_estimate") or 0 for s in epic_stories)
+        epic_info = epics_info.get(epic_name_to_key.get(epic_name, ""), {})
+        # A group shows the icon of its Jira issue type. A milestone also gets a diamond at the end of its bar.
+        is_group = bool(epic_info.get("group"))
+        is_milestone = is_group and epic_info.get("issue_type", "").lower() == "milestone"
 
         tasks.append({
             "id": task_id,
@@ -2716,9 +2972,12 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             # The stories without an epic are a group, not one piece of work, so the row gets no bar
             "no_bar": epic_name == NO_EPIC,
             "open": True,
-            "icon": ISSUE_TYPE_ICONS["epic"],
+            "icon": (issue_type_icon(epic_info.get("issue_type", "")) or ISSUE_TYPE_ICONS["epic"]) if is_group
+                    else ISSUE_TYPE_ICONS["epic"],
             "unestimated": epic_unestimated,
-            "icon_url": epic_icon_url,
+            "icon_url": (epic_info.get("issue_type_icon_url") or epic_icon_url) if is_group else epic_icon_url,
+            # A milestone gets a diamond at the end of its bar: the day its work is done
+            "milestone": is_milestone,
             "story_key": epic_name_to_key.get(epic_name, ""),
             "due_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("due", ""),
             "jira_start_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("start", ""),
@@ -2757,6 +3016,10 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         effort = s.get("effort", 0)
         effort_str = f"{effort:.0f}h" if effort == int(effort) else f"{effort:.1f}h"
         unestimated = not s.get("estimated", True) and progress < 1.0
+        if s.get("external"):
+            # External work shows the weekdays left of its processing time
+            remaining = s.get("remaining_days", 0)
+            effort_str = f"{remaining:.0f}d" if remaining == int(remaining) else f"{remaining:.1f}d"
         if unestimated:
             # The hours come from default_hours, because the story has no estimate in Jira
             effort_str += "?"
@@ -2804,6 +3067,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "unestimated": unestimated,
             # The estimate including the done part, to compare with an earlier plan
             "total_hours": s.get("total_hours", 0),
+            # External work: weekdays of processing time, no hours of the team
+            "external": s.get("external", False),
+            "processing_days": s.get("processing_days"),
         })
 
     # Stories that are open in an earlier plan and no longer in this one, in one group at the end. The page
@@ -3143,6 +3409,10 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 {past_due_css}
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
+  .milestone-marker {{ position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
+    transform: rotate(45deg); z-index: 2; pointer-events: auto; }}
+  /* External work: a dashed outline, as it takes no hours of the team */
+  .gantt_task_line.external-task {{ border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }}
   /* The workload section: a row per team member on the timeline of the chart, under it */
   /* The sections that open and close: the workload, the budget and the trend */
   #workload, #budget, #trend {{ margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }}
@@ -3647,7 +3917,11 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.unestimated) {{
+  if (task.milestone) text += "<br/>Milestone: reached when all its work is done";
+  if (task.external) {{
+    text += "<br/>External work: " + task.processing_days +
+      " weekdays of processing time (Monday to Friday), without hours of the team";
+  }} else if (task.unestimated) {{
     text += task.type === "project" || gantt.hasChild(task.id)
       ? "<br/>Some stories have no estimate in Jira, so the default hours are used for them"
       : "<br/>No estimate in Jira, so the default hours are used";
@@ -4034,9 +4308,10 @@ function buildMemberFilter() {{
   gantt.eachTask(function(task) {{
     if (task.assignee) counts[task.assignee] = (counts[task.assignee] || 0) + 1;
   }});
+  // "External" and then "Unassigned" come last
+  function rank(name) {{ return ["External", "Unassigned"].indexOf(name) + 1; }}
   var names = Object.keys(counts).sort(function(a, b) {{
-    if (a === "Unassigned" || b === "Unassigned") return a === "Unassigned" ? 1 : -1;
-    return a.localeCompare(b);
+    return rank(a) - rank(b) || a.localeCompare(b);
   }});
   var bar = document.getElementById("member-filter");
   var label = document.createElement("span");
@@ -4228,7 +4503,8 @@ gantt.templates.task_class = function(start, end, task) {{
   var pastDueDate = !task.removed && task.progress < 1 && endsAfterDueDate(task);
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
-    (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
+    (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "") +
+    (task.external ? " external-task" : "");
   if (showCritical && task.is_story && task.critical) base += " critical";
   if (isCriticalDim(task)) base += " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
@@ -4420,6 +4696,19 @@ function drawDueMarkers() {{
     // The marker is 12px wide with its border, so move it back by half of that
     marker.style.left = Math.round(pos.left - 6) + "px";
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
+    layer.appendChild(marker);
+  }});
+  // A dark diamond at the end of the bar of a milestone: the moment all its work is done
+  var fmt = gantt.date.date_to_str("%d %M %Y");
+  gantt.eachTask(function(task) {{
+    if (!task.milestone || task.roadmap || !gantt.isTaskVisible(task.id)) return;
+    var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
+    var marker = document.createElement("div");
+    marker.className = "milestone-marker";
+    marker.title = "Milestone reached " + fmt(lastDayOf(task.end_date));
+    // The marker is 14px wide with its border, so move it back by half of that
+    marker.style.left = Math.round(pos.left - 7) + "px";
+    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
     layer.appendChild(marker);
   }});
 }}
@@ -4934,37 +5223,62 @@ def run_gantt(config_path, history_dir=None, since=None):
     # Fetch the stories of the epics, the single stories and the sprint stories, PARALLEL_CALLS calls
     # at a time. The results are added below in this order, as when they were fetched one by one.
     include_sprints = config.include_open_sprints or config.include_future_sprints
+    # The processing time field marks external work, in any epic, group or sprint
+    extra = [config.processing_time_field] if config.processing_time_field else []
     with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
         if config.epics:
             print(f"Fetching the stories of {len(config.epics)} "
                   f"{'epic' if len(config.epics) == 1 else 'epics'}...", file=sys.stderr)
-        epic_results = pool.map(lambda key: fetch_stories_for_epic(key, start_date_field, config.issue_types),
+        epic_results = pool.map(lambda key: fetch_stories_for_epic(key, start_date_field, config.issue_types,
+                                                                   extra),
                                 config.epics)
         if config.stories:
             print(f"Fetching {len(config.stories)} individual stories...", file=sys.stderr)
-        individual_result = pool.submit(fetch_stories_by_keys, config.stories,
-                                                start_date_field=start_date_field) if config.stories else None
+        individual_result = pool.submit(fetch_stories_by_keys, config.stories, start_date_field=start_date_field,
+                                        extra_fields=extra) if config.stories else None
         if include_sprints:
             print("Fetching sprint stories...", file=sys.stderr)
         sprint_result = (pool.submit(fetch_sprint_stories, config.include_open_sprints,
-                                     config.include_future_sprints, start_date_field, config.issue_types)
+                                     config.include_future_sprints, start_date_field, config.issue_types, extra)
                          if include_sprints else None)
         epic_results = list(epic_results)
 
-    # Expand epics into stories
+    # The groups of [epics], such as milestones, and the issues linked to them in Jira
+    groups = {}
+    group_issues = {}
+    if config.group_types and config.epics:
+        print("Fetching the work items of the groups...", file=sys.stderr)
+        groups = fetch_groups(config.epics, config.group_types, config.group_links)
+        item_keys = list(dict.fromkeys(key for items in groups.values() for key in items))
+        if item_keys:
+            group_issues = fetch_stories_by_keys(item_keys, start_date_field=start_date_field, extra_fields=extra)
+
+    # Expand epics into stories, and groups into their linked work items
     ordered_keys = []
     story_data = {}
     empty_epics = []
+    item_group = {}  # {key of a work item of a group: key of its group}
     for epic_key, epic_issues in zip(config.epics, epic_results):
-        if not epic_issues:
+        items = [group_issues[key] for key in groups.get(epic_key, []) if key in group_issues]
+        if not epic_issues and not items:
             empty_epics.append(epic_key)
             continue
-        print(f"  Found {len(epic_issues)} stories in {epic_key}", file=sys.stderr)
+        if epic_issues:
+            print(f"  Found {len(epic_issues)} stories in {epic_key}", file=sys.stderr)
         for issue in epic_issues:
             key = issue["key"]
             if key not in story_data:
                 ordered_keys.append(key)
                 story_data[key] = issue
+        if items:
+            print(f"  Found {len(items)} work {'item' if len(items) == 1 else 'items'} "
+                  f"in group {epic_key}", file=sys.stderr)
+        for issue in items:
+            key = issue["key"]
+            if key not in story_data:
+                ordered_keys.append(key)
+                story_data[key] = issue
+            item_group.setdefault(key, epic_key)
 
     # Add individual stories
     if individual_result:
@@ -5003,7 +5317,8 @@ def run_gantt(config_path, history_dir=None, since=None):
     if earlier_keys:
         print(f"Checking {len(earlier_keys)} {'story' if len(earlier_keys) == 1 else 'stories'} "
               f"of earlier plans...", file=sys.stderr)
-        earlier_issues = fetch_stories_by_keys(earlier_keys, warn_missing=False, start_date_field=start_date_field)
+        earlier_issues = fetch_stories_by_keys(earlier_keys, warn_missing=False, start_date_field=start_date_field,
+                                               extra_fields=extra)
         kept = 0
         for key in earlier_keys:
             issue = earlier_issues.get(key)
@@ -5022,7 +5337,8 @@ def run_gantt(config_path, history_dir=None, since=None):
                 dep_keys_needed.add(dep_key)
     if dep_keys_needed:
         print(f"Fetching {len(dep_keys_needed)} dependency stories...", file=sys.stderr)
-        dep_issues = fetch_stories_by_keys(list(dep_keys_needed), start_date_field=start_date_field)
+        dep_issues = fetch_stories_by_keys(list(dep_keys_needed), start_date_field=start_date_field,
+                                           extra_fields=extra)
         for key in dep_keys_needed:
             if key not in dep_issues or key in story_data:
                 continue
@@ -5057,6 +5373,15 @@ def run_gantt(config_path, history_dir=None, since=None):
         parent = issue["fields"].get("parent")
         issue["_epic_key"] = (parent.get("key", "") if parent
                               else issue["fields"].get("customfield_10014", ""))
+    # A work item of a group belongs to that group, whatever its parent is
+    for key, group_key in item_group.items():
+        if key in story_data:
+            story_data[key]["_epic_key"] = group_key
+    # An issue with a processing time is external work, in weekdays without hours of the team
+    if config.processing_time_field:
+        for issue in story_data.values():
+            if processing_days(issue["fields"], config.processing_time_field) is not None:
+                issue["_external"] = True
 
     # Read the start and due dates of the epics. An epic without stories is shown with these dates.
     epic_keys = list(dict.fromkeys(list(config.epics) + [issue["_epic_key"] for issue in story_data.values()
@@ -5070,28 +5395,47 @@ def run_gantt(config_path, history_dir=None, since=None):
                 print(f"Warning: badge field {badge['field']} is not a field in Jira, "
                       f"so no epic gets this badge", file=sys.stderr)
         epics_info = fetch_epics(epic_keys, start_date_field, config.badges, field_names)
+    for key in groups:
+        if key in epics_info:
+            epics_info[key]["group"] = True
+    for key, group_key in item_group.items():
+        if key in story_data:
+            story_data[key]["_epic"] = epics_info.get(group_key, {}).get("name", group_key)
 
     # An open story is not planned before its Start date in Jira, or without one, that of its epic
     for issue in story_data.values():
         story_start = (issue["fields"].get(start_date_field) or "")[:10] if start_date_field else ""
         epic_start = epics_info.get(issue.get("_epic_key", ""), {}).get("start", "")
         issue["_start_date"] = story_start or epic_start
+        issue["_own_start_date"] = story_start
 
     # The status history is needed for the done stories, and for the open stories that are at the
     # implementation status or a later one: only those can have spent time there
     def progress_of(key):
         return config.statuses.get(story_data[key]["fields"].get("status", {}).get("name", "").lower(), 0)
 
+    def is_external(key):
+        return story_data[key].get("_external", False)
+
     done_keys = [key for key in ordered_keys if progress_of(key) >= 1.0]
     open_keys = []
     if config.implementation_status:
         impl_progress = config.statuses[config.implementation_status.lower()]
-        open_keys = [key for key in ordered_keys if impl_progress <= progress_of(key) < 1.0]
+        open_keys = [key for key in ordered_keys
+                     if impl_progress <= progress_of(key) < 1.0 and not is_external(key)]
+    # External work that started runs its processing time from the day it started
+    started_external = [key for key in ordered_keys if is_external(key)
+                        and 0 < progress_of(key) < 1.0 and progress_of(key) >= config.work_start_progress]
     status_changes = {}
-    if done_keys or open_keys:
-        print(f"Fetching the status history of {len(done_keys)} done and {len(open_keys)} open "
-              f"{'story' if len(done_keys) + len(open_keys) == 1 else 'stories'}...", file=sys.stderr)
-        status_changes = fetch_all_status_changes([story_data[key] for key in done_keys + open_keys])
+    history_keys = done_keys + open_keys + started_external
+    if history_keys:
+        print(f"Fetching the status history of {len(done_keys)} done and {len(history_keys) - len(done_keys)} open "
+              f"{'story' if len(history_keys) == 1 else 'stories'}...", file=sys.stderr)
+        status_changes = fetch_all_status_changes([story_data[key] for key in history_keys])
+    for key in started_external:
+        day = work_start_day(status_changes.get(key, []), config.statuses, config.work_start_progress)
+        if day:
+            story_data[key]["_external_started"] = day.isoformat()
 
     # Place done stories on the days they were worked on, from their status history
     done_dates = {}
@@ -5107,13 +5451,15 @@ def run_gantt(config_path, history_dir=None, since=None):
     # The weekly Spent and EAC of each charted epic. A done story left the ETC on the day it was done.
     budget = []
     if config.visuals["show_budget"]:
-        budget_keys = [key for key in config.epics if key in epics_info]
+        # A group is no epic, so it has no worklogs of its own and no budget chart
+        budget_keys = [key for key in config.epics if key in epics_info and key not in groups]
         if budget_keys:
             print(f"Fetching the worklogs of {len(budget_keys)} {'epic' if len(budget_keys) == 1 else 'epics'}...",
                   file=sys.stderr)
             worklog_hours = fetch_epic_worklog_hours(budget_keys)
+            # External work takes no hours of the team, so it is not in the budget
             stories_by_epic = {epic_key: [story_data[key] for key in ordered_keys
-                                          if story_data[key].get("_epic_key") == epic_key]
+                                          if story_data[key].get("_epic_key") == epic_key and not is_external(key)]
                                for epic_key in budget_keys}
             done_days = {}
             for epic_stories in stories_by_epic.values():
@@ -5216,6 +5562,8 @@ def run_gantt(config_path, history_dir=None, since=None):
     # Put the Jira issue type icons into the page, so it shows them without a Jira login
     epic_icon_url = find_epic_icon_url(story_data.values())
     icon_urls = [s["issue_type_icon_url"] for s in scheduled if s["issue_type_icon_url"]]
+    icon_urls += [info["issue_type_icon_url"] for info in epics_info.values()
+                  if info.get("group") and info.get("issue_type_icon_url")]
     icon_urls += [r["issue_type_icon_url"] for r in removed if r.get("issue_type_icon_url")]
     if epic_icon_url:
         icon_urls.append(epic_icon_url)
@@ -5259,9 +5607,13 @@ def run_velocity(config_path, weeks):
     unpointed = {w: 0 for w in week_starts}
     unpointed_types = {}  # the number of issues without points per issue type, such as {"Bug": 2}
     from_hours = 0  # finished stories without points that count by their Original estimate
-    for issue in fetch_finished_stories(start, end, config.issue_types):
+    extra = [config.processing_time_field] if config.processing_time_field else []
+    for issue in fetch_finished_stories(start, end, config.issue_types, extra):
         fields = issue["fields"]
         if get_assignee(fields) not in config.team:
+            continue
+        # External work with a processing time is not work of the team
+        if config.processing_time_field and fields.get(config.processing_time_field) is not None:
             continue
         done = date.fromisoformat((fields.get("statuscategorychangedate") or "")[:10] or start.isoformat())
         week = done - timedelta(days=done.weekday())

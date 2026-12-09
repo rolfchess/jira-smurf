@@ -14,6 +14,9 @@ progress_from_time_spent = false                # use the hours logged in Jira a
 use_backlog_order = true                        # use Jira backlog order instead of the order below
 group_by_space = true                           # with use_backlog_order, put the epics under a row per Jira space
 dependency_links = ["Blocks"]                   # Jira link types treated as dependencies
+group_types = ["Milestone"]                     # [epics] entries of these non-epic issue types group their sub-tasks and linked issues
+group_links = []                                # the link types that make an issue part of such a group, such as ["Relates"]; [] for sub-tasks only
+processing_time_field = ""                      # field ID of the weekdays (Mon-Fri) of external work, such as "customfield_10444"; "" turns it off
 auto_assign = true                              # set false to put unassigned work under "Unassigned"
 show_age = true                                 # show the days since an open story was created in a badge
 budget_statuses = ["In Development"]            # Jira statuses of the epics that get a budget chart
@@ -50,6 +53,7 @@ holidays = [
 # In days_off, use YYYY-MM-DD or an inclusive "YYYY-MM-DD to YYYY-MM-DD" range.
 # In in_team, list membership periods. Leave either date open when needed: "2026-09-01 to" or
 # "to 2026-06-30". Without in_team, the member is always part of the team.
+# Add velocity to a member whose hours per story point differ from the team velocity.
 [team."Alice Baker"]
 mon = 8
 tue = 8
@@ -65,6 +69,7 @@ wed = 0
 thu = 8
 fri = 8
 in_team = ["to 2026-06-30", "2026-09-01 to"]   # away for the summer
+velocity = 10.0                                 # hours per story point of Bob, instead of the team velocity
 
 [team."Carol Dixon"]
 mon = 4

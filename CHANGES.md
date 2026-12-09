@@ -6,6 +6,14 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- Groups: an `[epics]` entry of a non-epic type in `group_types` (default `["Milestone"]`), such as a
+  milestone or a spike, gets its sub-tasks and the issues linked to it with a link type in
+  `group_links`, as an epic gets its child issues. A Milestone row ends in a dark diamond on the day its work is done.
+- External work: an issue with a value in `processing_time_field` takes that many weekdays,
+  Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
+  outline, and it is left out of the velocity and the budget charts. Blocks links set the order.
+- A team member can have their own `velocity` in `[team."Name"]`, in hours per story point. Their
+  stories, and the stories auto-assign considers for them, count points at that velocity.
 - A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
   and fades the others, and the epics and spaces without such a story. Their tooltip says why each starts when it does. The outline color is
   `critical_path_color` in `[visuals]`.
