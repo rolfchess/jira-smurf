@@ -7,6 +7,13 @@ replaces that day's snapshot.
 python jira_smurf.py gantt -o gantt.html --history plannings
 ```
 
+With `--history`, a done story that was in an earlier plan stays in the chart, even when the
+configuration no longer finds it. For example, a bug from the open sprint stays in the chart after
+the sprint closes, and you see it when you check **Show done stories**. The chart fetches all these
+stories from Jira in one search, so a long history does not make a run much slower. A story from an
+earlier plan that is still open is not planned again, because nothing in the configuration asks for
+it, so a comparison lists it as no longer in the plan.
+
 ## Comparing with an earlier plan
 
 With snapshots from before today, the toolbar has a **Compare with plan** list with every earlier
@@ -54,7 +61,8 @@ While a plan is compared:
 The summary below the chart attributes changes in the plan end to new stories, changed estimates,
 removed work, and late stories.
 
-With at least two snapshots, the trend chart plots each epic's planned end at every run. A rising
-line means the expected end moved later. Under the chart, **Show as table** lists the same epics
+With at least two snapshots, the **Planned end date per run** section under the chart plots each
+epic's planned end at every run. The section is closed at first: click its title to open or close
+it. A rising line means the expected end moved later. Under the chart, a table lists the same epics
 with their planned end at the baseline and now. When the chart groups the epics by Jira space, the
 table has the same space header rows, and the last row, for the whole plan, is in bold.

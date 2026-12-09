@@ -7,14 +7,16 @@ The planner turns story points into hours, orders the work, and assigns it to av
 The estimate of a story is `points × velocity`, or its Original estimate in hours from Jira. When a
 story has both, `estimate_source` decides which one counts, as
 [planning configuration](configuration.md#plan-settings) explains. Stories with neither use
-`default_hours`. Remaining hours are the estimate multiplied by the status's remaining percentage.
+`default_hours`, which can give other hours per issue type. Remaining hours are the estimate
+multiplied by the status's remaining percentage.
 With `progress_from_time_spent`, the remaining hours of an open story with hours logged in Jira are
 the estimate minus those hours. Epic estimates are ignored; an epic spans its stories.
 
 `issue_types` controls which work the planner pulls from epics and sprints. It includes only stories
 by default. Time spent on bugs is already reflected in the team’s measured velocity. Add `"Bug"` or
 `"Task"` to `issue_types` to schedule those issues explicitly. The same estimate rules apply to all
-included issue types.
+included issue types, except that an issue without an estimate uses the hours of its type when
+`default_hours` lists the type, such as `default_hours.Bug = 8`.
 
 Work is grouped before it is ordered:
 
@@ -88,6 +90,15 @@ those hours are used and the days in the status are not deducted.
 Done work is placed from Jira history. It starts when it first reaches `work_starts_at` or a later
 status, and ends on its last transition to 100% progress. Without `work_starts_at`, the first status
 above 0% is used. If the history is incomplete, the story is placed at the plan's start.
+
+The critical path is the chain of open stories that sets the end of the plan. It starts at the story
+that ends last, and goes back through each story that decides when it starts. A story starts when it
+does because of one of these reasons: the same person is busy with another story until then (shown
+as "after A-1 (Alice)"), a story it depends on ends then ("blocked by B-1"), its Start date is
+that day ("waits for its Start date 2027-01-06"), the plan starts then ("starts at the plan start"),
+or the person was not working until then ("waits for Alice to be available"). A story without a
+reason starts now. When two reasons end at the same moment, both count, so the path can branch.
+The path stops at a story whose reason is not another story.
 
 ## Epics and Jira project types
 

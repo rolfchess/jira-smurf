@@ -4,7 +4,8 @@ Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gant
 controls with sample Jira data.
 
 The chart supports zooming, searching, and filtering by team member. Select several members—or
-“Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.
+“Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
+earlier plans stay in the chart, as [plan history](history.md) explains.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
@@ -55,13 +56,57 @@ downloaded.
   no work planned on that day. Choose another mark for holidays, or none, with `holiday_icon`, and
   turn off the marks and bars of days off with `enable_vacation_banners = false`, both in
   `[visuals]`.
-- Colors remain when printing or saving as PDF.
+- **Export PDF**, at the right of the toolbar, saves the whole chart as one PDF page: all the rows
+  that are shown and the whole timeline, in the current view (day, week, month or quarter), with the
+  sections below the chart, such as the budget charts. Filters, selected team members and open or
+  closed epics are kept. The browser opens its print dialog: pick **Save as PDF** as the printer and
+  save. The proposed file name has the view in it, such as `Gantt Chart — 2026-12-07 (week view)`.
+  The toolbar is left out, and colors are kept. Printing the page in another way, such as with
+  Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
+  scaled down to fit, because PDF readers may not open larger pages.
+
+Check **Critical path** to outline the stories that set the end of the plan and fade all other
+stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
+rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
+it does, with or without the check. The color of the outline is `critical_path_color` in
+`[visuals]`.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.
 Search also matches epic badges. A search also shows the stories it finds that a filter hides, such
 as done stories, until you clear the search box. The rows it finds have a frame in the color of the
 search box, violet by default, and the number of matches shows under the search box.
+
+## Workload per developer
+
+Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
+`[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
+members with available time in the plan.
+
+Each row is one bar along the timeline, like the bars of the stories above it. It follows the
+chart: when you scroll sideways or pick another view, it moves with it, so each part is under the
+same dates as the stories. The bar has three kinds of parts:
+
+- **work**, in green: the open stories planned for the member, including the stories the planner
+  assigned (`AUTO`). Done work does not count;
+- **time off**, in grey as the weekends: the member's days off and the holidays;
+- **available**, in red: time the member works but has nothing planned, for example while a
+  story waits for its Start date or for another story, or after their last story.
+
+So available time shows as an interruption in the green bar, at the moment it happens. As in the
+plan, a member's hours of a day are spread over the whole day: a story that ends at noon leaves the
+rest of that day available. In a scale of days, where the chart shows weekends and holidays in grey,
+the days off, holidays and days the member does not work are grey in the section too, and the bar
+stops for them. In the other scales, the chart does not show those days, so the bar runs on without
+a break. Only time off of `days_off_bar_from` working days or more, 5 by default, stays grey there,
+as it is long enough to be a bar in the date header too. The bar starts at the Today line and ends
+with the last open story of the plan. Hover over a part to see its kind, dates and hours, such as
+`Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's available hours
+from now to the end of the plan. The name buttons above the chart also select the rows of the
+section, and Export PDF prints the section while it is open. The plan never gives a member more work
+than their hours, so too much work shows as later end dates in the chart, not in this section. Leave
+out the section with `show_workload = false` in `[visuals]`, and choose other colors with
+`workload_work_color`, `workload_off_color` and `workload_available_color`.
 
 ## Budget per epic
 
@@ -79,7 +124,8 @@ epic needs logged hours to have a chart.
   week of the first story with an estimate. Open stories without points or an Original estimate
   count as 0 and are listed in a warning when the chart is made.
 
-A dotted vertical line marks the current week. Hover over a week to see its three values.
+A dotted vertical line marks the current week. Hover over a week to see its three values. The
+section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
 Check **Show done stories** to show the charts of all epics. Turn the section off with

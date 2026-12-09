@@ -1,27 +1,26 @@
 # Example configuration for `jira_smurf.py gantt`.
 # Copy this file to gantt.toml, then adapt it to your project and team.
 
-start_date = "2026-01-05"       # first day in the plan, YYYY-MM-DD
+start_date = "2026-01-05"                       # first day in the plan, YYYY-MM-DD
 workdays = ["mon", "tue", "wed", "thu", "fri"]  # the working days of a normal week
-default_hours = 40              # estimate for stories without points and without an Original estimate
-issue_types = ["Story"]         # Jira issue types to plan and count in the velocity; bugs are normally overhead
-velocity = 8.0                  # hours per story point
-estimate_source = "points"      # "hours" uses the Original estimate in Jira when a story has both
-include_open_sprints = false    # include every story in the active sprint
-include_future_sprints = false  # include every story in future sprints
-work_starts_at = "In Progress"  # start completed work at this status or a later one
-implementation_status = "Implementation"  # track time spent at this status or later
-progress_from_time_spent = false  # use the hours logged in Jira as the progress of an open story
-use_backlog_order = true        # use Jira backlog order instead of the order below
-group_by_space = true           # with use_backlog_order, put the epics under a row per Jira space
-dependency_links = ["Blocks"]   # Jira link types treated as dependencies
-group_types = ["Milestone"]     # [epics] entries of these non-epic issue types group their sub-tasks and linked issues
-group_links = []                # the link types that make an issue part of such a group, such as ["Relates"]; [] for sub-tasks only
-processing_time_field = ""      # field ID of the weekdays (Mon-Fri) of external work, such as "customfield_10444"; "" turns it off
-auto_assign = true              # set false to put unassigned work under "Unassigned"
-show_age = true                 # show the days since an open story was created in a badge
-budget_statuses = ["In Development"]  # Jira statuses of the epics that get a budget chart
-exclude = []                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
+issue_types = ["Story"]                         # Jira issue types to plan and count in the velocity; bugs are normally overhead
+velocity = 8.0                                  # hours per story point
+estimate_source = "points"                      # "hours" uses the Original estimate in Jira when a story has both
+include_open_sprints = false                    # include every story in the active sprint
+include_future_sprints = false                  # include every story in future sprints
+work_starts_at = "In Progress"                  # start completed work at this status or a later one
+implementation_status = "Implementation"        # track time spent at this status or later
+progress_from_time_spent = false                # use the hours logged in Jira as the progress of an open story
+use_backlog_order = true                        # use Jira backlog order instead of the order below
+group_by_space = true                           # with use_backlog_order, put the epics under a row per Jira space
+dependency_links = ["Blocks"]                   # Jira link types treated as dependencies
+group_types = ["Milestone"]                     # [epics] entries of these non-epic issue types group their sub-tasks and linked issues
+group_links = []                                # the link types that make an issue part of such a group, such as ["Relates"]; [] for sub-tasks only
+processing_time_field = ""                      # field ID of the weekdays (Mon-Fri) of external work, such as "customfield_10444"; "" turns it off
+auto_assign = true                              # set false to put unassigned work under "Unassigned"
+show_age = true                                 # show the days since an open story was created in a badge
+budget_statuses = ["In Development"]            # Jira statuses of the epics that get a budget chart
+exclude = []                                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
 holidays = [
@@ -95,6 +94,12 @@ auto_assign = false
 # Optional row colors for selected Jira statuses.
 "Blocked" = "#ffcccc"
 
+[default_hours]
+# These are the hours of an issue without points and without an Original estimate, per Jira issue
+# type. A type that is not listed uses default. A type listed here must also be in issue_types.
+default = 40
+# Bug = 8
+
 [visuals]
 # These display settings are optional. A setting that is left out uses its default.
 past_due_blink = true         # blink the outline of overdue stories and epics
@@ -102,12 +107,17 @@ past_due_color = "#d62728"    # CSS color of the overdue outline; defaults to re
 behind_baseline_blink = false      # blink the outline of a story behind the baseline
 behind_baseline_color = "#f2c200"  # CSS color of the outline of a story behind the baseline; defaults to yellow
 search_color = "#9c27b0"           # CSS color of the search box and of the frame around the rows it finds; defaults to violet
+critical_path_color = "#1a1a1a"    # CSS color of the outline of the critical path stories; defaults to near black
 days_off_bar_from = 5              # days off in a row are one bar from this many working days on; defaults to 5
 holiday_icon = "flag"              # the mark of holidays in the date header: "flag", "star", "calendar", "dot", "text" or "none"
 enable_vacation_banners = true     # false shows no marks or bars for days off in the date header
 moved_rounding = 1                 # the Moved column rounds to this many working days, such as 0.5 or 0.1; defaults to 1
 show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
+show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
+workload_work_color = "#59a14f"    # CSS color of the planned work in the workload bars; defaults to green
+workload_off_color = "#f0f0f0"     # CSS color of the time off in the workload bars; defaults to the grey of the weekends
+workload_available_color = "#e15759"  # CSS color of the available hours in the workload bars; defaults to red
 
 [columns]
 # gantt sets the columns after the Story column of the chart, in their order. The chart can also

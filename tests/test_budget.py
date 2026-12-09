@@ -132,6 +132,12 @@ class BudgetHtmlTest(unittest.TestCase):
         self.assertIn("Budget per epic", result)
         self.assertIn("Baseline 550 h \u00b7 Spent 107 h \u00b7 EAC 411 h", result)
 
+    def test_budget_is_a_section_that_opens_and_closes(self):
+        result = js.budget_html([budget_series_entry()], ("in development",))
+        self.assertTrue(result.startswith('<details id="budget" open><summary><h3>Budget per epic</h3>'))
+        self.assertTrue(result.endswith("</details>"))
+        self.assertIn('<span class="budget-legend">', result.split("</summary>")[0])
+
     def test_budget_html_empty_without_weeks(self):
         empty = dict(budget_series_entry(), weeks=[], spent=[], eac=[])
         self.assertEqual(js.budget_html([empty], ("in development",)), "")

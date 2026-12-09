@@ -40,6 +40,12 @@ SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
 
 PAGE_SIZE = 100
 DEFAULT_ISSUE_TYPES = ("Story",)
+DEFAULT_HOURS = 40  # the estimate of an issue without points and without an Original estimate
+# These are the settings of gantt.toml that come before the first [section] line
+TOP_LEVEL_SETTINGS = ("start_date", "workdays", "holidays", "auto_assign", "default_hours", "velocity",
+                      "estimate_source", "work_starts_at", "progress_from_time_spent",
+                      "implementation_status", "include_open_sprints", "include_future_sprints", "use_backlog_order",
+                      "group_by_space", "show_age", "issue_types", "dependency_links", "budget_statuses", "exclude")
 
 
 def issue_type_clause(issue_types):
@@ -218,6 +224,12 @@ def estimate_hours(fields, velocity, estimate_source="points"):
     return first if first is not None else second
 
 
+def default_hours_for(fields, config):
+    """Return the hours of a story without an estimate: those of its type in default_hours_by_type, else default_hours."""
+    issue_type = ((fields.get("issuetype") or {}).get("name") or "").lower()
+    return config.default_hours_by_type.get(issue_type, config.default_hours)
+
+
 def get_time_spent_hours(fields):
     """Return the hours logged on a story in Jira, with those of its sub-tasks, or 0."""
     seconds = fields.get("aggregatetimespent") or fields.get("timespent") or 0
@@ -247,7 +259,8 @@ class GanttConfig:
     stories: list  # [key, ...] — ordered list of story keys
     epics: list  # [key, ...] — ordered list of epic keys
     statuses: dict  # {lowercase_name: progress_0_to_1}
-    default_hours: float
+    default_hours: float  # the hours of an issue without an estimate whose type is not in default_hours_by_type
+    default_hours_by_type: dict  # {lowercase issue type: hours}, from a default_hours table
     velocity: float
     estimate_source: str  # "points" or "hours": the estimate that is used when a story has both
     dependencies: dict  # {story_key: [dep_key, ...]}
@@ -268,7 +281,7 @@ class GanttConfig:
     columns: dict  # {gantt, export, titles}: the columns of the chart and the exports, and their titles
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
-    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, ...}
+    visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
     # Groups: an issue of one of these lowercase types in [epics], such as a milestone, gets the issues
     # linked to it with one of these lowercase link types, as an epic gets its child issues
@@ -346,6 +359,12 @@ def parse_periods(name, values, path):
     return periods
 
 
+def misplaced_settings(raw):
+    """Return (section, name) for each top-level setting that a TOML file has inside a section."""
+    return [(section, name) for section, values in raw.items() if isinstance(values, dict)
+            for name in values if name in TOP_LEVEL_SETTINGS]
+
+
 def load_gantt_config(path="gantt.toml"):
     """Parse and validate gantt.toml config file."""
     try:
@@ -353,6 +372,17 @@ def load_gantt_config(path="gantt.toml"):
             raw = tomllib.load(f)
     except FileNotFoundError:
         print(f"Error: {path} not found. Create it with [team] and [stories] sections.", file=sys.stderr)
+        sys.exit(1)
+
+    # TOML puts every line after a [section] line into that section, so a top-level setting below one is lost
+    misplaced = misplaced_settings(raw)
+    for section, name in misplaced:
+        print(f"Error: '{name}' is inside [{section}] in {path}, because that section starts above it. "
+              f"Move '{name}' above the first [section] line of the file.", file=sys.stderr)
+    if any(section == "default_hours" for section, _ in misplaced):
+        print("Or write the hours per issue type as top-level lines, such as default_hours.Bug = 8, "
+              "in place of the [default_hours] section.", file=sys.stderr)
+    if misplaced:
         sys.exit(1)
 
     # Validate start_date
@@ -421,10 +451,17 @@ def load_gantt_config(path="gantt.toml"):
         sys.exit(1)
 
     # Global scheduling settings
-    default_hours = raw.get("default_hours", 40)
-    if default_hours <= 0:
-        print(f"Error: 'default_hours' must be > 0", file=sys.stderr)
+    # default_hours is a number for every issue type, or a table of hours per issue type with "default" for the rest
+    default_hours_raw = raw.get("default_hours", DEFAULT_HOURS)
+    hours_table = default_hours_raw if isinstance(default_hours_raw, dict) else {"default": default_hours_raw}
+    if not hours_table or not all(isinstance(hours, (int, float)) and not isinstance(hours, bool) and hours > 0
+                                  for hours in hours_table.values()):
+        print(f"Error: 'default_hours' must be a number of hours > 0, or a table of issue types with hours > 0 "
+              f"such as default_hours.Bug = 8, got {default_hours_raw!r}", file=sys.stderr)
         sys.exit(1)
+    hours_table = {name.lower(): hours for name, hours in hours_table.items()}
+    default_hours = hours_table.pop("default", DEFAULT_HOURS)
+    default_hours_by_type = hours_table
     velocity = raw.get("velocity", 8.0)
     if velocity <= 0:
         print(f"Error: 'velocity' must be > 0", file=sys.stderr)
@@ -503,6 +540,11 @@ def load_gantt_config(path="gantt.toml"):
         print(f"Error: 'issue_types' must be a list of Jira issue type names such as [\"Story\", \"Bug\"], "
               f"got {issue_types!r}", file=sys.stderr)
         sys.exit(1)
+    planned_types = {name.strip().lower() for name in issue_types}
+    for name in default_hours_raw if isinstance(default_hours_raw, dict) else ():
+        if name.lower() != "default" and name.lower() not in planned_types:
+            print(f"Warning: issue type {name!r} of 'default_hours' is not in 'issue_types', so only "
+                  f"issues of that type listed under [stories] use its hours", file=sys.stderr)
     dependency_links = raw.get("dependency_links", ["Blocks"])
     if not isinstance(dependency_links, list) or not all(isinstance(name, str) for name in dependency_links):
         print(f"Error: 'dependency_links' must be a list of Jira link type names, got {dependency_links!r}",
@@ -565,7 +607,7 @@ def load_gantt_config(path="gantt.toml"):
 
     return GanttConfig(start_date=start, team=team, stories=story_keys,
                        epics=epic_keys, statuses=statuses,
-                       default_hours=default_hours, velocity=velocity, estimate_source=estimate_source,
+                       default_hours=default_hours, default_hours_by_type=default_hours_by_type, velocity=velocity, estimate_source=estimate_source,
                        dependencies=dependencies,
                        include_open_sprints=include_open_sprints,
                        include_future_sprints=include_future_sprints,
@@ -651,17 +693,22 @@ def parse_badges(badges_raw, path):
     return badges
 
 
+# The workload colors are the green and the red of MEMBER_COLORS
 DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "behind_baseline_blink": False, "behind_baseline_color": "#f2c200", "search_color": "#9c27b0",
+                   "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
-                   "moved_rounding": 1, "show_trend": True, "show_budget": True}
+                   "moved_rounding": 1, "show_trend": True, "show_budget": True,
+                   "show_workload": True, "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
+                   "workload_available_color": "#e15759"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
-    behind_baseline_color, search_color, days_off_bar_from, holiday_icon, enable_vacation_banners,
-    moved_rounding, show_trend, show_budget}.
+    behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
+    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, workload_work_color,
+    workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -674,11 +721,12 @@ def parse_visuals(visuals_raw, path):
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget"):
+                 "show_trend", "show_budget", "show_workload"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
-    for name in ("past_due_color", "behind_baseline_color", "search_color"):
+    for name in ("past_due_color", "behind_baseline_color", "search_color", "critical_path_color",
+                 "workload_work_color", "workload_off_color", "workload_available_color"):
         if not is_css_color(visuals[name]):
             print(f"Error: '{name}' in [visuals] must be a CSS color such as \"{DEFAULT_VISUALS[name]}\", "
                   f"got {visuals[name]!r}", file=sys.stderr)
@@ -1617,6 +1665,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
     scheduled = []
     story_end_dates = {}  # {story_key: the moment it is done} for dependency resolution
+    last_story = {}  # {member: key of the last open story planned on the member}
+    done_keys = set()  # the stories that are done, which never set the start of another story
     now = now or datetime.now()
 
     for story_key in ordered_keys:
@@ -1645,7 +1695,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             """
             velocity = team.get(member_name, {}).get("velocity") or config.velocity
             member_estimate = estimate_hours(issue["fields"], velocity, config.estimate_source)
-            total = member_estimate if member_estimate is not None else config.default_hours
+            total = member_estimate if member_estimate is not None else default_hours_for(issue["fields"], config)
             done, from_spent = story_progress(issue["fields"], total, config)
 
             # Scale down remaining hours by progress (done stories keep full estimate)
@@ -1675,6 +1725,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         member = None
         auto_assigned = False
+        reasons = []  # what set the start of an open story: member, dependency, start_date, plan_start, available
         if progress >= 1.0 and story_key in done_dates:
             # A done story is shown on the days it was worked on, from its Jira status history
             first_day, done_day = done_dates[story_key]
@@ -1682,6 +1733,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
         else:
             # The story starts after its dependencies are finished, and an open story not in the past
             earliest = day_start(config.start_date)
+            start_limit = None  # the day of the Start date, when it was applied
             for dep_key in config.dependencies.get(story_key, []):
                 if dep_key in story_end_dates:
                     earliest = max(earliest, story_end_dates[dep_key])
@@ -1693,7 +1745,8 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 # or else that of its epic
                 if issue.get("_start_date") and _group(story_key) > 1:
                     try:
-                        earliest = max(earliest, day_start(date.fromisoformat(issue["_start_date"])))
+                        start_limit = day_start(date.fromisoformat(issue["_start_date"]))
+                        earliest = max(earliest, start_limit)
                     except ValueError:
                         print(f"Warning: start date '{issue['_start_date']}' of {story_key} is not a date, "
                               f"ignoring it", file=sys.stderr)
@@ -1730,6 +1783,26 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                           f"{last_day(format_moment(plan[1]))}, so its bar ends there", file=sys.stderr)
             start_date, end_date, _ = plan
 
+            if progress < 1.0:
+                # A constraint sets the start when the member would start at the same moment given only that
+                def binds(moment):
+                    return next_working_moment(moment, team[member]) == start_date
+                if member in last_story and binds(member_states[member]):
+                    reasons.append({"kind": "member", "key": last_story[member]})
+                for dep_key in config.dependencies.get(story_key, []):
+                    if dep_key in story_end_dates and dep_key not in done_keys and binds(story_end_dates[dep_key]):
+                        reasons.append({"kind": "dependency", "key": dep_key})
+                if start_limit is not None and binds(start_limit):
+                    reasons.append({"kind": "start_date", "key": issue["_start_date"]})
+                if not reasons and start_date != now:
+                    # Nothing queued the story, yet it starts later than now: the plan starts later,
+                    # or the member was not working until then
+                    plan_first = day_start(config.start_date)
+                    if plan_first > now and start_date == next_working_moment(plan_first, team[member]):
+                        reasons.append({"kind": "plan_start", "key": ""})
+                    else:
+                        reasons.append({"kind": "available", "key": ""})
+
             if progress < 1.0 and hours < total_hours:
                 # The done part of a started story takes no capacity. It is drawn before the planned start of
                 # the remaining work, so the progress fill of the bar ends where the remaining work starts.
@@ -1743,7 +1816,11 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                 del member_states[member]
             else:
                 member_states[member] = free_from
+            if progress < 1.0:
+                last_story[member] = story_key
         story_end_dates[story_key] = end_date
+        if progress >= 1.0:
+            done_keys.add(story_key)
 
         scheduled.append({
             "key": story_key,
@@ -1772,6 +1849,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             "estimated": estimate is not None,
             "start": format_moment(start_date),
             "end": format_moment(end_date),
+            "critical_reasons": reasons,
         })
 
     return scheduled
@@ -1892,7 +1970,49 @@ def schedule_external(config, story_key, issue, done_dates, story_end_dates, sto
         "remaining_days": 0.0 if progress >= 1.0 else max(0.0, min(days, weekdays_between(max(start, now), end))),
         "start": format_moment(start),
         "end": format_moment(end),
+        # External work has no team member to wait for, so its start has no critical reasons
+        "critical_reasons": [],
     }
+
+
+def critical_texts(story, scheduled_by_key):
+    """Return the tooltip lines for the reasons that set the start of a story on the critical path."""
+    texts = []
+    for r in story["critical_reasons"]:
+        if r["kind"] == "start_date":
+            texts.append(f"waits for its Start date {r['key']}")
+        elif r["kind"] == "plan_start":
+            texts.append("starts at the plan start")
+        elif r["kind"] == "available":
+            texts.append(f"waits for {story['assignee']} to be available")
+        elif r["key"] in scheduled_by_key:
+            other = scheduled_by_key[r["key"]]
+            texts.append(f"after {r['key']} ({other['assignee']})" if r["kind"] == "member"
+                         else f"blocked by {r['key']}")
+    return texts or ["starts now"]
+
+
+def critical_path(scheduled):
+    """Return the keys of the open stories on the critical path of the plan.
+
+    The path walks back from the open stories that end last, through the member and dependency
+    reasons that set the start of each story. The other reasons (start_date, plan_start, available)
+    end the chain, as does a story without reasons, which starts now.
+    """
+    open_stories = {s["key"]: s for s in scheduled if s["progress"] < 1.0}
+    if not open_stories:
+        return set()
+    last_end = max(parse_moment(s["end"]) for s in open_stories.values())
+    todo = [key for key, s in open_stories.items() if parse_moment(s["end"]) == last_end]
+    path = set()
+    while todo:
+        key = todo.pop()
+        if key in path:
+            continue
+        path.add(key)
+        todo.extend(r["key"] for r in open_stories[key]["critical_reasons"]
+                    if r["kind"] in ("member", "dependency") and r["key"] in open_stories)
+    return path
 
 
 def plan_snapshot(scheduled, status_map, run_date):
@@ -2204,11 +2324,13 @@ def budget_html(series, active_statuses):
                      f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
     if not cards:
         return ""
-    legend = ('<div class="budget-legend">'
+    legend = ('<span class="budget-legend">'
               '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
               '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
-              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></div>')
-    return f'<div id="budget"><h3>Budget per epic</h3>{legend}<div class="budget-grid">{"".join(cards)}</div></div>'
+              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></span>')
+    # A section that opens and closes, as the workload section; open at first
+    return (f'<details id="budget" open><summary><h3>Budget per epic</h3>{legend}</summary>'
+            f'<div class="budget-grid">{"".join(cards)}</div></details>')
 
 
 def below_chart_html(trend, budget, visuals):
@@ -2331,18 +2453,19 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         current_space = space
         rows.append(table_row(name, points))
     rows.append(table_row("Whole plan", whole_plan, "whole-plan-row"))
-    table = ("<details><summary>Show as table</summary><table><tr><th>Epic</th>"
+    table = ("<table><tr><th>Epic</th>"
              f"<th>Planned end {compare_run}</th>"
-             "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table></details>")
+             "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table>")
 
-    return f"""<div id="trend">
-<h3>Planned end date per run</h3>
+    # The section opens and closes as one, with the chart and the table in it. It is closed at first.
+    return f"""<details id="trend"><summary><h3>Planned end date per run</h3></summary>
+<div class="trend-body">
 <p class="trend-help">Each line is an epic. A flat line means its planned end did not move.
 A rising line means it moved later. The gray diagonal shows where the planned end equals the run date.</p>
 <div id="trend-legend">{legend}</div>
 {"".join(parts)}
 {table}
-</div>"""
+</div></details>"""
 
 
 # Icons shown before the title in the Story column, by lowercase Jira issue type
@@ -2391,6 +2514,18 @@ def plan_history(snapshots, today):
         })
     plans.sort(key=lambda plan: plan["date"], reverse=True)
     return plans
+
+
+def earlier_story_keys(snapshots, current_keys, today):
+    """Return the keys of the stories in snapshots before today that are not in current_keys, each once."""
+    keys = {}
+    for snap in snapshots:
+        if snap["date"] >= today.isoformat():
+            continue
+        for s in snap["stories"]:
+            if s["key"] not in current_keys:
+                keys[s["key"]] = True
+    return list(keys)
 
 
 def removed_stories(snapshots, current_keys, today):
@@ -2476,11 +2611,164 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
     return members
 
 
+def workload_days(scheduled, team, workdays, now):
+    """Return the hours of each team member per day, for the workload rows of the chart.
+
+    The result is {name: {"YYYY-MM-DD": [normal, work, off]}}, in the order of [team], with the hours
+    rounded to 2 decimals. normal is the member's hours on that weekday while in the team,
+    off is normal on a day off or holiday, and work is the planned remaining work of their open stories,
+    so AUTO-assigned stories count too. The range runs from now to the last day of the last open story
+    of the plan. workdays is not used: as in the planner, the member's hours decide the days they work. A day before now on the first day does not count, and days without normal hours
+    are left out, as is a member without any. Without open work of the team, the result is {}.
+    """
+    open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
+    if not any(s["assignee"] in team for s in open_stories):
+        return {}
+    first = now.date()
+    # Up to the end of the plan, also of work outside [team], as team members are free while it runs
+    last = max(last_day(s["end"]) for s in open_stories)
+    one_day = timedelta(days=1)
+
+    def overlap(day, start, end):
+        """Return the part of day that lies in [start, end), as a fraction of the day."""
+        lo, hi = max(start, day_start(day)), min(end, day_start(day + one_day))
+        return max(0.0, (hi - lo) / one_day)
+
+    result = {}
+    for name, avail in team.items():
+        days = {}
+        d = first
+        while d <= last:
+            # The member's own hours decide on which days they work, as in the planner, also outside workdays
+            normal = avail.get(DAY_KEYS[d.weekday()], 0) if is_in_team(d, avail) else 0
+            normal *= overlap(d, now, day_start(last + one_day))
+            if normal > 0:
+                off = normal if d in avail.get("days_off", ()) else 0
+                days[d.isoformat()] = [normal, 0.0, off]
+            d += one_day
+        for s in open_stories:
+            if s["assignee"] != name:
+                continue
+            start, end = parse_moment(s["start"]), parse_moment(s["end"])
+            # The done part of a started story is drawn before its remaining work; only the remaining work counts
+            start = max(end - (end - start) * (1 - s.get("progress", 0)), now)
+            d = start.date()
+            while day_start(d) < end:
+                if d.isoformat() in days:
+                    days[d.isoformat()][1] += hours_on(d, avail) * overlap(d, start, end)
+                d += one_day
+        if days:
+            result[name] = {key: [round(v, 2) for v in values] for key, values in days.items()}
+    return result
+
+
+WORKLOAD_MIN_GAP = timedelta(minutes=15)  # the shortest available time that the workload bars show
+
+
+def workload_segments(scheduled, team, now):
+    """Return the workload of each team member as pieces of a bar along the timeline.
+
+    The result is {name: [[start, end, kind, hours]]}, in the order of [team], with start and end as
+    YYYY-MM-DD [HH:MM] and kind "work", "off" or "available". A piece of time off also has the number of
+    working days of the member in it, as [start, end, "off", hours, days]. Like the planner, a member's hours of a day
+    are spread over the whole day, so a story that ends at noon has work up to noon and the rest of
+    the day is available. The range is that of workload_days. Days off, holidays and days without
+    hours, such as weekends, are time off; days outside the team have no piece. Without open work of
+    the team, the result is {}.
+    """
+    open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
+    if not any(s["assignee"] in team for s in open_stories):
+        return {}
+    last = max(last_day(s["end"]) for s in open_stories)
+    one_day = timedelta(days=1)
+
+    result = {}
+    for name, avail in team.items():
+        # The remaining work of the member's open stories, as in workload_days
+        work = []
+        for s in open_stories:
+            if s["assignee"] == name:
+                start, end = parse_moment(s["start"]), parse_moment(s["end"])
+                work.append((max(end - (end - start) * (1 - s.get("progress", 0)), now), end))
+        work.sort()
+        pieces = []
+        d = now.date()
+        while d <= last:
+            lo, hi = max(day_start(d), now), day_start(d + one_day)
+            if is_in_team(d, avail) and lo < hi:
+                normal = avail.get(DAY_KEYS[d.weekday()], 0)
+                if not normal or d in avail.get("days_off", ()):
+                    pieces.append([lo, hi, "off", normal * ((hi - lo) / one_day), 1 if normal else 0])
+                else:
+                    cursor = lo
+                    for work_start, work_end in work:
+                        a, b = max(work_start, cursor), min(work_end, hi)
+                        if a >= b:
+                            continue
+                        if cursor < a:
+                            pieces.append([cursor, a, "available", normal * ((a - cursor) / one_day), 0])
+                        pieces.append([a, b, "work", normal * ((b - a) / one_day), 0])
+                        cursor = b
+                    if cursor < hi:
+                        pieces.append([cursor, hi, "available", normal * ((hi - cursor) / one_day), 0])
+            d += one_day
+        # Available time shorter than WORKLOAD_MIN_GAP comes from moments rounded to the minute, such as a
+        # story that ends at 13:20 and the next that starts at 13:21, so it is part of the piece next to it
+        kept = []
+        for i, piece in enumerate(pieces):
+            short = piece[2] == "available" and piece[1] - piece[0] < WORKLOAD_MIN_GAP
+            if short and kept and kept[-1][1] == piece[0]:
+                kept[-1][1] = piece[1]
+            elif short and i + 1 < len(pieces) and pieces[i + 1][0] == piece[1]:
+                pieces[i + 1][0] = piece[0]
+            else:
+                kept.append(piece)
+        merged = []
+        for start, end, kind, hours, days in kept:
+            if merged and merged[-1][2] == kind and merged[-1][1] == start:
+                merged[-1][1] = end
+                merged[-1][3] += hours
+                merged[-1][4] += days
+            else:
+                merged.append([start, end, kind, hours, days])
+        if merged:
+            result[name] = [[format_moment(start), format_moment(end), kind, round(hours, 2)]
+                            + ([days] if kind == "off" else []) for start, end, kind, hours, days in merged]
+    return result
+
+
+def workload_html(workload, team):
+    """Return the HTML of the "Workload per developer" section, or "" without workload.
+
+    workload is the workload_days result. The section is closed at first. Each member has a row with a
+    color mark, the name and the free hours from now to the end of the plan; the script of the chart
+    draws the bars of the rows on its timeline.
+    """
+    if not workload:
+        return ""
+    names = list(team)
+    rows = []
+    for n, (name, days) in enumerate(workload.items()):
+        index = names.index(name) if name in names else n
+        color = MEMBER_COLORS[index % len(MEMBER_COLORS)]
+        free = sum(max(0, normal - work - off) for normal, work, off in days.values())
+        rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
+                    f'<span class="workload-dot" style="background:{color}"></span>'
+                    f'<span>{html.escape(name)}</span><span class="workload-free-label">{free:.0f} h available</span></div>')
+    legend = ''.join(f'<span class="workload-swatch workload-{kind}"></span>{label}'
+                     for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
+    return (f'<details id="workload"><summary><h3>Workload per developer</h3>'
+            f'<span class="workload-legend">{legend}</span></summary>'
+            f'<div id="workload-body"><div id="workload-names">{"".join(rows)}</div>'
+            f'<div id="workload-timeline"><div id="workload-canvas"></div></div></div></details>')
+
+
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
                      compare_date=None, snapshots=(), removed=(), icon_images=None, epic_icon_url="",
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
-                     columns=None, budget=(), budget_statuses=("in development",)):
+                     columns=None, budget=(), budget_statuses=("in development",), workload=None,
+                     workload_segments=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -2503,6 +2791,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
     budget is the list of budget_series, one per charted epic.
+    workload is the workload_days result. With it, a "Workload per developer" section under the chart,
+    closed at first, shows a row per member with their available hours. workload_segments, the
+    workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
     """
     # Assign colors to epics
     epics_seen = []
@@ -2528,6 +2819,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     tasks = []
     epic_task_ids = {}
     task_id = 0
+    path = critical_path(scheduled_stories)
+    scheduled_by_key = {s["key"]: s for s in scheduled_stories}
 
     # Build epic_name -> epic_key mapping from stories
     epic_name_to_key = {}
@@ -2736,6 +3029,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "text": f"{s['key']}: {s['title']}",
             "assignee": s["assignee"],
             "auto_assigned": s.get("auto_assigned", False),
+            "is_story": True,
+            "critical": s["key"] in path,
+            "critical_reasons": critical_texts(s, scheduled_by_key) if s["key"] in path else [],
             "start_date": s["start"],
             "end_date": s["end"],
             "progress": progress,
@@ -2835,6 +3131,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     for name in sorted(unknown_statuses):
         print(f"Warning: status '{name}' not in [statuses], using 0% progress", file=sys.stderr)
 
+    # The workload section under the chart: a row per team member, on the timeline of the chart
+    workload = workload or {}
+    workload_json = json.dumps(workload_segments or {}, separators=(",", ":"))
+    workload_section = workload_html(workload, team or {})
+
     # The chart reads every bar date with a time, also those of plans from before bars had times
     for task in tasks:
         for field in ("start_date", "end_date"):
@@ -2867,6 +3168,10 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     past_due = visuals["past_due_color"]
     behind = visuals["behind_baseline_color"]
     search = visuals["search_color"]
+    # The parts of the bars in the workload section; time off is grey by default, as the weekends
+    work_color, off_color = visuals["workload_work_color"], visuals["workload_off_color"]
+    available_color = visuals["workload_available_color"]
+    critical_color = visuals["critical_path_color"]
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
                   f"0 0 6px 3px color-mix(in srgb, {behind} 60%, transparent); }}")
     if visuals["behind_baseline_blink"]:
@@ -2913,11 +3218,22 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 <title>Gantt Chart — {date.today()}</title>
 <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.css">
 <style>
-  body {{ font-family: sans-serif; margin: 20px; }}
+  /* The page has the font, sizes and colors of the chart, from the variables of its style sheet */
+  :root {{ --small-font-size: calc(var(--dhx-gantt-font-size) - 2px); }}
+  body {{ font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
+    color: var(--dhx-gantt-container-color); margin: 20px; }}
+  h2, h3 {{ font-weight: var(--dhx-gantt-heading-font-weight); }}
+  h3 {{ font-size: var(--dhx-gantt-heading-font-size); }}
+  button, input, select {{ font-family: inherit; }}
   /* Keep bar colours and row backgrounds when printing / saving as PDF */
   @media print {{
     * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+    html, body {{ background: #fff; }}
   }}
+  /* While printing, and while the page size for printing is measured: the controls do nothing on
+     paper. The name buttons stay, to show which members are selected. */
+  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler,
+  .printing .tree-buttons {{ display: none !important; }}
   #gantt_here {{ width: 100%; height: calc(100vh - 150px); }}
   .gantt_task_line.task-done {{ opacity: 0.45; filter: grayscale(60%); }}
   .gantt_task_line.task-done .gantt_task_content {{ text-decoration: line-through; }}
@@ -3013,7 +3329,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
     border-radius: 2px; background: {SPACE_COLOR};
   }}
-  #show-done-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
+  #show-done-wrap, #show-critical-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
   #today-button {{ margin-left: auto; }}
   #search-wrap {{ position: relative; }}
   #search-input {{
@@ -3037,6 +3353,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #member-clear {{ border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }}
   .gantt_task_line.search-dim {{ opacity: 0.2; }}
   .gantt_row.search-dim-row {{ opacity: 0.45; }}
+  .gantt_task_line.critical {{ outline: 3px solid {critical_color}; outline-offset: 1px; }}
+  .gantt_task_line.critical-dim {{ opacity: 0.3; }}
+  .gantt_task_line.critical-dim.search-dim {{ opacity: 0.15; }}
+  .gantt_row.critical-dim-row {{ opacity: 0.3; }}
+  .gantt_row.critical-dim-row.search-dim-row {{ opacity: 0.15; }}
   /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
   #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {{
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid {search};
@@ -3092,6 +3413,41 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     transform: rotate(45deg); z-index: 2; pointer-events: auto; }}
   /* External work: a dashed outline, as it takes no hours of the team */
   .gantt_task_line.external-task {{ border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }}
+  /* The workload section: a row per team member on the timeline of the chart, under it */
+  /* The sections that open and close: the workload, the budget and the trend */
+  #workload, #budget, #trend {{ margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }}
+  #workload summary, #budget summary, #trend summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: #f8f8f8; border-radius: 6px; }}
+  #workload summary h3, #budget summary h3, #trend summary h3 {{ display: inline; margin: 0; }}
+  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker, #trend summary::-webkit-details-marker {{ display: none; }}
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  #workload summary::before, #budget summary::before, #trend summary::before {{ content: "\\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }}
+  #workload[open] summary::before, #budget[open] summary::before, #trend[open] summary::before {{ content: "\\25BE"; }}
+  #workload[open] summary, #budget[open] summary, #trend[open] summary {{ border-radius: 6px 6px 0 0; }}
+  #workload-body {{ display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
+  #workload-names {{ flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }}
+  .workload-name {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: var(--dhx-gantt-task-row-border); box-sizing: border-box; }}
+  .workload-name[hidden] {{ display: none; }}
+  #workload-timeline {{ flex: none; overflow: hidden; position: relative; }}
+  #workload-canvas {{ position: relative; }}
+  .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 3; }}
+  .workload-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }}
+  .workload-free-label {{ color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }}
+  .workload-legend {{ font-size: var(--small-font-size); margin-left: 10px; }}
+  #workload:not([open]) .workload-legend {{ display: none; }}  /* the legend shows only while the section is open */
+  .workload-legend .workload-swatch {{ display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle;
+    border-radius: 2px; }}
+  /* The rows have the lines of the rows of the chart, and the bars the shape of its bars */
+  .workload-row {{ position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--dhx-gantt-task-row-border);
+    z-index: 1; }}
+  .workload-piece {{ position: absolute; z-index: 2; box-sizing: border-box; border: var(--dhx-gantt-task-border);
+    border-radius: var(--dhx-gantt-task-border-radius); }}
+  #workload-canvas .workload-off {{ position: absolute; z-index: 0; }}
+  .workload-work {{ background: {work_color}; }}
+  .workload-off {{ background: {off_color}; }}
+  .workload-free {{ background: {available_color}; }}
+  .workload-piece, .workload-off, .workload-swatch {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
     transform: rotate(45deg); z-index: 2; }}
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
@@ -3102,13 +3458,14 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #compare-plan {{ padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }}
   #compare-plan.comparing {{ border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }}
   #changes-summary[hidden] {{ display: none; }}
-  #changes-summary, #trend {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
-  #changes-summary h3, #trend h3 {{ margin: 4px 0 8px; }}
+  #changes-summary {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
+  .trend-body {{ padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
+  #changes-summary h3 {{ margin: 4px 0 8px; }}
   #changes-summary ul {{ margin: 6px 0; }}
-  #changes-summary details, #trend details {{ margin: 2px 0 6px; font-size: 13px; }}
+  #changes-summary details {{ margin: 2px 0 6px; }}
   #trend-svg {{ width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }}
   #trend-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
-  #trend-svg .axis {{ font-size: 11px; fill: #666; }}
+  #trend-svg .axis {{ font-size: var(--small-font-size); fill: var(--dhx-gantt-scale-color); }}
   #trend-svg .diagonal {{ stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }}
   #trend-svg polyline {{ fill: none; stroke-width: 2; }}
   #trend-svg .whole-plan polyline {{ stroke-width: 3; }}
@@ -3116,21 +3473,23 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #trend-svg .trend-series {{ transition: opacity 0.15s; }}
   #trend-svg.highlighting .trend-series {{ opacity: 0.15; }}
   #trend-svg.highlighting .trend-series.active {{ opacity: 1; }}
-  #trend-legend {{ margin: 8px 0; font-size: 13px; }}
+  #trend-legend {{ margin: 8px 0; font-size: var(--small-font-size); }}
   .trend-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; cursor: default; }}
   .trend-legend-item .swatch {{ display: inline-block; width: 14px; height: 3px; margin-right: 6px; }}
-  .trend-help {{ font-size: 13px; color: #555; margin: 0; }}
-  #trend table {{ border-collapse: collapse; margin-top: 6px; }}
-  #trend th, #trend td {{ border: 1px solid #ddd; padding: 4px 10px; text-align: left; }}
+  .trend-help {{ font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 0; }}
+  /* The table has the header and the row lines of the grid of the chart */
+  #trend table {{ border-collapse: collapse; margin-top: 6px; background: #fff; }}
+  #trend th, #trend td {{ height: 32px; padding: 0 10px; border-bottom: var(--dhx-gantt-task-row-border); text-align: left; }}
+  #trend tr:first-child th {{ background: var(--dhx-gantt-grid-scale-background); color: var(--dhx-gantt-grid-scale-color);
+    font-weight: var(--dhx-gantt-regular-font-weight); border-bottom: var(--dhx-gantt-scale-border-horizontal); }}
   /* The colors of the space rows of the chart */
   #trend tr.space-row th {{
     background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
   }}
   #trend tr.whole-plan-row td {{ font-weight: 700; }}
-  #budget {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
   #budget[hidden] {{ display: none; }}
-  #budget h3 {{ margin: 4px 0 8px; }}
-  .budget-legend {{ margin: 8px 0; font-size: 13px; }}
+  #budget .budget-grid {{ padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
+  .budget-legend {{ margin-left: 10px; font-size: var(--small-font-size); }}
   .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
   .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
@@ -3142,8 +3501,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
   .budget-card[hidden] {{ display: none; }}
   .budget-title {{ font-weight: 700; }}
-  .budget-key {{ font-weight: 400; color: #666; font-size: 12px; }}
-  .budget-summary {{ font-size: 12px; color: #555; margin: 2px 0 4px; }}
+  .budget-key {{ font-weight: 400; color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); }}
+  .budget-summary {{ font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 2px 0 4px; }}
   .budget-svg {{ width: 100%; height: auto; display: block; }}
   .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
   .budget-svg .axis {{ font-size: 10px; fill: #666; }}
@@ -3179,11 +3538,13 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
   <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="pdf-button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
   <div id="search-wrap">
     <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
     <span id="search-count"></span>
@@ -3247,6 +3608,7 @@ function refreshChart() {{
 }}
 </script>
 <div id="gantt_here"></div>
+{workload_section}
 <div id="changes-summary" hidden></div>
 {below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
@@ -3553,6 +3915,7 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   if (!task.text) return "";
   var fmt = gantt.date.date_to_str("%d %M %Y");
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
+  if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
   if (task.milestone) text += "<br/>Milestone: reached when all its work is done";
   if (task.external) {{
@@ -3612,6 +3975,8 @@ gantt.config.show_progress = true;
 // team members who are off in it. Only the team members that the Team member filter shows are marked.
 var holidayDays = new Set({holidays_json});
 var daysOff = {days_off_json};
+var WORKLOAD = {workload_json};  // {{member: [[start, end, kind, hours, days]]}}, the pieces of the workload bars
+var DAYS_OFF_BAR_FROM = {header_visuals["days_off_bar_from"]};  // the working days off that make a bar in the date header
 var HOLIDAY_ICON = {holiday_icon_json};  // the mark of a holiday in the date header, or "none"
 var offByDay = {{}};  // {{"YYYY-MM-DD": [{{member, run}}]}} for the days off of short absences
 var barLanes = 0;
@@ -3978,6 +4343,11 @@ function buildMemberFilter() {{
   }};
   bar.appendChild(clear);
 }}
+var showCritical = false;
+function toggleCritical() {{
+  showCritical = document.getElementById("show-critical").checked;
+  gantt.render();
+}}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
   var budgetBlock = document.getElementById("budget");
@@ -4115,6 +4485,19 @@ function changeRowClass(task) {{
 function joinClasses() {{
   return Array.prototype.filter.call(arguments, Boolean).join(" ");
 }}
+// True when a story under the epic or space is on the critical path
+function hasCriticalStory(task) {{
+  var found = false;
+  gantt.eachTask(function(child) {{ if (child.is_story && child.critical) found = true; }}, task.id);
+  return found;
+}}
+// True when the critical path is shown and the row is not on it: a story off the path, or an epic or
+// space without a story on it
+function isCriticalDim(task) {{
+  if (!showCritical) return false;
+  if (task.is_story) return !task.critical;
+  return (task.is_epic || task.is_space) && !hasCriticalStory(task);
+}}
 gantt.templates.task_class = function(start, end, task) {{
   // Red for ending after the due date wins over yellow for being behind the baseline
   var pastDueDate = !task.removed && task.progress < 1 && endsAfterDueDate(task);
@@ -4122,6 +4505,8 @@ gantt.templates.task_class = function(start, end, task) {{
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "") +
     (task.external ? " external-task" : "");
+  if (showCritical && task.is_story && task.critical) base += " critical";
+  if (isCriticalDim(task)) base += " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
 }};
@@ -4139,7 +4524,7 @@ gantt.templates.task_row_class = function(start, end, task) {{
 }};
 gantt.templates.grid_row_class = function(start, end, task) {{
   var base = joinClasses(epicRowClass(task), task.progress >= 1 ? "task-done-row" : "",
-    statusRowClass(task), changeRowClass(task), task.stripe_class || "");
+    statusRowClass(task), changeRowClass(task), task.stripe_class || "", isCriticalDim(task) ? "critical-dim-row" : "");
   if (!searchTerm) return base;
   if (searchMatchIds[task.id]) return (base + " search-match-row").trim();
   if (searchVisibleIds[task.id]) return base;
@@ -4328,8 +4713,110 @@ function drawDueMarkers() {{
   }});
 }}
 gantt.attachEvent("onDataRender", drawDueMarkers);
+// The bars of the workload section, on the timeline of the chart: the names column is as wide as the
+// grid and the bars as wide as the timeline, which they follow when it scrolls. Only the rows of the
+// selected team members are shown.
+// Time off of fewer than minDays working days is left out: the pieces on both sides of it join into
+// one bar, and a different kind of piece starts where the time off ended
+function joinOverTimeOff(pieces, minDays) {{
+  var joined = [];
+  pieces.forEach(function(piece) {{
+    if (piece[2] === "off" && piece[4] < minDays) return;
+    var last = joined[joined.length - 1];
+    if (last && last[2] === piece[2]) {{
+      last[1] = piece[1];
+      last[3] += piece[3];
+      return;
+    }}
+    if (last) last[1] = piece[0];
+    joined.push(piece.slice());
+  }});
+  return joined;
+}}
+function drawWorkload() {{
+  var section = document.getElementById("workload");
+  if (!section || !gantt.$task) return;
+  var names = document.getElementById("workload-names");
+  var view = document.getElementById("workload-timeline");
+  var canvas = document.getElementById("workload-canvas");
+  names.style.width = gantt.$grid.offsetWidth + "px";
+  view.style.width = gantt.$task.offsetWidth + "px";
+  canvas.innerHTML = "";
+  canvas.style.width = gantt.getScale().full_width + "px";
+  var rowHeight = 32;
+  var barHeight = Math.min(gantt.config.bar_height, rowHeight - 4);  // as the bars of the chart
+  // In a scale of days, all time off is grey, as the weekends and holidays in the chart. In the other
+  // scales, only time off long enough for a bar in the date header is.
+  var showTimeOff = gantt.getState().scale_unit === "day";
+  var parse = parseMoment;
+  var shortDay = gantt.date.date_to_str("%d %M");
+  var kindNames = {{ work: "work", off: "time off", available: "available" }};
+  var row = 0;
+  names.querySelectorAll(".workload-name").forEach(function(label) {{
+    var member = label.getAttribute("data-member");
+    label.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
+    if (label.hidden) return;
+    var top = row++ * rowHeight;
+    var line = document.createElement("div");
+    line.className = "workload-row";
+    line.style.top = top + "px";
+    line.style.height = rowHeight + "px";
+    canvas.appendChild(line);
+    // Work and available time are bars, as in the chart; time off is a grey background, as the weekends
+    var pieces = WORKLOAD[member] || [];
+    (showTimeOff ? pieces : joinOverTimeOff(pieces, DAYS_OFF_BAR_FROM)).forEach(function(piece) {{
+      var start = parse(piece[0]), end = parse(piece[1]);
+      var left = gantt.posFromDate(start);
+      var off = piece[2] === "off";
+      var bar = document.createElement("div");
+      bar.className = off ? "workload-off" : "workload-piece workload-" + (piece[2] === "available" ? "free" : "work");
+      bar.style.left = left + "px";
+      bar.style.width = Math.max(1, gantt.posFromDate(end) - left) + "px";
+      bar.style.top = (off ? top : top + (rowHeight - barHeight) / 2) + "px";
+      bar.style.height = (off ? rowHeight : barHeight) + "px";
+      var first = shortDay(start), last = shortDay(lastDayOf(end));
+      bar.title = member + ": " + kindNames[piece[2]] + ", " + (first === last ? first : first + " \u2013 " + last) +
+        ", " + Math.round(piece[3] * 10) / 10 + " h";
+      canvas.appendChild(bar);
+    }});
+  }});
+  canvas.style.height = row * rowHeight + "px";
+  var today = document.createElement("div");
+  today.className = "workload-today";
+  today.style.left = gantt.posFromDate(nowMoment) + "px";
+  canvas.appendChild(today);
+  scrollWorkload();
+}}
+function scrollWorkload() {{
+  var canvas = document.getElementById("workload-canvas");
+  if (canvas) canvas.style.transform = "translateX(" + -gantt.getScrollState().x + "px)";
+}}
+gantt.attachEvent("onGanttScroll", scrollWorkload);
+// Swiping left or right over the workload bars scrolls the timeline of the chart, and so the bars
+(function() {{
+  var view = document.getElementById("workload-timeline");
+  if (!view) return;
+  view.addEventListener("wheel", function(event) {{
+    var dx = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+    if (!dx) return;  // an up or down scroll scrolls the page
+    event.preventDefault();
+    gantt.scrollTo(gantt.getScrollState().x + dx, null);
+  }}, {{ passive: false }});
+  var touchX = null;
+  view.addEventListener("touchstart", function(event) {{ touchX = event.touches[0].clientX; }}, {{ passive: true }});
+  view.addEventListener("touchmove", function(event) {{
+    if (touchX === null) return;
+    var x = event.touches[0].clientX;
+    gantt.scrollTo(gantt.getScrollState().x + touchX - x, null);
+    touchX = x;
+  }}, {{ passive: true }});
+  view.addEventListener("touchend", function() {{ touchX = null; }});
+}})();
+window.addEventListener("resize", drawWorkload);
+gantt.attachEvent("onDataRender", drawWorkload);
 // Make the chart as tall as its shown rows, but no taller than the window.
 function fitHeight() {{
+  if (printState) return;  // while printing, the chart is as large as all its rows
   var content = gantt.config.scale_height + gantt.getVisibleTaskCount() * gantt.config.row_height +
     (gantt.config.scroll_size || 20) + 2;
   var height = Math.max(150, Math.min(content, window.innerHeight - 110)) + "px";
@@ -4340,10 +4827,65 @@ function fitHeight() {{
 }}
 gantt.attachEvent("onDataRender", fitHeight);
 window.addEventListener("resize", fitHeight);
+// Printing, also with Export PDF, puts the whole chart on one page: all shown rows and the whole
+// timeline at the current zoom level, with the sections below the chart. Afterwards the page is put back.
+var printState = null;  // the page before printing: {{height, title, x, y}}
+var PDF_MAX_SIDE = 19000;  // px; PDF readers may not open a page side above 200 inches
+var printPageStyle = document.createElement("style");
+document.head.appendChild(printPageStyle);
+function preparePrint() {{
+  if (printState) return;
+  var container = document.getElementById("gantt_here");
+  var scroll = gantt.getScrollState();
+  printState = {{ height: container.style.height, title: document.title, x: scroll.x, y: scroll.y }};
+  var level = gantt.ext.zoom.getLevels()[gantt.ext.zoom.getCurrentLevel()];
+  // The print dialog proposes the title as the file name
+  if (level) document.title = printState.title + " (" + level.name + " view)";
+  var root = document.documentElement;
+  root.classList.add("printing");
+  gantt.config.autosize = "xy";
+  gantt.render();
+  // The sections below the chart get its width, so the page lays out as it will be printed
+  document.body.style.width = container.offsetWidth + "px";
+  var margin = parseFloat(getComputedStyle(document.body).marginLeft) || 0;
+  var width = container.offsetWidth + 2 * margin;
+  var height = Math.max(root.scrollHeight, document.body.getBoundingClientRect().bottom + window.scrollY + margin);
+  var scale = Math.min(1, PDF_MAX_SIDE / width, PDF_MAX_SIDE / height);
+  if (scale < 1) root.style.zoom = scale;
+  printPageStyle.textContent = "@page {{ size: " + Math.ceil(width * scale) + "px " +
+    Math.ceil(height * scale) + "px; margin: 0; }}";
+}}
+function restoreAfterPrint() {{
+  if (!printState) return;
+  var state = printState;
+  printState = null;
+  printPageStyle.textContent = "";
+  document.documentElement.style.zoom = "";
+  document.documentElement.classList.remove("printing");
+  document.body.style.width = "";
+  document.title = state.title;
+  gantt.config.autosize = false;
+  var container = document.getElementById("gantt_here");
+  container.style.width = "";
+  container.style.height = state.height;
+  // Only a new layout brings back the scrollbars that the automatic size took away
+  gantt.resetLayout();
+  attachMouseRuler();
+  fitHeight();
+  gantt.scrollTo(state.x, state.y);
+}}
+window.addEventListener("beforeprint", preparePrint);
+window.addEventListener("afterprint", restoreAfterPrint);
+function exportPdf() {{
+  preparePrint();
+  window.print();
+}}
 gantt.init("gantt_here");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
-(function() {{
+// The mouse ruler: a vertical line under the mouse over the timeline. A new layout, as after printing,
+// has a new timeline, so this runs again then.
+function attachMouseRuler() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
   var taskArea = gantt.$task;
@@ -4358,7 +4900,8 @@ gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.
   taskArea.addEventListener("mouseleave", function() {{
     ruler.style.display = "none";
   }});
-}})();
+}}
+attachMouseRuler();
 // The info popup of a story or epic. It shows over a bar and over the title in the Story column, but not
 // over the text next to a bar or over a badge, which have their own tooltips. It is placed under the row
 // and follows the mouse along the row.
@@ -4766,6 +5309,26 @@ def run_gantt(config_path, history_dir=None, since=None):
             print(f"Excluded {len(excluded)} {'story' if len(excluded) == 1 else 'stories'}: "
                   f"{', '.join(excluded)}", file=sys.stderr)
 
+    # A done story of an earlier plan stays in the chart, even when the configuration no longer finds
+    # it, such as a bug of a sprint that has closed. All of them come from Jira in one search.
+    saved_snapshots = load_snapshots(history_dir) if history_dir else []
+    earlier_keys = [key for key in earlier_story_keys(saved_snapshots, story_data, date.today())
+                    if not is_excluded(key, config.exclude)]
+    if earlier_keys:
+        print(f"Checking {len(earlier_keys)} {'story' if len(earlier_keys) == 1 else 'stories'} "
+              f"of earlier plans...", file=sys.stderr)
+        earlier_issues = fetch_stories_by_keys(earlier_keys, warn_missing=False, start_date_field=start_date_field,
+                                               extra_fields=extra)
+        kept = 0
+        for key in earlier_keys:
+            issue = earlier_issues.get(key)
+            status = (issue or {}).get("fields", {}).get("status", {}).get("name", "")
+            if issue and config.statuses.get(status.lower(), 0) >= 1.0:
+                ordered_keys.append(key)
+                story_data[key] = issue
+                kept += 1
+        print(f"  Kept {kept} done {'story' if kept == 1 else 'stories'} of earlier plans", file=sys.stderr)
+
     # Fetch any dependency targets not already in the scheduled set
     dep_keys_needed = set()
     for deps in config.dependencies.values():
@@ -4941,7 +5504,7 @@ def run_gantt(config_path, history_dir=None, since=None):
     if history_dir:
         today = date.today()
         current = plan_snapshot(scheduled, config.statuses, today)
-        snapshots = [snap for snap in load_snapshots(history_dir) if snap["date"] != current["date"]]
+        snapshots = [snap for snap in saved_snapshots if snap["date"] != current["date"]]
         snapshots.append(current)
         if since:
             baseline = pick_baseline(snapshots, today, None if since == "last" else since)
@@ -5018,7 +5581,11 @@ def run_gantt(config_path, history_dir=None, since=None):
                      config.visuals, group_by_space=config.use_backlog_order and config.group_by_space,
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
                      now=now, show_age=config.show_age, columns=config.columns, budget=budget,
-                     budget_statuses=config.budget_statuses)
+                     budget_statuses=config.budget_statuses,
+                     workload=(workload_days(scheduled, config.team, config.workdays, now)
+                               if config.visuals["show_workload"] else None),
+                     workload_segments=(workload_segments(scheduled, config.team, now)
+                                        if config.visuals["show_workload"] else None))
 
 
 def run_velocity(config_path, weeks):
@@ -5026,14 +5593,13 @@ def run_velocity(config_path, weeks):
 
     The hours are the team hours from the configuration file, without days off and holidays.
     The points are those of stories assigned to a team member that moved to a done status.
-    A story with only an Original estimate counts as its hours divided by the configured velocity,
-    and a story without either as default_hours divided by that velocity.
+    A story with only an Original estimate counts as its hours divided by the configured velocity.
+    A story without either counts as its hours in default_hours divided by that velocity.
     """
     config = load_gantt_config(config_path)
     end = date.today() - timedelta(days=date.today().weekday())  # Monday of the current week
     start = end - timedelta(weeks=weeks)
 
-    assumed_points = config.default_hours / config.velocity
     print(f"Fetching the stories finished from {start} to {end - timedelta(days=1)}...", file=sys.stderr)
     week_starts = [start + timedelta(weeks=i) for i in range(weeks)]
     points = {w: 0.0 for w in week_starts}
@@ -5063,7 +5629,7 @@ def run_velocity(config_path, weeks):
             unpointed[week] += 1
             issue_type = (fields.get("issuetype") or {}).get("name") or "Story"
             unpointed_types[issue_type] = unpointed_types.get(issue_type, 0) + 1
-            story_points = assumed_points
+            story_points = default_hours_for(fields, config) / config.velocity
         else:
             pointed[week] += 1
         points[week] += story_points
@@ -5104,8 +5670,19 @@ def run_velocity(config_path, weeks):
         names = sorted(unpointed_types, key=lambda name: order.index(name.lower()) if name.lower() in order else len(order))
         counts = [f"{unpointed_types[name]} finished {issue_type_noun(name, unpointed_types[name])}" for name in names]
         listed = counts[0] if len(counts) == 1 else ", ".join(counts[:-1]) + " and " + counts[-1]
-        print(f"{listed} had no story points. Each counts as {assumed_points:.1f} points: "
-              f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
+        rules = []
+        for name in names:
+            hours = config.default_hours_by_type.get(name.lower())
+            if hours is not None:
+                rules.append(f"A {name} counts as {hours / config.velocity:.1f} points: its {hours:g} hours in default_hours "
+                             f"divided by velocity {config.velocity:g}.")
+        default = (f"{config.default_hours / config.velocity:.1f} points: "
+                   f"default_hours {config.default_hours:g} divided by velocity {config.velocity:g}.")
+        if not rules:
+            rules.append(f"Each counts as {default}")
+        elif any(name.lower() not in config.default_hours_by_type for name in names):
+            rules.append(f"The others count as {default}")
+        print(f"{listed} had no story points. {' '.join(rules)}")
 
 
 def run_export(fmt, config_path=None):

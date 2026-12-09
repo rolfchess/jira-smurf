@@ -32,7 +32,9 @@ Use the total—9.6 in this example—as `velocity` in `gantt.toml`. A longer re
 usually more stable than one unusually fast week.
 
 Stories without points count as `default_hours ÷ velocity` points. For example, 40 default hours and
-a velocity of 8 count as five points. A story without points but with an Original estimate in Jira
+a velocity of 8 count as five points. When `default_hours` gives hours per issue type, an issue
+counts as the hours of its type divided by the velocity, so `default_hours.Bug = 8` and a velocity
+of 8 count a bug as one point. A story without points but with an Original estimate in Jira
 counts as its estimated hours divided by the velocity instead, so 24 estimated hours and a velocity
 of 8 count as three points, and the output says how many stories counted that way.
 

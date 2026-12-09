@@ -37,15 +37,15 @@ JIRA_API_TOKEN=<write token> python3 import_hours.py Production-2026-12-04.xlsx 
 Copy `hours.example.toml` to `hours.toml` and adjust it.
 
 ```toml
-start_date = "2026-11-02"
+start_date = "2026-09-07"
 
 [budgets]
-"Treinkoppeling" = "GIVA3-194"
-"LASS" = "GIVA3-189"
+"Customer sign-up" = "SHOP-1"
+"Shopping cart" = "SHOP-2"
 ```
 
 - `[budgets]` maps the name of a Qics budget to an epic key. Rows of a budget that is not listed,
-  such as `Governance / Architecture`, are skipped and shown in the report.
+  such as `Project management`, are skipped and shown in the report.
 - `start_date` is the cut-off date. Rows dated before it are never imported. The default is
   `2026-11-02`: hours before that date were registered in Jira in another way, and importing them
   would count them twice.

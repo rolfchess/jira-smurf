@@ -44,7 +44,7 @@ The table below and `gantt.example.toml` show the other options.
 | -------------------------- | ---------------------------------------------------------------------------------------- |
 | `start_date`               | First planning day in `YYYY-MM-DD` format                                                |
 | `workdays`                 | Working days of a normal week; defaults to `["mon", "tue", "wed", "thu", "fri"]`         |
-| `default_hours`            | Estimate for a story, bug or task without points and without an Original estimate        |
+| `default_hours`            | Estimate for an issue without points and without an Original estimate; defaults to 40    |
 | `velocity`                 | Team hours per story point                                                               |
 | `estimate_source`          | `"points"` or `"hours"`: the estimate a story with both uses; defaults to `"points"`     |
 | `issue_types`              | Jira issue types that are planned and counted in the velocity; defaults to `["Story"]`   |
@@ -77,13 +77,37 @@ planner uses whichever estimate is available and falls back to `default_hours` w
 When both are set, `estimate_source` controls which one the planner uses. The default `"points"`
 uses story points. Set it to `"hours"` to use Jira’s Original estimate.
 
+A number in `default_hours`, such as `default_hours = 40`, is the estimate of every issue type. An
+issue of another type is often much smaller than a story, however, so `default_hours` can also give
+the hours per Jira issue type. Write one line per type, and `default` for the types you do not list:
+
+```toml
+default_hours.default = 40
+default_hours.Bug = 8
+default_hours."Investigate potential issue" = 4
+```
+
+Without `default`, the types you do not list use 40 hours. Put quotes around a type name with
+spaces. The names and `default` match whatever their capitals. With only a few types, one line works
+too: `default_hours = {default = 40, "Bug" = 8}`. Such a table must fit on one line in TOML, and you
+cannot write `default_hours = 40` together with lines such as `default_hours.Bug = 8`, because TOML
+does not allow a setting to be both a number and a table. A type in `default_hours` must also be in
+`issue_types`, because the plan only fetches those types from epics and sprints; a run warns when
+one is missing.
+
+You can also write the hours per type as a `[default_hours]` section, but then it must come after
+all the settings at the top of the file. TOML puts every line after a `[section]` line into that
+section, so a setting such as `holidays` below it would become an issue type. The tool stops with an
+error that names the setting when that happens, for this and every other section.
+
 `issue_types` lists the Jira issue types that the plan takes from epics and sprints, and that the
 `velocity` command counts. The default is `["Story"]`, because bugs are normally part of the
 overhead: the time a team spends on them is in the hours that `velocity` measures, so the plan
 already allows for it. Add `"Bug"` or `"Task"` when the team estimates that work and wants to see it
 in the plan, such as `issue_types = ["Story", "Bug", "Task"]`. Measure the velocity again after the
 change, because those issues then count as planned work and no longer as overhead. Bugs and tasks
-use the same estimate rules as stories. An issue listed under `[stories]` is always planned,
+use the same estimate rules as stories, except that an issue without an estimate uses the hours of
+its type when `default_hours` lists the type. An issue listed under `[stories]` is always planned,
 whatever its type, so a bug listed there while `"Bug"` is not in `issue_types` is planned on top of
 the overhead that the velocity already includes.
 
@@ -148,12 +172,17 @@ past_due_color = "#d62728"
 behind_baseline_blink = true
 behind_baseline_color = "#f2c200"
 search_color = "#9c27b0"
+critical_path_color = "#1a1a1a"
 days_off_bar_from = 5
 holiday_icon = "flag"
 enable_vacation_banners = true
 moved_rounding = 1
 show_trend = true
 show_budget = true
+show_workload = true
+workload_work_color = "#59a14f"
+workload_off_color = "#f0f0f0"
+workload_available_color = "#e15759"
 ```
 
 `[status_colors]` gives the rows of a status a background color, both in the Gantt chart and in the
@@ -163,9 +192,11 @@ All `[visuals]` settings are optional. `past_due_blink` and `past_due_color` set
 story or epic that ends after its due date: blinking and red by default. `behind_baseline_blink` and
 `behind_baseline_color` set the outline of a story that should have finished by now in the compared
 plan: still and yellow by default. `search_color` is the color of the search box while it has text,
-and of the frame around the rows it finds: violet by default. `days_off_bar_from` is the number of
+and of the frame around the rows it finds: violet by default. `critical_path_color` is the color of the
+outline of the stories on the critical path: near black by default. `days_off_bar_from` is the number of
 working days off in a row from which an absence is one bar in the date header, instead of a mark on
-each day: 5 by default. With 1, every day off is a bar. `holiday_icon` sets the red mark on each
+each day: 5 by default. With 1, every day off is a bar. In the month and quarter views, time off
+of that many working days or more also stays grey in the workload section. `holiday_icon` sets the red mark on each
 holiday in the date header: `"flag"`, the default, `"star"`, `"calendar"` for a small calendar page,
 `"dot"`, `"text"` for the letters HOL, or `"none"` for no mark. Holidays stay grey in the chart
 either way. With `enable_vacation_banners = false`, the date header shows no marks or bars for days
@@ -173,7 +204,12 @@ off; the planning still uses the days off. The date header takes up less vertica
 no markers to display. `moved_rounding` is the step in working days to which the Moved column
 rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
-chart on or off: both are `true` by default.
+chart on or off: both are `true` by default. `show_workload = false` leaves out the
+[workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+`workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
+work, time off and available parts of its bars: by default the green and red of the bars in the
+chart, and grey. The grey of time off
+is that of the weekends in the chart.
 
 ## Columns
 
