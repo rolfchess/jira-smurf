@@ -32,6 +32,22 @@ Jira rank only, without a header row per space.
 A dependency must finish before the dependent story starts. Dependencies can come from `depends_on`
 or from Jira link types listed in `dependency_links`. Links to work outside the plan are ignored.
 
+## External work
+
+An issue with a value in `processing_time_field` is
+[external work](configuration.md#groups-and-external-work), in an epic, a group or a sprint. It is
+planned in weekdays, Monday to Friday, not in hours of the team. It never starts in a weekend:
+
+- an open item starts when the work it waits for is done, at the earliest now and on the Start date of
+  the item or of its epic or group, and ends its processing time later;
+- a started item runs from the day it reached `work_starts_at` (or a status above 0%). While it is
+  open, it does not end before now, so the work that waits for it moves along;
+- a done item is placed on the days of its status history, as a done story is.
+
+An external item is never given to a team member, also when it has a Jira assignee. Its bar has a
+dashed outline and the Remaining column shows its days left, such as `14d`. Its tooltip shows only its
+own Start date from Jira.
+
 ## Assignment
 
 - A story with a Jira assignee stays with that person.
