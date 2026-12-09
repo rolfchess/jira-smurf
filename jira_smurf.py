@@ -405,6 +405,13 @@ def load_gantt_config(path="gantt.toml"):
         avail["own_days_off"] = days_off  # without the holidays, for the marks in the date header
         avail["days_off"] = days_off | holidays
         avail["in_team"] = parse_periods(name, avail.get("in_team"), path)
+        # An optional velocity of this member, in hours per story point, in place of the team velocity
+        member_velocity = avail.get("velocity")
+        if member_velocity is not None and (isinstance(member_velocity, bool)
+                                            or not isinstance(member_velocity, (int, float)) or member_velocity <= 0):
+            print(f"Error: 'velocity' for team member '{name}' must be a number > 0, got {member_velocity!r}",
+                  file=sys.stderr)
+            sys.exit(1)
         if auto_assign and not has_working_hours(avail):
             print(f"Error: team member '{name}' has no working hours configured. "
                   f"Add hours or set auto_assign = false", file=sys.stderr)
@@ -1495,12 +1502,13 @@ def pick_member(member_states, team, earliest, hours):
 
     member_states has the first free moment of each member. A member who can finish the work wins
     over a member who leaves the team before it is done. If nobody can finish it, the member with
-    the fewest hours left wins.
+    the fewest hours left wins. hours is a number, or a function that gives the hours of a member's name,
+    for members with their own velocity.
     """
     plans = {}
     for name, free_from in member_states.items():
         if team[name].get("auto_assign", True):
-            plan = plan_work(max(free_from, earliest), team[name], hours)
+            plan = plan_work(max(free_from, earliest), team[name], hours(name) if callable(hours) else hours)
             if plan is not None:
                 plans[name] = plan
     if not plans:
@@ -1629,29 +1637,41 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
 
         sp = get_story_points_numeric(issue["fields"])
         estimate = estimate_hours(issue["fields"], config.velocity, config.estimate_source)
-        total_hours = estimate if estimate is not None else config.default_hours
-        progress, from_time_spent = story_progress(issue["fields"], total_hours, config)
 
-        # Scale down remaining hours by progress (done stories keep full estimate)
-        hours = total_hours if progress >= 1.0 else total_hours * (1.0 - progress)
+        def work_for(member_name):
+            """Return (total hours, hours left, progress, progress from time spent) for this member.
 
-        # A story that started in the implementation status has already used part of its estimate.
-        # It has what is left of the estimate after the hours worked in that status or a later one,
-        # or what its status says is left if that is less. Over the estimate, only its status says
-        # what is left. The days it was parked in an earlier status don't count as worked.
-        # The hours worked are counted on the week of the Jira assignee, or a standard week.
-        # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
-        if progress < 1.0 and issue.get("_implementation_date"):
-            worked_week = team.get(assignee_name, standard_week)
-            stretches = issue.get("_implementation_stretches", [])
-            worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else now.date(),
-                                      worked_week)
-                         for start, end in stretches)
-            if any(not end for _, end in stretches):
-                # A story still in the implementation status has also used the part of today before now
-                worked += hours_on(now.date(), worked_week) * ((now - day_start(now.date())) / timedelta(days=1))
-            if total_hours - worked > 0 and not from_time_spent:
-                hours = min(hours, total_hours - worked)
+            Story points count at the velocity of the member, or the team velocity when the member has none.
+            """
+            velocity = team.get(member_name, {}).get("velocity") or config.velocity
+            member_estimate = estimate_hours(issue["fields"], velocity, config.estimate_source)
+            total = member_estimate if member_estimate is not None else config.default_hours
+            done, from_spent = story_progress(issue["fields"], total, config)
+
+            # Scale down remaining hours by progress (done stories keep full estimate)
+            left = total if done >= 1.0 else total * (1.0 - done)
+
+            # A story that started in the implementation status has already used part of its estimate.
+            # It has what is left of the estimate after the hours worked in that status or a later one,
+            # or what its status says is left if that is less. Over the estimate, only its status says
+            # what is left. The days it was parked in an earlier status don't count as worked.
+            # The hours worked are counted on the week of the Jira assignee, or a standard week.
+            # Hours logged in Jira replace this count, so it is skipped when the progress comes from them.
+            if done < 1.0 and issue.get("_implementation_date"):
+                worked_week = team.get(assignee_name, standard_week)
+                stretches = issue.get("_implementation_stretches", [])
+                worked = sum(hours_worked(date.fromisoformat(start), date.fromisoformat(end) if end else now.date(),
+                                          worked_week)
+                             for start, end in stretches)
+                if any(not end for _, end in stretches):
+                    # A story still in the implementation status has also used the part of today before now
+                    worked += hours_on(now.date(), worked_week) * ((now - day_start(now.date())) / timedelta(days=1))
+                if total - worked > 0 and not from_spent:
+                    left = min(left, total - worked)
+            return total, left, done, from_spent
+
+        # The Jira assignee's velocity, until the story goes to another member
+        total_hours, hours, progress, from_time_spent = work_for(assignee_name)
 
         member = None
         auto_assigned = False
@@ -1698,7 +1718,9 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
                         print(f"Warning: assignee '{assignee_name}' for {story_key} has no working hours left "
                               f"in the plan, {action}", file=sys.stderr)
                     if config.auto_assign:
-                        member, plan = pick_member(member_states, team, earliest, hours)
+                        # Each member is planned with the hours of the story at their own velocity
+                        member, plan = pick_member(member_states, team, earliest, lambda name: work_for(name)[1])
+                        total_hours, hours, progress, from_time_spent = work_for(member)
                         auto_assigned = True
                     else:
                         member = "Unassigned"

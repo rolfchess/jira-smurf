@@ -103,6 +103,7 @@ fri = 6
 days_off = ["2026-02-16", "2026-07-20 to 2026-08-07"]
 in_team = ["to 2026-06-30", "2026-09-01 to"]
 auto_assign = false
+velocity = 6.0
 ```
 
 - `days_off` accepts dates or inclusive date ranges. The chart marks them in its date header, on the
@@ -111,6 +112,11 @@ auto_assign = false
   has no date limit.
 - Member-level `auto_assign = false` prevents automatic assignment to that person. It has no effect
   when top-level `auto_assign` is false.
+- Member-level `velocity` is the hours per story point of that person when it differs from the team
+  `velocity`. The stories of that member, and the stories that auto-assign considers giving to them,
+  count their points at this velocity. Without it, the member uses the team `velocity`. The Original
+  estimate in hours and `default_hours` do not change, and the budget charts and the `velocity`
+  command use the team `velocity`.
 
 ## Statuses, colors, and visuals
 
