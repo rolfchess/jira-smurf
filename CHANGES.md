@@ -12,6 +12,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - External work: an issue with a value in `processing_time_field` takes that many weekdays,
   Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
   outline, and it is left out of the velocity and the budget charts. Blocks links set the order.
+- A team member can have their own `velocity` in `[team."Name"]`, in hours per story point. Their
+  stories, and the stories auto-assign considers for them, count points at that velocity.
 
 ## Week of 2026-11-30
 

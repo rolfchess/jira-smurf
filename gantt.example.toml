@@ -54,6 +54,7 @@ holidays = [
 # In days_off, use YYYY-MM-DD or an inclusive "YYYY-MM-DD to YYYY-MM-DD" range.
 # In in_team, list membership periods. Leave either date open when needed: "2026-09-01 to" or
 # "to 2026-06-30". Without in_team, the member is always part of the team.
+# Add velocity to a member whose hours per story point differ from the team velocity.
 [team."Alice Baker"]
 mon = 8
 tue = 8
@@ -69,6 +70,7 @@ wed = 0
 thu = 8
 fri = 8
 in_team = ["to 2026-06-30", "2026-09-01 to"]   # away for the summer
+velocity = 10.0                                 # hours per story point of Bob, instead of the team velocity
 
 [team."Carol Dixon"]
 mon = 4
