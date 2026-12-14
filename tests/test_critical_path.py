@@ -141,10 +141,10 @@ class CriticalPageTest(unittest.TestCase):
         page = render(schedule(("A-1", "Alice", 8), toml=TOML.replace("2027-01-04", "2027-01-11")))
         self.assertIn('"starts at the plan start"', page)
 
-    def test_only_stories_get_the_critical_classes(self):
+    def test_stories_and_their_epics_get_the_critical_classes(self):
         page = render(schedule(("A-1", "Alice", 8)))
         self.assertIn('"is_story": true', page)
-        self.assertIn("showCritical && task.is_story", page)
+        self.assertIn("showCritical && (task.is_story ? task.critical : task.is_epic && hasCriticalStory(task))", page)
         self.assertIn(".gantt_task_line.critical-dim.search-dim { opacity: 0.15; }", page)
 
 

@@ -135,7 +135,7 @@ class EstimateTest(unittest.TestCase):
         epic = {"key": "E-1", "name": "Epic", "status": "In Development", "original_estimate": None}
         stories = [{"key": "A", "fields": {"created": "2026-11-02T10:00:00.000+0100", "status": {"name": "To Do"},
                                            "timeoriginalestimate": 20 * 3600}}]
-        result = js.budget_series(epic, stories, {}, {date(2026, 11, 2): 5}, 8, date(2026, 11, 4))
+        result = js.budget_series(epic, stories, {}, {date(2026, 11, 2): 5}, 8, date(2026, 11, 11))
         self.assertEqual(result["eac"], [25])
         self.assertEqual(result["unestimated"], [])
 

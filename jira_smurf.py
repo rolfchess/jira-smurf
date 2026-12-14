@@ -1942,8 +1942,9 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today, esti
     epic is an entry of fetch_epics and stories are the Jira issues of the epic. done_days is
     {story key: day it became done}, with the day of creation for a done story without a day.
     worklog_hours is {Monday: hours} from fetch_epic_worklog_hours, and velocity the hours per story point.
-    The weeks run by Monday from the first week with booked hours up to the week of today, so an epic
-    without booked hours has no weeks and no chart. spent is the
+    The weeks run by Monday from the first week with booked hours up to the week before today, as the
+    hours of the current week are imported only after it ends. An epic without booked hours before this
+    week has no weeks and no chart. spent is the
     cumulative worklog hours. The ETC of a week is the estimate in hours of the stories that exist and
     are not done at the end of that week, from estimate_hours, and eac is spent plus ETC, or None before
     the first week with an estimated story. unestimated lists the open stories without an estimate, which
@@ -1958,12 +1959,13 @@ def budget_series(epic, stories, done_days, worklog_hours, velocity, today, esti
     result = {"key": epic["key"], "name": epic["name"], "status": epic["status"],
               "baseline": epic["original_estimate"], "weeks": [], "spent": [], "eac": [],
               "unestimated": unestimated}
-    booked = [week for week, hours in worklog_hours.items() if hours > 0]
+    last_week = monday(today) - timedelta(days=7)
+    booked = [week for week, hours in worklog_hours.items() if hours > 0 and week <= last_week]
     if not booked:
         return result
     weeks = []
     week = min(booked)
-    while week <= monday(today):
+    while week <= last_week:
         weeks.append(week)
         week += timedelta(days=7)
 
@@ -4229,7 +4231,8 @@ gantt.templates.task_class = function(start, end, task) {{
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
-  if (showCritical && task.is_story && task.critical) base += " critical";
+  // A story on the critical path is outlined, and so is the epic it belongs to
+  if (showCritical && (task.is_story ? task.critical : task.is_epic && hasCriticalStory(task))) base += " critical";
   if (isCriticalDim(task)) base += " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";
