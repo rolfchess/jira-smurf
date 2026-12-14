@@ -530,8 +530,11 @@ def load_gantt_config(path="gantt.toml"):
     planned_types = {name.strip().lower() for name in issue_types}
     for name in default_hours_raw if isinstance(default_hours_raw, dict) else ():
         if name.lower() != "default" and name.lower() not in planned_types:
-            print(f"Warning: issue type {name!r} of 'default_hours' is not in 'issue_types', so only "
-                  f"issues of that type listed under [stories] use its hours", file=sys.stderr)
+            print(f"Warning: {path} gives default_hours for the issue type \"{name}\", but issue_types = "
+                  f"{json.dumps(issue_types, ensure_ascii=False)} does not list that type. The chart only takes the "
+                  f"types in issue_types from epics and sprints, so these hours are only used for issues of this "
+                  f"type under [stories]. Add \"{name}\" to issue_types to plan these issues, check that the "
+                  f"type name is spelled as in Jira, or remove the line from default_hours.", file=sys.stderr)
     dependency_links = raw.get("dependency_links", ["Blocks"])
     if not isinstance(dependency_links, list) or not all(isinstance(name, str) for name in dependency_links):
         print(f"Error: 'dependency_links' must be a list of Jira link type names, got {dependency_links!r}",
@@ -2959,6 +2962,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   body {{ font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
     color: var(--dhx-gantt-container-color); margin: 20px; }}
   h2, h3 {{ font-weight: var(--dhx-gantt-heading-font-weight); }}
+  /* The link to the project is on the title line, at the right, so the header does not grow */
+  .page-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }}
+  .powered-by {{ font-size: var(--small-font-size); font-weight: var(--dhx-gantt-regular-font-weight);
+    color: var(--dhx-gantt-scale-color); text-decoration: none; white-space: nowrap; }}
+  .powered-by:hover {{ text-decoration: underline; }}
   h3 {{ font-size: var(--dhx-gantt-heading-font-size); }}
   button, input, select {{ font-family: inherit; }}
   /* Keep bar colours and row backgrounds when printing / saving as PDF */
@@ -2968,14 +2976,14 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   }}
   /* While printing, and while the page size for printing is measured: the controls do nothing on
      paper. The name buttons stay, to show which members are selected. */
-  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler,
+  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler, .printing #workload-ruler,
   .printing .tree-buttons {{ display: none !important; }}
   #gantt_here {{ width: 100%; height: calc(100vh - 150px); }}
   .gantt_task_line.task-done {{ opacity: 0.45; filter: grayscale(60%); }}
   .gantt_task_line.task-done .gantt_task_content {{ text-decoration: line-through; }}
   .gantt_row.task-done-row {{ color: #999; }}
   .gantt_task_line .gantt_task_progress {{ background: rgba(0, 0, 0, 0.3); }}
-  #mouse-ruler {{ position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }}
+  #mouse-ruler, #workload-ruler {{ position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }}
   .weekend {{ background: #f0f0f0; }}
   .today-marker .gantt_marker_content {{ background: #e33; color: #fff; font-size: 11px; padding: 2px 6px; }}
   .today-marker {{ background: #e33; }}
@@ -3259,7 +3267,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 </style>
 </head>
 <body>
-<h2>Gantt Chart — {date.today()}</h2>
+<h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
 <div id="toolbar">
   <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
   <div class="zoom-buttons">
@@ -3937,8 +3945,12 @@ function makeLabelRoom(onlyGrow) {{
 var chosenZoom = null;  // the level picked with a zoom button, or null to fit the chart to the shown stories
 function chooseZoom(level) {{
   chosenZoom = level;
-  if (level) setZoom(level);
-  else zoomToFit();
+  if (!level) return zoomToFit();
+  // Keep the date at the left edge of the view, so the shown work stays in sight. dhtmlx keeps the
+  // date in the middle, which after zooming in from a long view can be far past the work.
+  var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
+  setZoom(level);
+  gantt.scrollTo(gantt.posFromDate(leftDate), null);
 }}
 var hideDone = false;
 var selectedMembers = {{}};  // {{assignee: true}} for the team members whose stories are shown; empty shows all
@@ -4597,23 +4609,48 @@ function exportPdf() {{
 gantt.init("gantt_here");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
-// The mouse ruler: a vertical line under the mouse over the timeline. A new layout, as after printing,
-// has a new timeline, so this runs again then.
+// The mouse ruler: a vertical line under the mouse over the timeline, and at the same date over the
+// workload bars. The mouse over either of them moves both lines. A new layout, as after printing, has a
+// new timeline, so this runs again then.
 function attachMouseRuler() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
   var taskArea = gantt.$task;
   taskArea.style.position = "relative";
   taskArea.appendChild(ruler);
-  taskArea.addEventListener("mousemove", function(e) {{
-    var rect = taskArea.getBoundingClientRect();
-    // The ruler scrolls with the timeline, so its position counts from the start of the timeline, not the visible edge
-    ruler.style.left = (e.clientX - rect.left + taskArea.scrollLeft) + "px";
+  var view = document.getElementById("workload-timeline");
+  var workloadRuler = document.getElementById("workload-ruler");
+  if (view && !workloadRuler) {{
+    workloadRuler = document.createElement("div");
+    workloadRuler.id = "workload-ruler";
+    view.appendChild(workloadRuler);
+  }}
+  // x counts from the start of the whole timeline, not from its visible edge
+  function showAt(x) {{
+    var scrollX = gantt.getScrollState().x;
+    // The ruler of the chart scrolls with the timeline
+    ruler.style.left = (x - scrollX + taskArea.scrollLeft) + "px";
     ruler.style.display = "block";
-  }});
-  taskArea.addEventListener("mouseleave", function() {{
+    if (workloadRuler) {{
+      workloadRuler.style.left = (x - scrollX) + "px";
+      workloadRuler.style.display = "block";
+    }}
+  }}
+  function hide() {{
     ruler.style.display = "none";
+    if (workloadRuler) workloadRuler.style.display = "none";
+  }}
+  taskArea.addEventListener("mousemove", function(e) {{
+    showAt(e.clientX - taskArea.getBoundingClientRect().left + gantt.getScrollState().x);
   }});
+  taskArea.addEventListener("mouseleave", hide);
+  if (view && !view.dataset.ruler) {{
+    view.dataset.ruler = "1";  // the workload timeline stays after a new layout, so it gets its handlers once
+    view.addEventListener("mousemove", function(e) {{
+      showAt(e.clientX - view.getBoundingClientRect().left + gantt.getScrollState().x);
+    }});
+    view.addEventListener("mouseleave", hide);
+  }}
 }}
 attachMouseRuler();
 // The info popup of a story or epic. It shows over a bar and over the title in the Story column, but not

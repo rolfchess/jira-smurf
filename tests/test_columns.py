@@ -121,7 +121,7 @@ class EstimateTest(unittest.TestCase):
 
     def test_default_hours_of_a_type_that_is_not_planned_warns(self):
         _, err = load(extra='default_hours."Investigate porential issue" = 8')
-        self.assertIn("'Investigate porential issue' of 'default_hours' is not in 'issue_types'", err)
+        self.assertIn('default_hours for the issue type "Investigate porential issue", but issue_types = ["Story"]', err)
 
     def test_top_level_setting_inside_a_section_is_an_error(self):
         err = io.StringIO()
