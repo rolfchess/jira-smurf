@@ -4231,7 +4231,8 @@ gantt.templates.task_class = function(start, end, task) {{
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
     (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
-  if (showCritical && task.is_story && task.critical) base += " critical";
+  // A story on the critical path is outlined, and so is the epic it belongs to
+  if (showCritical && (task.is_story ? task.critical : task.is_epic && hasCriticalStory(task))) base += " critical";
   if (isCriticalDim(task)) base += " critical-dim";
   if (!searchTerm || searchVisibleIds[task.id]) return base;
   return base + " search-dim";

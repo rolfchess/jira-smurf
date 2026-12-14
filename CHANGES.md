@@ -6,6 +6,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- With **Critical path** checked, the epics of the stories on the critical path have the same
+  outline as those stories.
 - The **Budget per epic** charts end with the week before the current one. The hours of a week are
   imported after it ends, so the current week showed Spent as a flat line.
 

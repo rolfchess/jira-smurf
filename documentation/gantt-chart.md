@@ -65,8 +65,8 @@ downloaded.
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
 
-Check **Critical path** to outline the stories that set the end of the plan and fade all other
-stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
+Check **Critical path** to outline the stories that set the end of the plan, and the epics they
+belong to, and fade all other stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
 rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
 it does, with or without the check. The color of the outline is `critical_path_color` in
 `[visuals]`.
