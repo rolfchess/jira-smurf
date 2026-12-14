@@ -10,6 +10,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- A zoom button keeps the date at the left edge of the chart in place. Before, the date in the middle
+  stayed, so zooming in from Quarter could show an empty part of the timeline far after the work.
 - The warning for an issue type in `default_hours` that is not in `issue_types` shows the current
   `issue_types` and says how to fix it.
 - The vertical line under the mouse also shows over the **Workload per developer** bars, at the same

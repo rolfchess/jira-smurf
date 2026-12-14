@@ -12,11 +12,12 @@ earlier plans stay in the chart, as [plan history](history.md) explains.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
-Select Day, Week, Month or Quarter to set the chart scale. Filtering then keeps that scale and the
-dates in view. Scroll to see work outside the visible dates. Before you select a scale, or after you
-select Fit All, filtering fits the chart to the visible stories. In every scale, the timeline has
-300 pixels of room after the last bar, so you can read the text next to it, and Fit All keeps that
-room in view.
+Select Day, Week, Month or Quarter to set the chart scale. The date at the left edge of the view
+stays at the left edge, so the work you were looking at stays in sight. Filtering then keeps that
+scale and the dates in view. Scroll to see work outside the visible dates. Before you select a
+scale, or after you select Fit All, filtering fits the chart to the visible stories. In every scale,
+the timeline has 300 pixels of room after the last bar, so you can read the text next to it, and Fit
+All keeps that room in view.
 
 The row under the mouse is darker across the whole chart, and a thin vertical line follows the mouse
 over the timeline, so you can read off the date. The same line shows at that date over the workload

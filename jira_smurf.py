@@ -3945,8 +3945,12 @@ function makeLabelRoom(onlyGrow) {{
 var chosenZoom = null;  // the level picked with a zoom button, or null to fit the chart to the shown stories
 function chooseZoom(level) {{
   chosenZoom = level;
-  if (level) setZoom(level);
-  else zoomToFit();
+  if (!level) return zoomToFit();
+  // Keep the date at the left edge of the view, so the shown work stays in sight. dhtmlx keeps the
+  // date in the middle, which after zooming in from a long view can be far past the work.
+  var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
+  setZoom(level);
+  gantt.scrollTo(gantt.posFromDate(leftDate), null);
 }}
 var hideDone = false;
 var selectedMembers = {{}};  // {{assignee: true}} for the team members whose stories are shown; empty shows all
