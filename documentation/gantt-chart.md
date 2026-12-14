@@ -3,6 +3,9 @@
 Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html) to try these
 controls with sample Jira data.
 
+The title line of the chart ends with a **powered by jira-smurf** link to this project, so someone who
+receives the chart as a file can find where it comes from.
+
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
 earlier plans stay in the chart, as [plan history](history.md) explains.

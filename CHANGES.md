@@ -4,6 +4,10 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ## Week of 2026-12-14
 
+### Added
+
+- The title line of the Gantt chart has a **powered by jira-smurf** link to the project on GitHub.
+
 ### Changed
 
 - The vertical line under the mouse also shows over the **Workload per developer** bars, at the same

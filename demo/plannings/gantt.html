@@ -10,6 +10,11 @@
   body { font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
     color: var(--dhx-gantt-container-color); margin: 20px; }
   h2, h3 { font-weight: var(--dhx-gantt-heading-font-weight); }
+  /* The link to the project is on the title line, at the right, so the header does not grow */
+  .page-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .powered-by { font-size: var(--small-font-size); font-weight: var(--dhx-gantt-regular-font-weight);
+    color: var(--dhx-gantt-scale-color); text-decoration: none; white-space: nowrap; }
+  .powered-by:hover { text-decoration: underline; }
   h3 { font-size: var(--dhx-gantt-heading-font-size); }
   button, input, select { font-family: inherit; }
   /* Keep bar colours and row backgrounds when printing / saving as PDF */
@@ -318,7 +323,7 @@
 </style>
 </head>
 <body>
-<h2>Gantt Chart — 2026-11-13</h2>
+<h2 class="page-title"><span>Gantt Chart — 2026-11-13</span><a class="powered-by" href="https://github.com/rolfchess/jira-smurf" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
 <div id="toolbar">
   <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
   <div class="zoom-buttons">
