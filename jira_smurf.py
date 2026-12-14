@@ -3267,7 +3267,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 </style>
 </head>
 <body>
-<h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by" href="https://github.com/rolfchess/jira-smurf" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
+<h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
 <div id="toolbar">
   <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
   <div class="zoom-buttons">

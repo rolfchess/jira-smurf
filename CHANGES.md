@@ -6,7 +6,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
-- The title line of the Gantt chart has a **powered by jira-smurf** link to the project on GitHub.
+- The title line of the Gantt chart has a **powered by jira-smurf** link to the website of the project.
 
 ### Changed
 
