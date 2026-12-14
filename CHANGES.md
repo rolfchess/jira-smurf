@@ -6,6 +6,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- The vertical line under the mouse also shows over the **Workload per developer** bars, at the same
+  date. Moving the mouse over the workload bars moves the line in the chart too.
 - With **Critical path** checked, the epics of the stories on the critical path have the same
   outline as those stories.
 - The **Budget per epic** charts end with the week before the current one. The hours of a week are

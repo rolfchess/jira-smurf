@@ -2968,14 +2968,14 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   }}
   /* While printing, and while the page size for printing is measured: the controls do nothing on
      paper. The name buttons stay, to show which members are selected. */
-  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler,
+  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler, .printing #workload-ruler,
   .printing .tree-buttons {{ display: none !important; }}
   #gantt_here {{ width: 100%; height: calc(100vh - 150px); }}
   .gantt_task_line.task-done {{ opacity: 0.45; filter: grayscale(60%); }}
   .gantt_task_line.task-done .gantt_task_content {{ text-decoration: line-through; }}
   .gantt_row.task-done-row {{ color: #999; }}
   .gantt_task_line .gantt_task_progress {{ background: rgba(0, 0, 0, 0.3); }}
-  #mouse-ruler {{ position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }}
+  #mouse-ruler, #workload-ruler {{ position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }}
   .weekend {{ background: #f0f0f0; }}
   .today-marker .gantt_marker_content {{ background: #e33; color: #fff; font-size: 11px; padding: 2px 6px; }}
   .today-marker {{ background: #e33; }}
@@ -4597,23 +4597,48 @@ function exportPdf() {{
 gantt.init("gantt_here");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
-// The mouse ruler: a vertical line under the mouse over the timeline. A new layout, as after printing,
-// has a new timeline, so this runs again then.
+// The mouse ruler: a vertical line under the mouse over the timeline, and at the same date over the
+// workload bars. The mouse over either of them moves both lines. A new layout, as after printing, has a
+// new timeline, so this runs again then.
 function attachMouseRuler() {{
   var ruler = document.createElement("div");
   ruler.id = "mouse-ruler";
   var taskArea = gantt.$task;
   taskArea.style.position = "relative";
   taskArea.appendChild(ruler);
-  taskArea.addEventListener("mousemove", function(e) {{
-    var rect = taskArea.getBoundingClientRect();
-    // The ruler scrolls with the timeline, so its position counts from the start of the timeline, not the visible edge
-    ruler.style.left = (e.clientX - rect.left + taskArea.scrollLeft) + "px";
+  var view = document.getElementById("workload-timeline");
+  var workloadRuler = document.getElementById("workload-ruler");
+  if (view && !workloadRuler) {{
+    workloadRuler = document.createElement("div");
+    workloadRuler.id = "workload-ruler";
+    view.appendChild(workloadRuler);
+  }}
+  // x counts from the start of the whole timeline, not from its visible edge
+  function showAt(x) {{
+    var scrollX = gantt.getScrollState().x;
+    // The ruler of the chart scrolls with the timeline
+    ruler.style.left = (x - scrollX + taskArea.scrollLeft) + "px";
     ruler.style.display = "block";
-  }});
-  taskArea.addEventListener("mouseleave", function() {{
+    if (workloadRuler) {{
+      workloadRuler.style.left = (x - scrollX) + "px";
+      workloadRuler.style.display = "block";
+    }}
+  }}
+  function hide() {{
     ruler.style.display = "none";
+    if (workloadRuler) workloadRuler.style.display = "none";
+  }}
+  taskArea.addEventListener("mousemove", function(e) {{
+    showAt(e.clientX - taskArea.getBoundingClientRect().left + gantt.getScrollState().x);
   }});
+  taskArea.addEventListener("mouseleave", hide);
+  if (view && !view.dataset.ruler) {{
+    view.dataset.ruler = "1";  // the workload timeline stays after a new layout, so it gets its handlers once
+    view.addEventListener("mousemove", function(e) {{
+      showAt(e.clientX - view.getBoundingClientRect().left + gantt.getScrollState().x);
+    }});
+    view.addEventListener("mouseleave", hide);
+  }}
 }}
 attachMouseRuler();
 // The info popup of a story or epic. It shows over a bar and over the title in the Story column, but not
