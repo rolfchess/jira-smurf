@@ -530,8 +530,11 @@ def load_gantt_config(path="gantt.toml"):
     planned_types = {name.strip().lower() for name in issue_types}
     for name in default_hours_raw if isinstance(default_hours_raw, dict) else ():
         if name.lower() != "default" and name.lower() not in planned_types:
-            print(f"Warning: issue type {name!r} of 'default_hours' is not in 'issue_types', so only "
-                  f"issues of that type listed under [stories] use its hours", file=sys.stderr)
+            print(f"Warning: {path} gives default_hours for the issue type \"{name}\", but issue_types = "
+                  f"{json.dumps(issue_types, ensure_ascii=False)} does not list that type. The chart only takes the "
+                  f"types in issue_types from epics and sprints, so these hours are only used for issues of this "
+                  f"type under [stories]. Add \"{name}\" to issue_types to plan these issues, check that the "
+                  f"type name is spelled as in Jira, or remove the line from default_hours.", file=sys.stderr)
     dependency_links = raw.get("dependency_links", ["Blocks"])
     if not isinstance(dependency_links, list) or not all(isinstance(name, str) for name in dependency_links):
         print(f"Error: 'dependency_links' must be a list of Jira link type names, got {dependency_links!r}",
