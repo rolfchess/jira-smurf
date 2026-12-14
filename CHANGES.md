@@ -2,6 +2,13 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-12-14
+
+### Changed
+
+- The **Budget per epic** charts end with the week before the current one. The hours of a week are
+  imported after it ends, so the current week showed Spent as a flat line.
+
 ## Week of 2026-12-07
 
 ### Added
