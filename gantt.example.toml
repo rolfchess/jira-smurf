@@ -14,13 +14,14 @@ progress_from_time_spent = false                # use the hours logged in Jira a
 use_backlog_order = true                        # use Jira backlog order instead of the order below
 group_by_space = true                           # with use_backlog_order, put the epics under a row per Jira space
 dependency_links = ["Blocks"]                   # Jira link types treated as dependencies
-group_types = ["Milestone"]                     # [epics] entries of these non-epic issue types group their sub-tasks and linked issues
+group_types = []                                # limit groups to these issue types, such as ["Spike"]; [] for every non-epic entry
 group_links = []                                # the link types that make an issue part of such a group, such as ["Relates"]; [] for sub-tasks only
 processing_time_field = ""                      # field ID of the weekdays (Mon-Fri) of external work, such as "customfield_10444"; "" turns it off
 auto_assign = true                              # set false to put unassigned work under "Unassigned"
 show_age = true                                 # show the days since an open story was created in a badge
 budget_statuses = ["In Development"]            # Jira statuses of the epics that get a budget chart
 exclude = []                                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
+components = []                                 # plan only stories of these Jira components, such as ["Checkout"]; [] plans all
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
 holidays = [
@@ -115,6 +116,8 @@ moved_rounding = 1                 # the Moved column rounds to this many workin
 show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
 show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
+show_date_filter = false           # show the From and to date filter in the toolbar of the Gantt chart; defaults to false
+show_group_end_marker = false      # show a dark diamond at the end of the bar of each group; defaults to false
 workload_work_color = "#59a14f"    # CSS color of the planned work in the workload bars; defaults to green
 workload_off_color = "#f0f0f0"     # CSS color of the time off in the workload bars; defaults to the grey of the weekends
 workload_available_color = "#e15759"  # CSS color of the available hours in the workload bars; defaults to red
