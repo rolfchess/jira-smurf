@@ -56,10 +56,13 @@ The table below and `gantt.example.toml` show the other options.
 | `include_future_sprints`   | Include every story in future sprints                                                    |
 | `use_backlog_order`        | Use Jira backlog order instead of configuration order                                    |
 | `group_by_space`           | With `use_backlog_order`, group the epics under a row per Jira space; defaults to `true` |
-| `work_starts_at`           | Status at which work starts, such as `"In Progress"`                                     |
+| `work_starts_at`           | Status at which an open story counts as started, such as `"In Progress"`                 |
 | `implementation_status`    | Optional status used for implementation-time badges                                      |
 | `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`       |
 | `dependency_links`         | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable   |
+| `group_types`              | Non-epic issue types in `[epics]` that group their sub-tasks and linked issues; defaults to `["Milestone"]` |
+| `group_links`              | Jira link types that make an issue part of a group; defaults to `[]` (sub-tasks only)    |
+| `processing_time_field`    | Number field that marks external work and holds its weekdays, such as `customfield_10444` |
 | `auto_assign`              | Assign unowned stories to the earliest available member; `false` uses “Unassigned”       |
 | `show_age`                 | Show the age of open stories in days in a badge; defaults to `true`                      |
 | `budget_statuses`          | Jira statuses of the epics that get a budget chart; defaults to `["In Development"]`     |
@@ -71,8 +74,8 @@ The table below and `gantt.example.toml` show the other options.
 
 A Jira component is a part of a project, such as a feature area or a module. To make a chart of
 only some components of a project, list them in `components`, such as
-`components = ["Checkout", "Warehouse"]`. The stories from `[epics]`, from sprints and from earlier
-plans are then only planned when they have at least one of these components. An epic without
+`components = ["Checkout", "Warehouse"]`. The stories from `[epics]`, the work items of groups, and
+the stories from sprints and earlier plans are then only planned when they have at least one of these components. An epic without
 stories only shows when the epic itself has one of them. Component names are not case-sensitive,
 and a name that no story has gives a warning. Without `components`, or with an empty list, every
 story is planned, as before.
@@ -151,6 +154,7 @@ fri = 6
 days_off = ["2026-02-16", "2026-07-20 to 2026-08-07"]
 in_team = ["to 2026-06-30", "2026-09-01 to"]
 auto_assign = false
+velocity = 6.0
 ```
 
 - `days_off` accepts dates or inclusive date ranges. The chart marks them in its date header, on the
@@ -159,6 +163,11 @@ auto_assign = false
   has no date limit.
 - Member-level `auto_assign = false` prevents automatic assignment to that person. It has no effect
   when top-level `auto_assign` is false.
+- Member-level `velocity` is the hours per story point of that person when it differs from the team
+  `velocity`. The stories of that member, and the stories that auto-assign considers giving to them,
+  count their points at this velocity. Without it, the member uses the team `velocity`. The Original
+  estimate in hours and `default_hours` do not change, and the budget charts and the `velocity`
+  command use the team `velocity`.
 
 ## Statuses, colors, and visuals
 
@@ -311,5 +320,31 @@ depends_on = ["APP-310"]
 work the same way. An open issue that blocks a planned story through such a link is planned too,
 even when it is not in `[epics]`, `[stories]` or a sprint, or has another component. List its key or
 project in `exclude` to leave it out.
+
+## Groups and external work
+
+An issue that is not an epic, such as a milestone, a spike or a documentation issue, can group work
+too. Add it to `[epics]` when its issue type is in `group_types`. Its work items are its sub-tasks,
+whatever `issue_types` says, and the issues linked to it with a link type in `group_links`, in either
+direction. It gets a row as an epic does, with the
+icon of its issue type. A Milestone row also ends in a dark diamond on the day its last item is done.
+
+Work outside the team, such as a supplier onboarding a customer, is external work. Any issue with a
+value in `processing_time_field` is external: it takes that number of weekdays, Monday to Friday.
+Weekends are skipped, but holidays and the days off of the team are not, as the work is done by
+others. Without a value, an issue is team work, also in a group.
+
+```toml
+group_types = ["Milestone", "Spike"]
+group_links = ["Polaris datapoint work item link"]
+processing_time_field = "customfield_10444"  # "Processing time (days)"
+
+[epics.APP-400]  # a Milestone issue with three linked work items
+```
+
+The planner shows external work with the assignee “External”. It takes no hours of the team and is
+left out of the velocity and the budget charts. A group has no budget chart. Use `dependency_links`,
+such as Blocks, to make items run one after another, or to make team stories wait for them. See
+[planning](planning.md#external-work) for how external work is scheduled.
 
 Next: [learn how the planner schedules this work](planning.md).

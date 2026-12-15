@@ -39,7 +39,7 @@ def run(config_text, sprint, jira):
 
     Returns the planned story keys and the error output.
     """
-    def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None):
+    def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None, extra_fields=()):
         return {key: jira[key] for key in keys if key in jira}
 
     err = io.StringIO()

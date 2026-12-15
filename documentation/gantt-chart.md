@@ -9,6 +9,15 @@ receives the chart as a file can find where it comes from.
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
 earlier plans stay in the chart, as [plan history](history.md) explains.
+
+Pick a **From** and **to** date in the toolbar to show only the stories with time in those dates:
+the stories planned in them and, with **Show done stories** on, the stories done in them. Either
+date can stay empty for a range without a start or an end. The timeline then runs from the From
+date to the To date, also in Day, Week, Month and Quarter scale, and fills the width of the chart;
+bars that run past the dates are cut at them. The text after such a bar, with the assignee, the age
+and implementation badges and the end date, then shows at the end of the timeline, over the bar. The epic and space rows, their totals and
+the counts on the team member buttons follow the dates, and the dates combine with the team member
+filter. Click × next to the dates to clear them.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 

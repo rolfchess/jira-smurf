@@ -35,6 +35,22 @@ A dependency must finish before the dependent story starts. Dependencies can com
 or from Jira link types listed in `dependency_links`. An open issue outside the plan that blocks a
 planned story is added to the plan, so the story waits for it.
 
+## External work
+
+An issue with a value in `processing_time_field` is
+[external work](configuration.md#groups-and-external-work), in an epic, a group or a sprint. It is
+planned in weekdays, Monday to Friday, not in hours of the team. It never starts in a weekend:
+
+- an open item starts when the work it waits for is done, at the earliest now and on the Start date of
+  the item or of its epic or group, and ends its processing time later;
+- a started item runs from the day it reached `work_starts_at` (or a status above 0%). While it is
+  open, it does not end before now, so the work that waits for it moves along;
+- a done item is placed on the days of its status history, as a done story is.
+
+An external item is never given to a team member, also when it has a Jira assignee. Its bar has a
+dashed outline and the Remaining column shows its days left, such as `14d`. Its tooltip shows only its
+own Start date from Jira.
+
 ## Assignment
 
 - A story with a Jira assignee stays with that person.
@@ -72,9 +88,10 @@ from the remaining estimate, up to the moment the chart is made. Periods after a
 an earlier status do not count. When the progress of a story comes from its hours logged in Jira,
 those hours are used and the days in the status are not deducted.
 
-Done work is placed from Jira history. It starts when it first reaches `work_starts_at` or a later
-status, and ends on its last transition to 100% progress. Without `work_starts_at`, the first status
-above 0% is used. If the history is incomplete, the story is placed at the plan's start.
+Done work is placed from Jira history. It starts when it first reaches a status above 0%, and ends
+when it first reaches a status at 100%, such as `Deployed to Acceptance` before `Done`. When a story
+left the 100% statuses and came back, it ends on its last return. `work_starts_at` does not change
+these dates. If the history is incomplete, the story is placed at the plan's start.
 
 The critical path is the chain of open stories that sets the end of the plan. It starts at the story
 that ends last, and goes back through each story that decides when it starts. A story starts when it
