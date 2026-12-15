@@ -8,8 +8,18 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 - The title line of the Gantt chart has a **powered by jira-smurf** link to the website of the project.
 
+- The `components` setting plans only the stories of some Jira components, such as
+  `components = ["Checkout", "Warehouse"]`, so one Jira project can have a chart per component or
+  per set of components. It applies to the stories of epics, sprints and earlier plans. Without it, every story is
+  planned as before. `JIRA_COMPONENTS_FIELD` in `.env` sets a custom field to use in place of the
+  Components field of Jira, and `--generate-config` suggests the components of the project. See
+  [Components](documentation/configuration.md#components).
+
 ### Changed
 
+- An open issue that blocks a planned story through a link in `dependency_links` is now planned too,
+  even when the configuration does not list it. Before, such a link was ignored, so the story could
+  start before the issue it waits for was done.
 - A zoom button keeps the date at the left edge of the chart in place. Before, the date in the middle
   stayed, so zooming in from Quarter could show an empty part of the timeline far after the work.
 - The warning for an issue type in `default_hours` that is not in `issue_types` shows the current

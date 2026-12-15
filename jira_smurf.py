@@ -37,6 +37,7 @@ JIRA_API_TOKEN = os.environ.get("JIRA_API_TOKEN", "")
 JIRA_PROJECT = os.environ.get("JIRA_PROJECT", "")
 STORY_POINTS_FIELD = os.environ.get("JIRA_STORY_POINTS_FIELD", "story_points")
 SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
+COMPONENTS_FIELD = os.environ.get("JIRA_COMPONENTS_FIELD", "components")
 
 PAGE_SIZE = 100
 DEFAULT_ISSUE_TYPES = ("Story",)
@@ -45,13 +46,35 @@ DEFAULT_HOURS = 40  # the estimate of an issue without points and without an Ori
 TOP_LEVEL_SETTINGS = ("start_date", "workdays", "holidays", "auto_assign", "default_hours", "velocity",
                       "estimate_source", "work_starts_at", "progress_from_time_spent",
                       "implementation_status", "include_open_sprints", "include_future_sprints", "use_backlog_order",
-                      "group_by_space", "show_age", "issue_types", "dependency_links", "budget_statuses", "exclude")
+                      "group_by_space", "show_age", "issue_types", "dependency_links", "budget_statuses", "exclude",
+                      "components")
 
 
 def issue_type_clause(issue_types):
     """Return the JQL condition for issues of the given Jira issue types, such as 'issuetype in ("Story")'."""
     names = ", ".join('"' + name.replace('"', '\\"') + '"' for name in issue_types)
     return f"issuetype in ({names})"
+
+
+def issue_components(fields):
+    """Return the names of the components of an issue, from the field in COMPONENTS_FIELD.
+
+    The Jira field Components is a list of {"name": ...}. A custom field can be a select list with
+    {"value": ...} options, one option or a list of them, or plain text.
+    """
+    value = fields.get(COMPONENTS_FIELD)
+    values = value if isinstance(value, list) else [value]
+    names = []
+    for item in values:
+        name = item.get("name") or item.get("value") if isinstance(item, dict) else item
+        if isinstance(name, str) and name.strip():
+            names.append(name.strip())
+    return names
+
+
+def has_component(fields, components):
+    """Return True if an issue has one of the given lowercase component names, or if components is empty."""
+    return not components or any(name.lower() in components for name in issue_components(fields))
 
 
 def validate_config():
@@ -280,6 +303,7 @@ class GanttConfig:
     budget_statuses: tuple  # lowercase Jira statuses of the epics that get a budget chart, such as ("in development",)
     columns: dict  # {gantt, export, titles}: the columns of the chart and the exports, and their titles
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
+    components: tuple  # lowercase component names; epics and sprints only give stories with one of them. Empty: all
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
     visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
@@ -562,6 +586,13 @@ def load_gantt_config(path="gantt.toml"):
         print(f"Error: 'exclude' must be a list of issue keys or project keys, got {exclude!r}", file=sys.stderr)
         sys.exit(1)
 
+    # Epics and sprints only give the stories that have one of these Jira components
+    components = raw.get("components", [])
+    if not isinstance(components, list) or not all(isinstance(name, str) and name.strip() for name in components):
+        print(f"Error: 'components' must be a list of Jira component names such as [\"Checkout\"], "
+              f"got {components!r}", file=sys.stderr)
+        sys.exit(1)
+
     badges = parse_badges(raw.get("badges", []), path)
     visuals = parse_visuals(raw.get("visuals", {}), path)
     columns = parse_columns(raw.get("columns", {}), path)
@@ -591,6 +622,7 @@ def load_gantt_config(path="gantt.toml"):
                        budget_statuses=tuple(name.strip().lower() for name in budget_statuses),
                        columns=columns,
                        exclude=[entry.strip().upper() for entry in exclude],
+                       components=tuple(dict.fromkeys(name.strip().lower() for name in components)),
                        badges=badges,
                        visuals=visuals,
                        workdays=workdays)
@@ -795,7 +827,7 @@ def story_fields(start_date_field=None):
     """Return the Jira fields to fetch for a story to plan, with the Start date field when there is one."""
     fields = (f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,"
               f"customfield_10016,duedate,created,issuetype,issuelinks,timespent,aggregatetimespent,"
-              f"timeoriginalestimate")
+              f"timeoriginalestimate,{COMPONENTS_FIELD}")
     return f"{fields},{start_date_field}" if start_date_field else fields
 
 
@@ -1115,6 +1147,22 @@ def link_dependencies(issues, link_types):
     return dependencies
 
 
+def outside_blockers(issues, link_types):
+    """Return the keys of the issues that block one of the given issues and are not among them.
+
+    Only links of the given lowercase type names count, as in link_dependencies.
+    """
+    keys = {issue["key"] for issue in issues}
+    blockers = set()
+    for issue in issues:
+        for link in issue["fields"].get("issuelinks") or []:
+            if (link.get("type") or {}).get("name", "").lower() not in link_types:
+                continue
+            if "inwardIssue" in link and link["inwardIssue"]["key"] not in keys:
+                blockers.add(link["inwardIssue"]["key"])
+    return blockers
+
+
 def fetch_jira_fields():
     """Return the list of all Jira fields, or [] with a warning if Jira does not give it."""
     try:
@@ -1243,9 +1291,9 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
     start and due are YYYY-MM-DD strings, or "" when the epic has no such date in Jira.
     badges is the list from epic_badges for the [[badges]] of the configuration.
     status is the name of the Jira status, or "". original_estimate is the Original estimate in hours,
-    or None when the epic has none.
+    or None when the epic has none. components is the list of the component names of the epic.
     """
-    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate"] + ([start_date_field] if start_date_field else [])
+    fields = ",".join(["summary", "duedate", "project", "status", "timeoriginalestimate", COMPONENTS_FIELD] + ([start_date_field] if start_date_field else [])
                       + [badge["field"] for badge in badges])
     jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
@@ -1268,6 +1316,7 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                 "status": (f.get("status") or {}).get("name", ""),
                 "original_estimate": (f["timeoriginalestimate"] / 3600
                                       if f.get("timeoriginalestimate") is not None else None),
+                "components": issue_components(f),
             }
         next_page_token = data.get("nextPageToken")
         if not next_page_token:
@@ -4863,13 +4912,35 @@ def find_sprint_field(jira_fields):
     return None
 
 
+def find_components_field(jira_fields):
+    """Return the (id, name) of a custom Jira field whose name has "component" in it, or None if there is none."""
+    for field in jira_fields:
+        if field.get("custom") and "component" in field.get("name", "").lower():
+            return field["id"], field["name"]
+    return None
+
+
+def fetch_project_components():
+    """Return the names of the components of the project, or [] with a warning if Jira does not give them."""
+    try:
+        return [c["name"] for c in jira_get(f"project/{JIRA_PROJECT}/components") if c.get("name")]
+    except requests.RequestException as e:
+        print(f"Warning: could not read the components of {JIRA_PROJECT} ({e})", file=sys.stderr)
+        return []
+
+
 def toml_string(text):
     """Return text as a quoted TOML string."""
     return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
-def config_text(members, statuses, epics, story_points_field, sprint_field, run_date):
-    """Return the text of a gantt.toml for the given team, statuses, epics, story points field and sprint field."""
+def config_text(members, statuses, epics, story_points_field, sprint_field, run_date, components=(),
+                components_field=None):
+    """Return the text of a gantt.toml for the given team, statuses, epics, story points field and sprint field.
+
+    components are the names of the components of the project, and components_field the (id, name) of a
+    custom field for components, or None.
+    """
     lines = [
         f"# This is the planning configuration for jira_smurf.py, made with --generate-config on {run_date}",
         f"# from the Jira project {JIRA_PROJECT}. Check each value. gantt.example.toml shows all settings.",
@@ -4889,6 +4960,10 @@ def config_text(members, statuses, epics, story_points_field, sprint_field, run_
     else:
         lines += ["# No sprint field was found in Jira, so the Sprint column stays empty. When there is one,",
                   "# find its ID in /rest/api/3/field of Jira and set JIRA_SPRINT_FIELD in .env."]
+    if components_field:
+        field_id, field_name = components_field
+        lines += [f"# The Jira field {field_id} ({field_name}) may hold the components. To filter on it, set",
+                  f"# JIRA_COMPONENTS_FIELD={field_id} in .env."]
     lines += [
         "",
         f'start_date = "{run_date}"       # first day in the plan, YYYY-MM-DD',
@@ -4897,6 +4972,14 @@ def config_text(members, statuses, epics, story_points_field, sprint_field, run_
         'issue_types = ["Story"]         # Jira issue types to plan and count in the velocity; bugs are normally overhead',
         "velocity = 8.0                  # hours per story point; measure it with `python jira_smurf.py velocity`",
         "holidays = []                   # days on which the whole team is unavailable, in YYYY-MM-DD format",
+    ]
+    if components:
+        lines += [f"# Plan only the stories of some components. {JIRA_PROJECT} has: "
+                  f"{', '.join(toml_string(name) for name in components)}",
+                  f"# components = [{toml_string(components[0])}]"]
+    else:
+        lines += ['# components = ["Checkout"]      # plan only the stories of these Jira components']
+    lines += [
         "",
         "[team]",
     ]
@@ -4936,10 +5019,14 @@ def generate_config(path):
         statuses = pool.submit(fetch_project_statuses)
         epics = pool.submit(fetch_open_epics)
         jira_fields = pool.submit(fetch_jira_fields)
+        components = pool.submit(fetch_project_components)
         members, statuses, epics = members.result(), statuses.result(), epics.result()
         story_points_field = find_story_points_field(jira_fields.result())
         sprint_field = find_sprint_field(jira_fields.result())
-    text = config_text(members, statuses, epics, story_points_field, sprint_field, date.today().isoformat())
+        components_field = find_components_field(jira_fields.result())
+        components = components.result()
+    text = config_text(members, statuses, epics, story_points_field, sprint_field, date.today().isoformat(),
+                       components, components_field)
     try:
         # Mode "x" fails when the file was created after the check above
         with open(path, "x", encoding="utf-8") as f:
@@ -4955,6 +5042,9 @@ def generate_config(path):
         print(f"Set JIRA_STORY_POINTS_FIELD={story_points_field[0]} in .env for the story points.", file=sys.stderr)
     if sprint_field:
         print(f"Set JIRA_SPRINT_FIELD={sprint_field[0]} in .env for the sprints.", file=sys.stderr)
+    if components_field:
+        print(f"Set JIRA_COMPONENTS_FIELD={components_field[0]} in .env if {components_field[1]} holds the "
+              f"components to filter on.", file=sys.stderr)
 
 
 def run_gantt(config_path, history_dir=None, since=None):
@@ -4995,11 +5085,19 @@ def run_gantt(config_path, history_dir=None, since=None):
     ordered_keys = []
     story_data = {}
     empty_epics = []
+    found_components = set()  # the lowercase components of the fetched stories, to warn about unknown names
     for epic_key, epic_issues in zip(config.epics, epic_results):
         if not epic_issues:
             empty_epics.append(epic_key)
             continue
-        print(f"  Found {len(epic_issues)} stories in {epic_key}", file=sys.stderr)
+        found_components.update(name.lower() for issue in epic_issues for name in issue_components(issue["fields"]))
+        all_count = len(epic_issues)
+        epic_issues = [issue for issue in epic_issues if has_component(issue["fields"], config.components)]
+        if not epic_issues:
+            print(f"  Found {all_count} stories in {epic_key}, none of them in the components", file=sys.stderr)
+            continue
+        print(f"  Found {len(epic_issues)} stories in {epic_key}"
+              + (f" of {all_count} in the components" if len(epic_issues) < all_count else ""), file=sys.stderr)
         for issue in epic_issues:
             key = issue["key"]
             if key not in story_data:
@@ -5019,11 +5117,19 @@ def run_gantt(config_path, history_dir=None, since=None):
         added = 0
         for issue in sprint_result.result():
             key = issue["key"]
-            if key not in story_data:
+            found_components.update(name.lower() for name in issue_components(issue["fields"]))
+            if key not in story_data and has_component(issue["fields"], config.components):
                 ordered_keys.append(key)
                 story_data[key] = issue
                 added += 1
         print(f"  Added {added} stories from sprints", file=sys.stderr)
+
+    # A component name that no fetched story has is likely misspelled
+    unknown = [name for name in config.components if name not in found_components]
+    if unknown and (config.epics or sprint_result):
+        print(f"Warning: no story of the epics and sprints has the {'component' if len(unknown) == 1 else 'components'} "
+              f"{', '.join(unknown)}. Check the spelling in 'components', or JIRA_COMPONENTS_FIELD in .env when the "
+              f"components are in a custom field.", file=sys.stderr)
 
     # Leave out the stories of the exclude list
     if config.exclude:
@@ -5048,7 +5154,8 @@ def run_gantt(config_path, history_dir=None, since=None):
         for key in earlier_keys:
             issue = earlier_issues.get(key)
             status = (issue or {}).get("fields", {}).get("status", {}).get("name", "")
-            if issue and config.statuses.get(status.lower(), 0) >= 1.0:
+            if (issue and config.statuses.get(status.lower(), 0) >= 1.0
+                    and has_component(issue["fields"], config.components)):
                 ordered_keys.append(key)
                 story_data[key] = issue
                 kept += 1
@@ -5074,6 +5181,28 @@ def run_gantt(config_path, history_dir=None, since=None):
                 continue
             ordered_keys.append(key)
             story_data[key] = issue
+
+    # An open story that is blocked by an issue outside the plan waits for it, so that issue is planned too,
+    # whatever its component or issue type. This repeats for the blockers of these blockers.
+    if config.dependency_links:
+        checked = set()
+        while True:
+            open_issues = [issue for key, issue in story_data.items() if key not in checked
+                           and config.statuses.get(issue["fields"].get("status", {}).get("name", "").lower(), 0) < 1.0]
+            checked.update(issue["key"] for issue in open_issues)
+            blocker_keys = sorted(key for key in outside_blockers(open_issues, config.dependency_links)
+                                  if key not in story_data and not is_excluded(key, config.exclude))
+            if not blocker_keys:
+                break
+            print(f"Fetching {len(blocker_keys)} blocking {'issue' if len(blocker_keys) == 1 else 'issues'} "
+                  f"outside the plan...", file=sys.stderr)
+            blockers = fetch_stories_by_keys(blocker_keys, warn_missing=False, start_date_field=start_date_field)
+            for key in blocker_keys:
+                issue = blockers.get(key)
+                status = (issue or {}).get("fields", {}).get("status", {}).get("name", "")
+                if issue and config.statuses.get(status.lower(), 0) < 1.0:
+                    ordered_keys.append(key)
+                    story_data[key] = issue
 
     # Add the dependencies from Jira links to those of the configuration file
     if config.dependency_links:
@@ -5145,8 +5274,9 @@ def run_gantt(config_path, history_dir=None, since=None):
               f"in the history, so the plan start is used", file=sys.stderr)
 
     # The weekly Spent and EAC of each charted epic. A done story left the ETC on the day it was done.
+    # With components, the budget charts are left out: the hours logged on an epic also cover its other stories
     budget = []
-    if config.visuals["show_budget"]:
+    if config.visuals["show_budget"] and not config.components:
         budget_keys = [key for key in config.epics if key in epics_info]
         if budget_keys:
             print(f"Fetching the worklogs of {len(budget_keys)} {'epic' if len(budget_keys) == 1 else 'epics'}...",
@@ -5229,6 +5359,8 @@ def run_gantt(config_path, history_dir=None, since=None):
     roadmap_epics = []
     for key in empty_epics:
         info = epics_info.get(key)
+        if info and not has_component({COMPONENTS_FIELD: info["components"]}, config.components):
+            continue
         if not info or not (info["start"] or info["due"]):
             print(f"Warning: epic {key} has no stories and no start or due date, skipping", file=sys.stderr)
             continue

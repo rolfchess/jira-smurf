@@ -18,6 +18,7 @@ auto_assign = true                              # set false to put unassigned wo
 show_age = true                                 # show the days since an open story was created in a badge
 budget_statuses = ["In Development"]            # Jira statuses of the epics that get a budget chart
 exclude = []                                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
+components = []                                 # plan only stories of these Jira components, such as ["Checkout"]; [] plans all
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
 holidays = [

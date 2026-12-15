@@ -33,6 +33,10 @@ Review these entries before using the generated configuration:
   use `python jira_smurf.py fields` to find it.
 - A second comment names the sprint field of Jira Software, or a field named “Sprint”. Set
   `JIRA_SPRINT_FIELD` in `.env` to that ID. On many sites it is the default, `customfield_10020`.
+- A commented-out `components` line lists the components of the project. Remove the `#` and keep
+  the components whose stories you want to plan. When a custom field has “component” in its name, a
+  comment names it, so you can set `JIRA_COMPONENTS_FIELD` in `.env` to its ID if your project uses
+  that field and not the Components field of Jira.
 
 The plan starts on the day you generate the file, with the default `velocity` of 8. Measure the real
 value with the [`velocity` command](velocity.md). The generated file contains the basic settings.
@@ -60,7 +64,30 @@ The table below and `gantt.example.toml` show the other options.
 | `show_age`                 | Show the age of open stories in days in a badge; defaults to `true`                      |
 | `budget_statuses`          | Jira statuses of the epics that get a budget chart; defaults to `["In Development"]`     |
 | `exclude`                  | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`               |
+| `components`               | Jira components whose stories are planned; defaults to `[]`, which plans every component |
 | `holidays`                 | Dates on which the whole team is unavailable                                             |
+
+### Components
+
+A Jira component is a part of a project, such as a feature area or a module. To make a chart of
+only some components of a project, list them in `components`, such as
+`components = ["Checkout", "Warehouse"]`. The stories from `[epics]`, from sprints and from earlier
+plans are then only planned when they have at least one of these components. An epic without
+stories only shows when the epic itself has one of them. Component names are not case-sensitive,
+and a name that no story has gives a warning. Without `components`, or with an empty list, every
+story is planned, as before.
+
+Some stories are always planned, whatever their component. These are the stories under `[stories]`,
+the stories in `depends_on`, and the issues that block an open story through a link type in
+`dependency_links`. So when a story waits for an issue of another component, that issue shows in
+the chart, and you can see whether it fits.
+
+With `components`, the chart has no **Budget per epic** charts, because the hours logged on an
+epic also cover its stories in the other components.
+
+By default the filter uses the Components field of Jira. When your components are in a custom field,
+set `JIRA_COMPONENTS_FIELD` in `.env` to the ID of that field, such as `customfield_10050`. A select
+list, a list of options and a text field all work.
 
 `workdays` lists the working days of a normal week, with the keys `mon` to `sun`. A `start_date`
 that is not a workday moves to the next workday. Stories under “Unassigned” and stories of assignees
@@ -281,6 +308,8 @@ depends_on = ["APP-310"]
 ```
 
 `depends_on` makes a story wait for the listed stories. Jira issue links named in `dependency_links`
-work the same way.
+work the same way. An open issue that blocks a planned story through such a link is planned too,
+even when it is not in `[epics]`, `[stories]` or a sprint, or has another component. List its key or
+project in `exclude` to leave it out.
 
 Next: [learn how the planner schedules this work](planning.md).

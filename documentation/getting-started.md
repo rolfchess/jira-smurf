@@ -31,6 +31,7 @@ Set these values in `.env`:
 | `JIRA_PROJECT`            | Project key, such as `PROJ`                                                                    |
 | `JIRA_STORY_POINTS_FIELD` | Optional story-points field; defaults to `story_points`, then tries `customfield_10016`        |
 | `JIRA_SPRINT_FIELD`       | Optional sprint field; defaults to `customfield_10020`                                         |
+| `JIRA_COMPONENTS_FIELD`   | Optional field with the components for `components`; defaults to `components`                  |
 
 Use `python jira_smurf.py fields` to find the story-points field.
 
