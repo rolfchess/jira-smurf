@@ -87,9 +87,10 @@ from the remaining estimate, up to the moment the chart is made. Periods after a
 an earlier status do not count. When the progress of a story comes from its hours logged in Jira,
 those hours are used and the days in the status are not deducted.
 
-Done work is placed from Jira history. It starts when it first reaches `work_starts_at` or a later
-status, and ends on its last transition to 100% progress. Without `work_starts_at`, the first status
-above 0% is used. If the history is incomplete, the story is placed at the plan's start.
+Done work is placed from Jira history. It starts when it first reaches a status above 0%, and ends
+when it first reaches a status at 100%, such as `Deployed to Acceptance` before `Done`. When a story
+left the 100% statuses and came back, it ends on its last return. `work_starts_at` does not change
+these dates. If the history is incomplete, the story is placed at the plan's start.
 
 The critical path is the chain of open stories that sets the end of the plan. It starts at the story
 that ends last, and goes back through each story that decides when it starts. A story starts when it

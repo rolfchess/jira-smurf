@@ -52,7 +52,7 @@ The table below and `gantt.example.toml` show the other options.
 | `include_future_sprints`   | Include every story in future sprints                                                    |
 | `use_backlog_order`        | Use Jira backlog order instead of configuration order                                    |
 | `group_by_space`           | With `use_backlog_order`, group the epics under a row per Jira space; defaults to `true` |
-| `work_starts_at`           | Status at which work starts, such as `"In Progress"`                                     |
+| `work_starts_at`           | Status at which an open story counts as started, such as `"In Progress"`                 |
 | `implementation_status`    | Optional status used for implementation-time badges                                      |
 | `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`       |
 | `dependency_links`         | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable   |
