@@ -205,7 +205,7 @@ def issue(key):
     return {"key": key, "fields": fields}
 
 
-def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=None):
+def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=None, extra_fields=()):
     return [issue(key) for key, s in STORIES.items() if s[0] == epic_key and exists(key)]
 
 
@@ -213,7 +213,7 @@ def fetch_stories():
     return [issue(key) for key, s in STORIES.items() if s[1] == "Story" and exists(key)]
 
 
-def fetch_finished_stories(start, end, issue_types=("Story",)):
+def fetch_finished_stories(start, end, issue_types=("Story",), extra_fields=()):
     types = [name.lower() for name in issue_types]
     result = []
     for key, s in STORIES.items():
@@ -227,7 +227,7 @@ def fetch_finished_stories(start, end, issue_types=("Story",)):
     return result
 
 
-def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None):
+def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None, extra_fields=()):
     return {key: issue(key) for key in keys if key in STORIES and exists(key)}
 
 
@@ -260,6 +260,7 @@ js.fetch_all_status_changes = lambda issues: {i["key"]: status_changes(i["key"])
 js.fetch_backlog_order = lambda keys: {key: i for i, key in enumerate(sorted(keys))}
 js.fetch_jira_fields = lambda: [{"id": "customfield_10410", "name": "Paid Feature"}]
 js.fetch_epics = fetch_epics
+js.fetch_groups = lambda epic_keys, group_types, group_links: {}  # the demo epics are no groups
 js.fetch_epic_worklog_hours = lambda epic_keys: {
     key: {D(day): float(hours) for day, hours in WORKLOG_HOURS.get(key, {}).items()} for key in epic_keys}
 js.fetch_icon_images = lambda urls: {ICON_URL[name]: uri for name, uri in ICONS.items()}
