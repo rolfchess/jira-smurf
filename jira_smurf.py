@@ -307,9 +307,9 @@ class GanttConfig:
     badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
     visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
-    # Groups: an issue of one of these lowercase types in [epics], such as a milestone, gets the issues
-    # linked to it with one of these lowercase link types, as an epic gets its child issues
-    group_types: tuple = ("milestone",)
+    # Groups: a non-epic issue in [epics], such as a spike, gets its sub-tasks and the issues linked to it with
+    # one of these lowercase link types, as an epic gets its child issues. group_types limits the groups to those types
+    group_types: tuple = ()
     group_links: list = ()
     # An issue with a value in this field is external work: its value is weekdays (Monday to Friday), without a team member
     processing_time_field: str = ""
@@ -606,15 +606,11 @@ def load_gantt_config(path="gantt.toml"):
               f"got {components!r}", file=sys.stderr)
         sys.exit(1)
 
-    # Groups are issues that are not epics, such as milestones, that gather the issues linked to them
-    for old in ("milestone_types", "milestone_links"):
-        if old in raw:
-            print(f"Error: '{old}' in {path} is renamed to '{old.replace('milestone', 'group')}'", file=sys.stderr)
-            sys.exit(1)
-    group_types = raw.get("group_types", ["Milestone"])
+    # Groups are issues in [epics] that are not epics, with their sub-tasks and the issues linked to them
+    group_types = raw.get("group_types", [])
     if (not isinstance(group_types, list)
             or not all(isinstance(name, str) and name.strip() for name in group_types)):
-        print(f"Error: 'group_types' must be a list of Jira issue type names such as [\"Milestone\"], "
+        print(f"Error: 'group_types' must be a list of Jira issue type names such as [\"Spike\"], "
               f"got {group_types!r}", file=sys.stderr)
         sys.exit(1)
     group_links = raw.get("group_links", [])
@@ -734,7 +730,8 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
-                   "show_workload": True, "show_date_filter": False, "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
+                   "show_workload": True, "show_date_filter": False, "show_group_end_marker": False,
+                   "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
                    "workload_available_color": "#e15759"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
@@ -743,7 +740,7 @@ def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
     enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, show_date_filter,
-    workload_work_color, workload_off_color, workload_available_color}.
+    show_group_end_marker, workload_work_color, workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -756,7 +753,8 @@ def parse_visuals(visuals_raw, path):
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget", "show_workload", "show_date_filter"):
+                 "show_trend", "show_budget", "show_workload", "show_date_filter",
+                 "show_group_end_marker"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -968,13 +966,11 @@ def fetch_backlog_order(story_keys):
 
 
 def fetch_groups(epic_keys, group_types, group_links):
-    """Return {group key: [key of a work item, ...]} for the issues of epic_keys that are groups.
+    """Return {group key: [key of a work item, ...]} for the non-epic issues of epic_keys, of group_types if set.
 
-    A group is an issue of one of the lowercase group_types, such as a milestone. Its work items are its
-    sub-tasks, of any issue type, and then the issues linked to it with one of the lowercase group_links,
-    in either direction, in the order of its links.
+    Lists the sub-tasks of each group first, then the issues linked to it with one of the group_links.
     """
-    if not epic_keys or not group_types:
+    if not epic_keys:
         return {}
     groups = {}
     next_page_token = None
@@ -986,7 +982,12 @@ def fetch_groups(epic_keys, group_types, group_links):
         data = jira_get("search/jql", params=params)
         for issue in data["issues"]:
             fields = issue["fields"]
-            if ((fields.get("issuetype") or {}).get("name") or "").lower() not in group_types:
+            issue_type = fields.get("issuetype") or {}
+            type_name = (issue_type.get("name") or "").lower()
+            # Jira gives epics hierarchy level 1, also when the type has another name, such as in another language
+            if type_name == "epic" or issue_type.get("hierarchyLevel") == 1:
+                continue
+            if group_types and type_name not in group_types:
                 continue
             items = [task["key"] for task in fields.get("subtasks") or [] if task.get("key")]
             for link in fields.get("issuelinks") or []:
@@ -2529,7 +2530,6 @@ A rising line means it moved later. The gray diagonal shows where the planned en
 # Icons shown before the title in the Story column, by lowercase Jira issue type
 ISSUE_TYPE_ICONS = {
     "epic": "📖",
-    "milestone": "◆",
     "story": "🔖",
     "bug": "🐛",
     "task": "🔧",
@@ -3010,9 +3010,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         epic_points = sum(s.get("points") or 0 for s in epic_stories)
         epic_hours_estimate = sum(s.get("hours_estimate") or 0 for s in epic_stories)
         epic_info = epics_info.get(epic_name_to_key.get(epic_name, ""), {})
-        # A group shows the icon of its Jira issue type. A milestone also gets a diamond at the end of its bar.
+        # A group shows the icon of its Jira issue type, and with show_group_end_marker it also shows a diamond at its end
         is_group = bool(epic_info.get("group"))
-        is_milestone = is_group and epic_info.get("issue_type", "").lower() == "milestone"
 
         tasks.append({
             "id": task_id,
@@ -3034,8 +3033,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                     else ISSUE_TYPE_ICONS["epic"],
             "unestimated": epic_unestimated,
             "icon_url": (epic_info.get("issue_type_icon_url") or epic_icon_url) if is_group else epic_icon_url,
-            # A milestone gets a diamond at the end of its bar: the day its work is done
-            "milestone": is_milestone,
+            # The diamond at the end of the bar of a group marks the day its work is done
+            "group_end": is_group and (visuals or DEFAULT_VISUALS)["show_group_end_marker"],
             "story_key": epic_name_to_key.get(epic_name, ""),
             "due_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("due", ""),
             "jira_start_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("start", ""),
@@ -3484,7 +3483,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 {past_due_css}
   .delta-up {{ color: #c62828; font-weight: 600; }}
   .delta-down {{ color: #2e7d32; font-weight: 600; }}
-  .milestone-marker {{ position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
+  .group-end-marker {{ position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
     transform: rotate(45deg); z-index: 2; pointer-events: auto; }}
   /* External work: a dashed outline, as it takes no hours of the team */
   .gantt_task_line.external-task {{ border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }}
@@ -3997,7 +3996,7 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.milestone) text += "<br/>Milestone: reached when all its work is done";
+  if (task.group_end) text += "<br/>Group: done when all its work is done";
   if (task.external) {{
     text += "<br/>External work: " + task.processing_days +
       " weekdays of processing time (Monday to Friday), without hours of the team";
@@ -4861,14 +4860,14 @@ function drawDueMarkers() {{
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
     layer.appendChild(marker);
   }});
-  // A dark diamond at the end of the bar of a milestone: the moment all its work is done
+  // A dark diamond at the end of the bar of a group: the moment all its work is done
   var fmt = gantt.date.date_to_str("%d %M %Y");
   gantt.eachTask(function(task) {{
-    if (!task.milestone || task.roadmap || !gantt.isTaskVisible(task.id)) return;
+    if (!task.group_end || task.roadmap || !gantt.isTaskVisible(task.id)) return;
     var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
     var marker = document.createElement("div");
-    marker.className = "milestone-marker";
-    marker.title = "Milestone reached " + fmt(lastDayOf(task.end_date));
+    marker.className = "group-end-marker";
+    marker.title = "All work done " + fmt(lastDayOf(task.end_date));
     // The marker is 14px wide with its border, so move it back by half of that
     marker.style.left = Math.round(pos.left - 7) + "px";
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
@@ -5472,10 +5471,10 @@ def run_gantt(config_path, history_dir=None, since=None):
                          if include_sprints else None)
         epic_results = list(epic_results)
 
-    # The groups of [epics], such as milestones, and the issues linked to them in Jira
+    # The groups of [epics], that is the issues that are not epics, and their work items in Jira
     groups = {}
     group_issues = {}
-    if config.group_types and config.epics:
+    if config.epics:
         print("Fetching the work items of the groups...", file=sys.stderr)
         groups = fetch_groups(config.epics, config.group_types, config.group_links)
         item_keys = list(dict.fromkeys(key for items in groups.values() for key in items))

@@ -18,6 +18,12 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 - The **From**/**to** date filter in the toolbar of the Gantt chart only shows with
   `show_date_filter = true` in `[visuals]`. It is off by default.
+- Every entry in `[epics]` that is not an epic is now a group, with its sub-tasks of any issue type
+  as its work items. Before, only the types in
+  `group_types` were groups, and only a custom group type was set by default. `group_types` is now
+  empty by default, and a list of types limits the groups to those types.
+- The dark diamond at the end of the bar of a group only shows with `show_group_end_marker = true`
+  in `[visuals]`. It is off by default.
 - An open issue that blocks a planned story through a link in `dependency_links` is now planned too,
   even when the configuration does not list it. Before, such a link was ignored, so the story could
   start before the issue it waits for was done.
@@ -39,9 +45,9 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - A **From**/**to** date filter in the Gantt chart toolbar shows only the stories planned or done
   in those dates; check **Show done stories** to include the done ones. The timeline shows only
   those dates, in every scale. It combines with the team member filter.
-- Groups: an `[epics]` entry of a non-epic type in `group_types` (default `["Milestone"]`), such as a
-  milestone or a spike, gets its sub-tasks and the issues linked to it with a link type in
-  `group_links`, as an epic gets its child issues. A Milestone row ends in a dark diamond on the day its work is done.
+- Groups: an `[epics]` entry of a non-epic type in `group_types`, such as a spike or a custom group
+  type, gets its sub-tasks and the issues linked to it with a link type in `group_links`, as an epic
+  gets its child issues.
 - External work: an issue with a value in `processing_time_field` takes that many weekdays,
   Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
   outline, and it is left out of the velocity and the budget charts. Blocks links set the order.

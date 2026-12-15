@@ -1,4 +1,4 @@
-"""Tests for groups such as milestones, and for external work, planned in weekdays from a processing time."""
+"""Tests for groups of a custom group type, and for external work, planned in weekdays from a processing time."""
 import contextlib
 import io
 import tempfile
@@ -35,31 +35,24 @@ def issue(key, status="To Do", days=None, assignee=None, external=True):
         fields["customfield_10444"] = days
     if assignee:
         fields["assignee"] = {"displayName": assignee}
-    return {"key": key, "fields": fields, "_epic": "Milestone one", "_epic_key": "M-1",
+    return {"key": key, "fields": fields, "_epic": "Group one", "_epic_key": "M-1",
             **({"_external": True} if external else {})}
 
 
 class GroupConfigTest(unittest.TestCase):
     def test_defaults(self):
         config = load()
-        self.assertEqual(config.group_types, ("milestone",))
+        self.assertEqual(config.group_types, ())
         self.assertEqual(list(config.group_links), [])
         self.assertEqual(config.processing_time_field, "")
 
     def test_settings(self):
-        config = load('group_types = ["Milestone", "Spike"]\n'
+        config = load('group_types = ["Deliverable", "Spike"]\n'
                       'group_links = ["Polaris datapoint work item link"]\n'
                       'processing_time_field = "customfield_10444"')
-        self.assertEqual(config.group_types, ("milestone", "spike"))
+        self.assertEqual(config.group_types, ("deliverable", "spike"))
         self.assertEqual(config.group_links, ["polaris datapoint work item link"])
         self.assertEqual(config.processing_time_field, "customfield_10444")
-
-    def test_old_names_are_an_error(self):
-        for old in ('milestone_types = ["Milestone"]', 'milestone_links = ["Relates"]'):
-            err = io.StringIO()
-            with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):
-                load(old)
-            self.assertIn("is renamed to 'group_", err.getvalue())
 
     def test_bad_field_is_an_error(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
@@ -74,7 +67,7 @@ class FetchGroupsTest(unittest.TestCase):
     def test_only_groups_and_their_link_types(self):
         def fake_get(path, params=None):
             return {"issues": [
-                {"key": "M-1", "fields": {"issuetype": {"name": "Milestone"}, "issuelinks": [
+                {"key": "M-1", "fields": {"issuetype": {"name": "Deliverable"}, "issuelinks": [
                     {"type": {"name": "Polaris datapoint work item link"}, "outwardIssue": {"key": "T-1"}},
                     {"type": {"name": "Blocks"}, "outwardIssue": {"key": "T-9"}},
                     {"type": {"name": "Polaris datapoint work item link"}, "inwardIssue": {"key": "T-2"}},
@@ -87,14 +80,14 @@ class FetchGroupsTest(unittest.TestCase):
         original = js.jira_get
         js.jira_get = fake_get
         self.addCleanup(setattr, js, "jira_get", original)
-        found = js.fetch_groups(["M-1", "E-1"], ("milestone",), ["polaris datapoint work item link"])
+        found = js.fetch_groups(["M-1", "E-1"], ("deliverable",), ["polaris datapoint work item link"])
         self.assertEqual(found, {"M-1": ["T-1", "T-2"]})
 
     def test_sub_tasks_come_first_also_without_link_types(self):
         def fake_get(path, params=None):
             self.assertIn("subtasks", params["fields"])
             return {"issues": [{"key": "M-1", "fields": {
-                "issuetype": {"name": "Milestone"},
+                "issuetype": {"name": "Deliverable"},
                 "subtasks": [{"key": "M-2"}, {"key": "M-3"}],
                 "issuelinks": [{"type": {"name": "Relates"}, "outwardIssue": {"key": "T-1"}}],
             }}]}
@@ -102,11 +95,23 @@ class FetchGroupsTest(unittest.TestCase):
         original = js.jira_get
         js.jira_get = fake_get
         self.addCleanup(setattr, js, "jira_get", original)
-        self.assertEqual(js.fetch_groups(["M-1"], ("milestone",), []), {"M-1": ["M-2", "M-3"]})
-        self.assertEqual(js.fetch_groups(["M-1"], ("milestone",), ["relates"]), {"M-1": ["M-2", "M-3", "T-1"]})
+        self.assertEqual(js.fetch_groups(["M-1"], ("deliverable",), []), {"M-1": ["M-2", "M-3"]})
+        self.assertEqual(js.fetch_groups(["M-1"], ("deliverable",), ["relates"]), {"M-1": ["M-2", "M-3", "T-1"]})
 
-    def test_nothing_without_group_types(self):
-        self.assertEqual(js.fetch_groups(["M-1"], (), ["relates"]), {})
+    def test_every_non_epic_is_a_group_without_group_types(self):
+        def fake_get(path, params=None):
+            return {"issues": [
+                {"key": "S-1", "fields": {"issuetype": {"name": "Story"}, "subtasks": [{"key": "S-2"}]}},
+                {"key": "M-1", "fields": {"issuetype": {"name": "Deliverable"}}},
+                {"key": "E-1", "fields": {"issuetype": {"name": "Epic"}, "subtasks": [{"key": "E-2"}]}},
+                {"key": "E-3", "fields": {"issuetype": {"name": "Feature", "hierarchyLevel": 1}}},
+            ]}
+
+        original = js.jira_get
+        js.jira_get = fake_get
+        self.addCleanup(setattr, js, "jira_get", original)
+        self.assertEqual(js.fetch_groups(["S-1", "M-1", "E-1", "E-3"], (), []), {"S-1": ["S-2"], "M-1": []})
+        self.assertEqual(js.fetch_groups(["S-1", "M-1"], ("deliverable",), []), {"M-1": []})
 
 
 class ProcessingDaysTest(unittest.TestCase):
@@ -186,7 +191,7 @@ class ScheduleExternalTest(unittest.TestCase):
         self.assertEqual((result["start"], result["end"]), ("2026-11-20", "2026-11-27"))
 
     def test_shows_only_its_own_start_date(self):
-        # The Start date of the milestone holds back the chain, but is not the Start date of each item
+        # An item waits for the Start date of the group, but does not show it as its own Start date
         first, second = issue("T-1", days=1), issue("T-2", days=14)
         for item in (first, second):
             item["_start_date"] = "2026-12-08"
@@ -197,8 +202,8 @@ class ScheduleExternalTest(unittest.TestCase):
         self.assertEqual(result["T-2"]["start_date"], "")
 
 
-class MilestoneHtmlTest(unittest.TestCase):
-    def test_milestone_row_and_external_bar(self):
+class GroupHtmlTest(unittest.TestCase):
+    def test_group_row_and_external_bar(self):
         config = load('processing_time_field = "customfield_10444"')
         with contextlib.redirect_stderr(io.StringIO()):
             scheduled = js.schedule_stories(config, {"T-1": issue("T-1", days=14)}, ["T-1"], {},
@@ -206,16 +211,16 @@ class MilestoneHtmlTest(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             js.write_gantt_html(scheduled, config.statuses, epics_info={"M-1": {
-                "key": "M-1", "name": "Milestone one", "group": True, "issue_type": "Milestone", "badges": []}},
-                epic_order=["M-1"],
+                "key": "M-1", "name": "Group one", "group": True, "issue_type": "Deliverable", "badges": []}},
+                epic_order=["M-1"], visuals=dict(js.DEFAULT_VISUALS, show_group_end_marker=True),
                 now=datetime(2026, 12, 7))
         page = out.getvalue()
-        self.assertIn('"milestone": true', page)
+        self.assertIn('"group_end": true', page)
         self.assertIn('"external": true', page)
         self.assertIn('"effort": "14d"', page)
-        self.assertIn("milestone-marker", page)
+        self.assertIn("group-end-marker", page)
 
-    def test_other_group_has_no_diamond(self):
+    def test_no_diamond_by_default(self):
         team_item = issue("T-1", external=False)
         config = load()
         with contextlib.redirect_stderr(io.StringIO()):
@@ -224,10 +229,10 @@ class MilestoneHtmlTest(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             js.write_gantt_html(scheduled, config.statuses, epics_info={"M-1": {
-                "key": "M-1", "name": "Milestone one", "group": True, "issue_type": "Spike", "badges": []}},
+                "key": "M-1", "name": "Group one", "group": True, "issue_type": "Spike", "badges": []}},
                 epic_order=["M-1"], now=datetime(2026, 12, 7))
         page = out.getvalue()
-        self.assertIn('"milestone": false', page)
+        self.assertIn('"group_end": false', page)
         self.assertIn('"icon": "\\ud83d\\udd2c"', page)  # the spike icon, not the epic icon
 
 

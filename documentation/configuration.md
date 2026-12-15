@@ -60,7 +60,7 @@ The table below and `gantt.example.toml` show the other options.
 | `implementation_status`    | Optional status used for implementation-time badges                                      |
 | `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`       |
 | `dependency_links`         | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable   |
-| `group_types`              | Non-epic issue types in `[epics]` that group their sub-tasks and linked issues; defaults to `["Milestone"]` |
+| `group_types`              | Limits groups to these non-epic issue types in `[epics]`; defaults to `[]`, every non-epic issue type |
 | `group_links`              | Jira link types that make an issue part of a group; defaults to `[]` (sub-tasks only)    |
 | `processing_time_field`    | Number field that marks external work and holds its weekdays, such as `customfield_10444` |
 | `auto_assign`              | Assign unowned stories to the earliest available member; `false` uses “Unassigned”       |
@@ -208,6 +208,7 @@ show_trend = true
 show_budget = true
 show_workload = true
 show_date_filter = false
+show_group_end_marker = false
 workload_work_color = "#59a14f"
 workload_off_color = "#f0f0f0"
 workload_available_color = "#e15759"
@@ -235,7 +236,9 @@ decimal. `show_trend` and `show_budget` turn the trend chart and the budget char
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
 `show_date_filter = true` adds the [From and to date filter](gantt-chart.md) to the toolbar of the
-chart: `false` by default, so the toolbar has no date filter.
+chart: `false` by default, so the toolbar has no date filter. `show_group_end_marker = true` draws a
+dark diamond at the end of the bar of each [group](#groups-and-external-work), on the day its last
+work item is done: `false` by default.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
 work, time off and available parts of its bars: by default the green and red of the bars in the
 chart, and grey. The grey of time off
@@ -326,11 +329,14 @@ project in `exclude` to leave it out.
 
 ## Groups and external work
 
-An issue that is not an epic, such as a milestone, a spike or a documentation issue, can group work
-too. Add it to `[epics]` when its issue type is in `group_types`. Its work items are its sub-tasks,
+An issue that is not an epic, such as a spike, a documentation issue or an issue of a custom group
+type that your Jira site has, can group work
+too. Add it to `[epics]`: every entry that is not an epic is a group. Its work items are its sub-tasks,
 whatever `issue_types` says, and the issues linked to it with a link type in `group_links`, in either
-direction. It gets a row as an epic does, with the
-icon of its issue type. A Milestone row also ends in a dark diamond on the day its last item is done.
+direction. A group gets a row as an epic does, with the icon of its issue type. With
+`show_group_end_marker = true` in `[visuals]`, its bar also ends in a dark diamond on the day its
+last item is done. To make only some issue types groups, list
+them in `group_types`, such as `group_types = ["Spike"]`.
 
 Work outside the team, such as a supplier onboarding a customer, is external work. Any issue with a
 value in `processing_time_field` is external: it takes that number of weekdays, Monday to Friday.
@@ -338,11 +344,10 @@ Weekends are skipped, but holidays and the days off of the team are not, as the 
 others. Without a value, an issue is team work, also in a group.
 
 ```toml
-group_types = ["Milestone", "Spike"]
 group_links = ["Polaris datapoint work item link"]
 processing_time_field = "customfield_10444"  # "Processing time (days)"
 
-[epics.APP-400]  # a Milestone issue with three linked work items
+[epics.APP-400]  # an issue of a custom group type with three linked work items
 ```
 
 The planner shows external work with the assignee “External”. It takes no hours of the team and is
