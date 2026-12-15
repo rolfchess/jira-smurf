@@ -3,6 +3,9 @@
 Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gantt.html) to try these
 controls with sample Jira data.
 
+The title line of the chart ends with a **powered by jira-smurf** link to this project, so someone who
+receives the chart as a file can find where it comes from.
+
 The chart supports zooming, searching, and filtering by team member. Select several members—or
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
 earlier plans stay in the chart, as [plan history](history.md) explains.
@@ -18,20 +21,22 @@ filter. Click × next to the dates to clear them.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
-Select Day, Week, Month or Quarter to set the chart scale. Filtering then keeps that scale and the
-dates in view. Scroll to see work outside the visible dates. Before you select a scale, or after you
-select Fit All, filtering fits the chart to the visible stories. In every scale, the timeline has
-300 pixels of room after the last bar, so you can read the text next to it, and Fit All keeps that
-room in view.
+Select Day, Week, Month or Quarter to set the chart scale. The date at the left edge of the view
+stays at the left edge, so the work you were looking at stays in sight. Filtering then keeps that
+scale and the dates in view. Scroll to see work outside the visible dates. Before you select a
+scale, or after you select Fit All, filtering fits the chart to the visible stories. In every scale,
+the timeline has 300 pixels of room after the last bar, so you can read the text next to it, and Fit
+All keeps that room in view.
 
 The row under the mouse is darker across the whole chart, and a thin vertical line follows the mouse
-over the timeline, so you can read off the date. A red line, labelled with its date such as
-`Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button left of
-the search box scrolls the timeline back to it and puts it at a quarter of the view from the left,
-so most of the view shows the work ahead. Point at a bar, or at a title in the Story column, to see
-the dates and changes of that story under its row. Click a bar to open its Jira issue. Issue icons
-are embedded in the page so they work without a Jira login; an emoji is used when an icon cannot be
-downloaded.
+over the timeline, so you can read off the date. The same line shows at that date over the workload
+bars, and moving the mouse over those bars moves both lines. A red line, labelled with its date such
+as `Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button left
+of the search box scrolls the timeline back to it and puts it at a quarter of the view from the
+left, so most of the view shows the work ahead. Point at a bar, or at a title in the Story column,
+to see the dates and changes of that story under its row. Click a bar to open its Jira issue. Issue
+icons are embedded in the page so they work without a Jira login; an emoji is used when an icon
+cannot be downloaded.
 
 ## What the chart shows
 
@@ -74,8 +79,8 @@ downloaded.
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
 
-Check **Critical path** to outline the stories that set the end of the plan and fade all other
-stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
+Check **Critical path** to outline the stories that set the end of the plan, and the epics they
+belong to, and fade all other stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
 rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
 it does, with or without the check. The color of the outline is `critical_path_color` in
 `[visuals]`.
@@ -122,8 +127,9 @@ out the section with `show_workload = false` in `[visuals]`, and choose other co
 Below the Gantt chart, and below the trend chart, the **Budget per epic** section has a small line
 chart for each epic. The title shows the epic name and key. Below the title are the latest values
 for Baseline, Spent and EAC (estimate at completion), in hours. The horizontal axis runs from the
-first ISO week with logged hours to the current week. The vertical axis starts at zero hours. An
-epic needs logged hours to have a chart.
+first ISO week with logged hours to the week before the current one: the hours of a week are
+imported after it ends, so the current week would show Spent as a flat line. The vertical axis starts
+at zero hours. An epic needs hours logged before the current week to have a chart.
 
 - **Baseline** (dark dashed line) is the original estimate of the epic in Jira.
 - **Spent** (blue line) is the total of the worklogs on the epic, up to each week. The hours come
@@ -133,7 +139,7 @@ epic needs logged hours to have a chart.
   week of the first story with an estimate. Open stories without points or an Original estimate
   count as 0 and are listed in a warning when the chart is made.
 
-A dotted vertical line marks the current week. Hover over a week to see its three values. The
+A dotted vertical line marks the last week in the chart. Hover over a week to see its three values. The
 section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.

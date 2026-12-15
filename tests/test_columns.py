@@ -121,7 +121,7 @@ class EstimateTest(unittest.TestCase):
 
     def test_default_hours_of_a_type_that_is_not_planned_warns(self):
         _, err = load(extra='default_hours."Investigate porential issue" = 8')
-        self.assertIn("'Investigate porential issue' of 'default_hours' is not in 'issue_types'", err)
+        self.assertIn('default_hours for the issue type "Investigate porential issue", but issue_types = ["Story"]', err)
 
     def test_top_level_setting_inside_a_section_is_an_error(self):
         err = io.StringIO()
@@ -135,7 +135,7 @@ class EstimateTest(unittest.TestCase):
         epic = {"key": "E-1", "name": "Epic", "status": "In Development", "original_estimate": None}
         stories = [{"key": "A", "fields": {"created": "2026-11-02T10:00:00.000+0100", "status": {"name": "To Do"},
                                            "timeoriginalestimate": 20 * 3600}}]
-        result = js.budget_series(epic, stories, {}, {date(2026, 11, 2): 5}, 8, date(2026, 11, 4))
+        result = js.budget_series(epic, stories, {}, {date(2026, 11, 2): 5}, 8, date(2026, 11, 11))
         self.assertEqual(result["eac"], [25])
         self.assertEqual(result["unestimated"], [])
 

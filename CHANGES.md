@@ -2,6 +2,25 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-12-14
+
+### Added
+
+- The title line of the Gantt chart has a **powered by jira-smurf** link to the website of the project.
+
+### Changed
+
+- A zoom button keeps the date at the left edge of the chart in place. Before, the date in the middle
+  stayed, so zooming in from Quarter could show an empty part of the timeline far after the work.
+- The warning for an issue type in `default_hours` that is not in `issue_types` shows the current
+  `issue_types` and says how to fix it.
+- The vertical line under the mouse also shows over the **Workload per developer** bars, at the same
+  date. Moving the mouse over the workload bars moves the line in the chart too.
+- With **Critical path** checked, the epics of the stories on the critical path have the same
+  outline as those stories.
+- The **Budget per epic** charts end with the week before the current one. The hours of a week are
+  imported after it ends, so the current week showed Spent as a flat line.
+
 ## Week of 2026-12-07
 
 ### Added

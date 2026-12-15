@@ -9,7 +9,7 @@ import requests
 from tests.helpers import js
 
 W44, W45, W46, W47 = date(2026, 10, 26), date(2026, 11, 2), date(2026, 11, 9), date(2026, 11, 16)
-TODAY = date(2026, 11, 18)  # a Wednesday in W47
+TODAY = date(2026, 11, 25)  # a Wednesday in W48, so the chart ends with W47
 EPIC = {"key": "E-1", "name": "Epic", "status": "In Development", "original_estimate": 100.0}
 
 
@@ -60,6 +60,15 @@ class BudgetSeriesTest(unittest.TestCase):
         result = series([story("OPEN", "2026-11-02"), story("B", "2026-11-02", 3)], {W45: 0})
         self.assertEqual((result["weeks"], result["spent"], result["eac"]), ([], [], []))
         self.assertEqual(result["unestimated"], ["OPEN"])
+
+    def test_current_week_is_left_out(self):
+        result = series(worklogs={W46: 4, W47: 6}, today=date(2026, 11, 18))
+        self.assertEqual(result["weeks"], [W46])
+        self.assertEqual(result["spent"], [4])
+
+    def test_hours_only_in_current_week_give_no_weeks(self):
+        result = series(worklogs={W47: 6}, today=date(2026, 11, 18))
+        self.assertEqual(result["weeks"], [])
 
     def test_epic_without_data_has_no_weeks(self):
         result = series()
