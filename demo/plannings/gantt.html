@@ -78,6 +78,12 @@
     vertical-align: 1px; cursor: help;
   }
   /* Days since a story started in the implementation status */
+  /* The text after a bar that the end of the timeline cuts, at that end over the bar */
+  .gantt_side_content:has(.edge-label) { overflow: visible; }
+  .edge-label {
+    position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap;
+    font-size: 11px; color: #666; background: rgba(255, 255, 255, 0.92); padding: 0 4px; border-radius: 3px;
+  }
   .impl-badge {
     display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #b9dcc4; border-radius: 7px;
     background: #ebf6ee; color: #2f6b42; font-size: 9px; font-weight: 600; line-height: 12px;
@@ -122,6 +128,9 @@
     border-radius: 2px; background: #8a9bb0;
   }
   #show-done-wrap, #show-critical-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  #date-filter { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  #date-filter input { padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+  #date-filter.active input { border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }
   #today-button { margin-left: auto; }
   #search-wrap { position: relative; }
   #search-input {
@@ -208,6 +217,10 @@
   }
   .delta-up { color: #c62828; font-weight: 600; }
   .delta-down { color: #2e7d32; font-weight: 600; }
+  .milestone-marker { position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
+    transform: rotate(45deg); z-index: 2; pointer-events: auto; }
+  /* External work: a dashed outline, as it takes no hours of the team */
+  .gantt_task_line.external-task { border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }
   /* The workload section: a row per team member on the timeline of the chart, under it */
   /* The sections that open and close: the workload, the budget and the trend */
   #workload, #budget, #trend { margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }
@@ -334,6 +347,11 @@
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <div id="date-filter" title="Show only the stories planned or done in these dates">
+    From <input type="date" id="date-from" onchange="onDateFilterChange()">
+    to <input type="date" id="date-to" onchange="onDateFilterChange()">
+    <button id="date-clear" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
+  </div>
   <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
@@ -759,7 +777,11 @@ gantt.templates.tooltip_text = function(start, end, task) {
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) { text += "<br/>Critical path: " + reason; });
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.unestimated) {
+  if (task.milestone) text += "<br/>Milestone: reached when all its work is done";
+  if (task.external) {
+    text += "<br/>External work: " + task.processing_days +
+      " weekdays of processing time (Monday to Friday), without hours of the team";
+  } else if (task.unestimated) {
     text += task.type === "project" || gantt.hasChild(task.id)
       ? "<br/>Some stories have no estimate in Jira, so the default hours are used for them"
       : "<br/>No estimate in Jira, so the default hours are used";
@@ -1019,6 +1041,15 @@ var LABEL_ROOM = 300;  // pixels after the last bar, for the text next to it suc
 function makeLabelRoom(onlyGrow) {
   var project = shownDates();
   if (!project.end_date) return false;
+  // A To date ends the timeline there: no room after it, but wider columns to fill the chart
+  if (dateTo) {
+    var count = gantt.getScale().count;
+    var fill = Math.floor(gantt.$task.offsetWidth / Math.max(1, count));
+    if (fill <= gantt.config.min_column_width) return false;
+    gantt.config.min_column_width = fill;
+    gantt.render();
+    return true;
+  }
   var start = gantt.config.start_date;
   var barsMs = gantt.date.add(project.end_date, 1, "day") - start;
   var scale = gantt.getScale();
@@ -1048,23 +1079,66 @@ var chosenZoom = null;  // the level picked with a zoom button, or null to fit t
 function chooseZoom(level) {
   chosenZoom = level;
   if (!level) return zoomToFit();
+  // With dates picked, the timeline shows only those dates, at the chosen scale
+  if (isDateFiltering()) {
+    fitTimelineToShown();
+    setZoom(level);
+    gantt.scrollTo(0, null);
+    return;
+  }
   // Keep the date at the left edge of the view, so the shown work stays in sight. dhtmlx keeps the
   // date in the middle, which after zooming in from a long view can be far past the work.
   var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
   setZoom(level);
   gantt.scrollTo(gantt.posFromDate(leftDate), null);
 }
+// Sets the timeline to the dates of the shown stories, which the date filter cuts to its dates
+function fitTimelineToShown() {
+  var project = shownDates();
+  if (!project.start_date || !project.end_date) return;
+  gantt.config.start_date = project.start_date;
+  gantt.config.end_date = gantt.date.add(project.end_date, 1, "day");
+}
 var hideDone = false;
 var selectedMembers = {};  // {assignee: true} for the team members whose stories are shown; empty shows all
 var memberCounts = {};  // {assignee: count element} in the badges
 var epicDates = {};  // {epicId: {start_date, end_date}} with the dates from all stories
 var epicTotals = {};  // {epicId: {effort, points}} with the totals of all stories
+var dateFrom = null;  // the first day of the date filter, or null
+var dateTo = null;    // the day after the last day of the date filter, or null
+function isDateFiltering() {
+  return !!(dateFrom || dateTo);
+}
 function isFiltering() {
-  return hideDone || Object.keys(selectedMembers).length > 0;
+  return hideDone || isDateFiltering() || Object.keys(selectedMembers).length > 0;
+}
+// Whether a bar has time in the dates of the date filter
+function isInDateRange(task) {
+  if (dateFrom && task.end_date <= dateFrom) return false;
+  if (dateTo && task.start_date >= dateTo) return false;
+  return true;
+}
+// Whether the done and date filters show a story, apart from the team member filter.
+function passesDoneAndDate(task) {
+  if (hideDone && task.progress >= 1) return false;
+  return !isDateFiltering() || isInDateRange(task);
 }
 function isStoryShown(task) {
-  if (hideDone && task.progress >= 1) return false;
+  if (!passesDoneAndDate(task)) return false;
   return Object.keys(selectedMembers).length === 0 || !!selectedMembers[task.assignee];
+}
+function onDateFilterChange() {
+  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var from = document.getElementById("date-from").value;
+  var to = document.getElementById("date-to").value;
+  dateFrom = from ? parse(from) : null;
+  dateTo = to ? gantt.date.add(parse(to), 1, "day") : null;
+  applyFilters();
+}
+function clearDateFilter() {
+  document.getElementById("date-from").value = "";
+  document.getElementById("date-to").value = "";
+  onDateFilterChange();
 }
 function isTaskShown(task) {
   if (task.removed) return showChanges && !!task.in_compare;
@@ -1076,7 +1150,7 @@ function isTaskShown(task) {
 function isTaskShownByFilters(task) {
   if (!isFiltering()) return true;
   // An epic without stories has no team member
-  if (task.roadmap) return Object.keys(selectedMembers).length === 0;
+  if (task.roadmap) return Object.keys(selectedMembers).length === 0 && (!isDateFiltering() || isInDateRange(task));
   // A space is shown while one of its epics is
   if (task.is_space) return gantt.getChildren(task.id).some(function(id) {
     return isTaskShownByFilters(gantt.getTask(id));
@@ -1133,11 +1207,11 @@ function shownStoryTotals(epicId) {
     points: points ? String(Math.round(points * 100) / 100) : "",
   };
 }
-// Show in each badge the number of stories of that member that pass the done filter.
+// Show in each badge the number of stories of that member that pass the done and date filters.
 function updateMemberCounts() {
   var counts = {};
   gantt.eachTask(function(task) {
-    if (!task.assignee || (hideDone && task.progress >= 1)) return;
+    if (!task.assignee || !passesDoneAndDate(task)) return;
     counts[task.assignee] = (counts[task.assignee] || 0) + 1;
   });
   Object.keys(memberCounts).forEach(function(name) {
@@ -1150,9 +1224,10 @@ function buildMemberFilter() {
   gantt.eachTask(function(task) {
     if (task.assignee) counts[task.assignee] = (counts[task.assignee] || 0) + 1;
   });
+  // "External" and then "Unassigned" come last
+  function rank(name) { return ["External", "Unassigned"].indexOf(name) + 1; }
   var names = Object.keys(counts).sort(function(a, b) {
-    if (a === "Unassigned" || b === "Unassigned") return a === "Unassigned" ? 1 : -1;
-    return a.localeCompare(b);
+    return rank(a) - rank(b) || a.localeCompare(b);
   });
   var bar = document.getElementById("member-filter");
   var label = document.createElement("span");
@@ -1191,6 +1266,9 @@ function toggleCritical() {
 }
 function applyFilters() {
   hideDone = !document.getElementById("show-done").checked;
+  var dateActive = isDateFiltering();
+  document.getElementById("date-filter").classList.toggle("active", dateActive);
+  document.getElementById("date-clear").hidden = !dateActive;
   var budgetBlock = document.getElementById("budget");
   if (budgetBlock) {
     var shownCards = 0;
@@ -1239,6 +1317,13 @@ function showShownDates() {
     gantt.render();
     return;
   }
+  // With dates picked, the timeline shows only those dates, at the chosen scale
+  if (isDateFiltering()) {
+    fitTimelineToShown();
+    setZoom(chosenZoom);
+    gantt.scrollTo(0, null);
+    return;
+  }
   // Keep the timeline and the day at its left edge. The timeline only grows, so stories that
   // the filter shows again, such as done stories, are on it.
   var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
@@ -1254,6 +1339,12 @@ function shownDates() {
     if (!start || task.start_date < start) start = task.start_date;
     if (!end || task.end_date > end) end = task.end_date;
   });
+  // The date filter cuts the range to its dates, so bars that run past them do not widen the timeline
+  if (start && dateFrom && start < dateFrom) start = dateFrom;
+  if (end && dateTo) {
+    var lastDay = gantt.date.add(dateTo, -1, "day");
+    if (end > lastDay) end = lastDay;
+  }
   return { start_date: start, end_date: end };
 }
 // Scrolls the timeline so that the current day is in the middle, and grows the timeline when it does not reach that day.
@@ -1344,7 +1435,8 @@ gantt.templates.task_class = function(start, end, task) {
   var pastDueDate = !task.removed && task.progress < 1 && endsAfterDueDate(task);
   var base = (task.progress >= 1 ? "clickable-task task-done" : "clickable-task") +
     (pastDueDate ? " due-late" : changeBarClass(task)) +
-    (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "");
+    (task.roadmap ? " roadmap-epic" : "") + (task.no_bar ? " no-bar" : "") + (task.is_space ? " space-bar" : "") +
+    (task.external ? " external-task" : "");
   // A story on the critical path is outlined, and so is the epic it belongs to
   if (showCritical && (task.is_story ? task.critical : task.is_epic && hasCriticalStory(task))) base += " critical";
   if (isCriticalDim(task)) base += " critical-dim";
@@ -1477,7 +1569,17 @@ gantt.templates.rightside_text = function(start, end, task) {
   }
   // end is the day after the last day of the bar, as in the info popup
   parts.push(gantt.date.date_to_str("%d %M")(lastDayOf(end)));
-  return "<span style='font-size:11px;color:#666;'>" + parts.join(" • ") + "</span>";
+  var text = parts.join(" • ");
+  // The To date of the date filter ends the timeline without room after the bars, and cuts the bars that
+  // run past it at its end. Text that does not fit after such a bar goes at the end of the timeline, over the bar.
+  if (dateTo) {
+    var room = gantt.getScale().full_width - gantt.posFromDate(end);
+    var textWidth = text.replace(/<[^>]*>/g, "").length * 6 + 16;
+    if (room < textWidth) {
+      return "<span class='edge-label' style='right:" + (4 - room) + "px'>" + text + "</span>";
+    }
+  }
+  return "<span style='font-size:11px;color:#666;'>" + text + "</span>";
 };
 var holidays = new Set(["2026-12-25", "2026-12-26", "2027-01-01"]);
 var dayKey = gantt.date.date_to_str("%Y-%m-%d");
@@ -1537,6 +1639,19 @@ function drawDueMarkers() {
     // The marker is 12px wide with its border, so move it back by half of that
     marker.style.left = Math.round(pos.left - 6) + "px";
     marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
+    layer.appendChild(marker);
+  });
+  // A dark diamond at the end of the bar of a milestone: the moment all its work is done
+  var fmt = gantt.date.date_to_str("%d %M %Y");
+  gantt.eachTask(function(task) {
+    if (!task.milestone || task.roadmap || !gantt.isTaskVisible(task.id)) return;
+    var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
+    var marker = document.createElement("div");
+    marker.className = "milestone-marker";
+    marker.title = "Milestone reached " + fmt(lastDayOf(task.end_date));
+    // The marker is 14px wide with its border, so move it back by half of that
+    marker.style.left = Math.round(pos.left - 7) + "px";
+    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
     layer.appendChild(marker);
   });
 }
@@ -1850,6 +1965,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "",
     "due_date": "",
     "jira_start_date": "",
@@ -1895,6 +2011,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "SHOP-3",
     "due_date": "2026-12-18",
     "jira_start_date": "",
@@ -1924,6 +2041,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "SHOP-4",
     "due_date": "",
     "jira_start_date": "",
@@ -1970,6 +2088,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "SHOP-1",
     "due_date": "2026-12-04",
     "jira_start_date": "",
@@ -1999,6 +2118,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "SHOP-2",
     "due_date": "",
     "jira_start_date": "",
@@ -2028,6 +2148,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "SHOP-5",
     "due_date": "2027-02-26",
     "jira_start_date": "2027-01-11",
@@ -2057,6 +2178,7 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
+    "milestone": false,
     "story_key": "SHOP-6",
     "due_date": "",
     "jira_start_date": "",
@@ -2103,7 +2225,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 11,
@@ -2140,7 +2264,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 12,
@@ -2177,7 +2303,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 16.0
+    "total_hours": 16.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 13,
@@ -2214,7 +2342,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 16.0
+    "total_hours": 16.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 14,
@@ -2251,7 +2381,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 64.0
+    "total_hours": 64.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 15,
@@ -2288,7 +2420,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 6.0
+    "total_hours": 6.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 16,
@@ -2325,7 +2459,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 17,
@@ -2362,7 +2498,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 18,
@@ -2399,7 +2537,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 19,
@@ -2436,7 +2576,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 20,
@@ -2473,7 +2615,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 21,
@@ -2510,7 +2654,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 64.0
+    "total_hours": 64.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 22,
@@ -2547,7 +2693,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 23,
@@ -2584,7 +2732,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 24,
@@ -2621,7 +2771,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 25,
@@ -2658,7 +2810,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 64.0
+    "total_hours": 64.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 26,
@@ -2695,7 +2849,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 12.0
+    "total_hours": 12.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 27,
@@ -2732,7 +2888,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 28,
@@ -2769,7 +2927,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 16.0
+    "total_hours": 16.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 29,
@@ -2806,7 +2966,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 30,
@@ -2843,7 +3005,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 31,
@@ -2880,7 +3044,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 32,
@@ -2919,7 +3085,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 33,
@@ -2956,7 +3124,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 34,
@@ -2996,7 +3166,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 64.0
+    "total_hours": 64.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 35,
@@ -3033,7 +3205,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 36,
@@ -3070,7 +3244,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 37,
@@ -3107,7 +3283,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 38,
@@ -3144,7 +3322,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 40.0
+    "total_hours": 40.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 39,
@@ -3181,7 +3361,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd16",
     "icon_url": "https://example.atlassian.net/icons/story.svg",
     "unestimated": false,
-    "total_hours": 16.0
+    "total_hours": 16.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 40,
@@ -3218,7 +3400,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udc1b",
     "icon_url": "https://example.atlassian.net/icons/bug.svg",
     "unestimated": false,
-    "total_hours": 16.0
+    "total_hours": 16.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 41,
@@ -3255,7 +3439,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udd27",
     "icon_url": "https://example.atlassian.net/icons/task.svg",
     "unestimated": false,
-    "total_hours": 24.0
+    "total_hours": 24.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 42,
@@ -3292,7 +3478,9 @@ gantt.parse({ data: [
     "icon": "\ud83d\udc1b",
     "icon_url": "https://example.atlassian.net/icons/bug.svg",
     "unestimated": false,
-    "total_hours": 8.0
+    "total_hours": 8.0,
+    "external": false,
+    "processing_days": null
   },
   {
     "id": 43,

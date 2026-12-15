@@ -25,6 +25,17 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- A **From**/**to** date filter in the Gantt chart toolbar shows only the stories planned or done
+  in those dates; check **Show done stories** to include the done ones. The timeline shows only
+  those dates, in every scale. It combines with the team member filter.
+- Groups: an `[epics]` entry of a non-epic type in `group_types` (default `["Milestone"]`), such as a
+  milestone or a spike, gets its sub-tasks and the issues linked to it with a link type in
+  `group_links`, as an epic gets its child issues. A Milestone row ends in a dark diamond on the day its work is done.
+- External work: an issue with a value in `processing_time_field` takes that many weekdays,
+  Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
+  outline, and it is left out of the velocity and the budget charts. Blocks links set the order.
+- A team member can have their own `velocity` in `[team."Name"]`, in hours per story point. Their
+  stories, and the stories auto-assign considers for them, count points at that velocity.
 - A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
   and fades the others, and the epics and spaces without such a story. Their tooltip says why each starts when it does. The outline color is
   `critical_path_color` in `[visuals]`.
@@ -52,6 +63,10 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- A done story's bar now starts at its first status above 0% and ends at its first status at 100%,
+  such as `Deployed to Acceptance`, not at the last one such as `Done`. A story that left the 100%
+  statuses ends on its last return to them. `work_starts_at` now only decides when an open story
+  counts as started. The budget charts count a done story on that earlier day too.
 - The sections above and below the Gantt chart use the font, text sizes, colors and lines of the
   chart. The table under the trend chart has the header and the row lines of the grid of the chart.
 

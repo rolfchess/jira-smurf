@@ -54,7 +54,7 @@ class RunGanttKeepsDoneStoriesTest(unittest.TestCase):
         jira = {"X-1": issue("X-1", "To Do"), "X-2": issue("X-2", "Done", "Bug"), "X-3": issue("X-3", "To Do")}
         searches = []
 
-        def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None):
+        def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None, extra_fields=()):
             searches.append(list(keys))
             return {key: jira[key] for key in keys if key in jira}
 
