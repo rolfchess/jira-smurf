@@ -60,7 +60,7 @@ The table below and `gantt.example.toml` show the other options.
 | `implementation_status`    | Optional status used for implementation-time badges                                      |
 | `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`       |
 | `dependency_links`         | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable   |
-| `group_types`              | Limits groups to these non-epic issue types in `[epics]`; defaults to `[]`, every non-epic issue type |
+| `group_types`              | Non-epic issue types in `[epics]` that are groups; defaults to `[]`, every non-epic type |
 | `group_links`              | Jira link types that make an issue part of a group; defaults to `[]` (sub-tasks only)    |
 | `processing_time_field`    | Number field that marks external work and holds its weekdays, such as `customfield_10444` |
 | `auto_assign`              | Assign unowned stories to the earliest available member; `false` uses “Unassigned”       |
@@ -69,28 +69,6 @@ The table below and `gantt.example.toml` show the other options.
 | `exclude`                  | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`               |
 | `components`               | Jira components whose stories are planned; defaults to `[]`, which plans every component |
 | `holidays`                 | Dates on which the whole team is unavailable                                             |
-
-### Components
-
-A Jira component is a part of a project, such as a feature area or a module. To make a chart of
-only some components of a project, list them in `components`, such as
-`components = ["Checkout", "Warehouse"]`. The stories from `[epics]`, the work items of groups, and
-the stories from sprints and earlier plans are then only planned when they have at least one of these components. An epic without
-stories only shows when the epic itself has one of them. Component names are not case-sensitive,
-and a name that no story has gives a warning. Without `components`, or with an empty list, every
-story is planned, as before.
-
-Some stories are always planned, whatever their component. These are the stories under `[stories]`,
-the stories in `depends_on`, and the issues that block an open story through a link type in
-`dependency_links`. So when a story waits for an issue of another component, that issue shows in
-the chart, and you can see whether it fits.
-
-With `components`, the chart has no **Budget per epic** charts, because the hours logged on an
-epic also cover its stories in the other components.
-
-By default the filter uses the Components field of Jira. When your components are in a custom field,
-set `JIRA_COMPONENTS_FIELD` in `.env` to the ID of that field, such as `customfield_10050`. A select
-list, a list of options and a text field all work.
 
 `workdays` lists the working days of a normal week, with the keys `mon` to `sun`. A `start_date`
 that is not a workday moves to the next workday. Stories under “Unassigned” and stories of assignees
@@ -326,6 +304,28 @@ depends_on = ["APP-310"]
 work the same way. An open issue that blocks a planned story through such a link is planned too,
 even when it is not in `[epics]`, `[stories]` or a sprint, or has another component. List its key or
 project in `exclude` to leave it out.
+
+## Components
+
+A Jira component is a part of a project, such as a feature area or a module. To make a chart of
+only some components of a project, list them in `components`, such as
+`components = ["Checkout", "Warehouse"]`. The stories from `[epics]`, the work items of groups, and
+the stories from sprints and earlier plans are then only planned when they have at least one of
+these components. An epic without stories only shows when the epic itself has one of them.
+Component names are not case-sensitive, and a name that no story has gives a warning. Without
+`components`, or with an empty list, every story is planned.
+
+Some stories are always planned, whatever their component. These are the stories under `[stories]`,
+the stories in `depends_on`, and the issues that block an open story through a link type in
+`dependency_links`. So when a story waits for an issue of another component, that issue shows in
+the chart, and you can see whether it fits.
+
+With `components`, the chart has no **Budget per epic** charts, because the hours logged on an
+epic also cover its stories in the other components.
+
+By default the filter uses the Components field of Jira. When your components are in a custom
+field, set `JIRA_COMPONENTS_FIELD` in `.env` to the ID of that field, such as `customfield_10050`.
+A select list, a list of options and a text field all work.
 
 ## Groups and external work
 

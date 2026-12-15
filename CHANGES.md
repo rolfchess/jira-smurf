@@ -9,21 +9,31 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - The title line of the Gantt chart has a **powered by jira-smurf** link to the website of the project.
 - The `components` setting plans only the stories of some Jira components, such as
   `components = ["Checkout", "Warehouse"]`, so one Jira project can have a chart per component or
-  per set of components. It applies to the stories of epics, groups, sprints and earlier plans. Without it, every story is
-  planned as before. `JIRA_COMPONENTS_FIELD` in `.env` sets a custom field to use in place of the
-  Components field of Jira, and `--generate-config` suggests the components of the project. See
-  [Components](documentation/configuration.md#components).
+  per set of components. It applies to the stories of epics, groups, sprints and earlier plans.
+  Without it, every story is planned. `JIRA_COMPONENTS_FIELD` in `.env` sets a custom field to use
+  in place of the Components field of Jira, and `--generate-config` suggests the components of the
+  project. See [Components](documentation/configuration.md#components).
+- Groups: every entry in `[epics]` that is not an epic, such as a spike or an issue of a custom group
+  type, gets its sub-tasks of any issue type as its work items, as an epic gets its child issues.
+  `group_links` adds the issues linked to it with those link types, and `group_types` limits the
+  groups to some issue types. `show_group_end_marker = true` in `[visuals]` draws a dark diamond at
+  the end of the bar of a group, on the day its work is done.
+- External work: an issue with a value in `processing_time_field` takes that many weekdays,
+  Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
+  outline, and it is left out of the velocity and the budget charts. Blocks links set the order.
+- A team member can have their own `velocity` in `[team."Name"]`, in hours per story point. Their
+  stories, and the stories auto-assign considers for them, count points at that velocity.
+- A **From**/**to** date filter in the Gantt chart toolbar shows only the stories planned or done
+  in those dates; check **Show done stories** to include the done ones. The timeline shows only
+  those dates, in every scale, and the filter combines with the team member filter. It shows with
+  `show_date_filter = true` in `[visuals]`, and is off by default.
 
 ### Changed
 
-- The **From**/**to** date filter in the toolbar of the Gantt chart only shows with
-  `show_date_filter = true` in `[visuals]`. It is off by default.
-- Every entry in `[epics]` that is not an epic is now a group, with its sub-tasks of any issue type
-  as its work items. Before, only the types in
-  `group_types` were groups, and only a custom group type was set by default. `group_types` is now
-  empty by default, and a list of types limits the groups to those types.
-- The dark diamond at the end of the bar of a group only shows with `show_group_end_marker = true`
-  in `[visuals]`. It is off by default.
+- A done story's bar now starts at its first status above 0% and ends at its first status at 100%,
+  such as `Deployed to Acceptance`, not at the last one such as `Done`. A story that left the 100%
+  statuses ends on its last return to them. `work_starts_at` now only decides when an open story
+  counts as started. The budget charts count a done story on that earlier day too.
 - An open issue that blocks a planned story through a link in `dependency_links` is now planned too,
   even when the configuration does not list it. Before, such a link was ignored, so the story could
   start before the issue it waits for was done.
@@ -42,17 +52,6 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
-- A **From**/**to** date filter in the Gantt chart toolbar shows only the stories planned or done
-  in those dates; check **Show done stories** to include the done ones. The timeline shows only
-  those dates, in every scale. It combines with the team member filter.
-- Groups: an `[epics]` entry of a non-epic type in `group_types`, such as a spike or a custom group
-  type, gets its sub-tasks and the issues linked to it with a link type in `group_links`, as an epic
-  gets its child issues.
-- External work: an issue with a value in `processing_time_field` takes that many weekdays,
-  Monday to Friday, under the assignee “External”, without hours of the team. Its bar has a dashed
-  outline, and it is left out of the velocity and the budget charts. Blocks links set the order.
-- A team member can have their own `velocity` in `[team."Name"]`, in hours per story point. Their
-  stories, and the stories auto-assign considers for them, count points at that velocity.
 - A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
   and fades the others, and the epics and spaces without such a story. Their tooltip says why each starts when it does. The outline color is
   `critical_path_color` in `[visuals]`.
@@ -80,10 +79,6 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
-- A done story's bar now starts at its first status above 0% and ends at its first status at 100%,
-  such as `Deployed to Acceptance`, not at the last one such as `Done`. A story that left the 100%
-  statuses ends on its last return to them. `work_starts_at` now only decides when an open story
-  counts as started. The budget charts count a done story on that earlier day too.
 - The sections above and below the Gantt chart use the font, text sizes, colors and lines of the
   chart. The table under the trend chart has the header and the row lines of the grid of the chart.
 
