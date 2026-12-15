@@ -1135,20 +1135,23 @@ def fetch_all_status_changes(issues):
         return dict(zip(keys, pool.map(fetch_status_changes, keys)))
 
 
-def work_dates(status_changes, statuses, work_start_progress=0.0):
+def work_dates(status_changes, statuses):
     """Return (first day of work, day it was done) from a story's status changes, or None.
 
-    The first day of work is the first change to a status with progress above 0 and at least
-    work_start_progress. The day it was done is the last change to a status with progress 100.
+    The first day of work is the first change to a status with progress above 0. The day it was
+    done is the first change to a status with progress 100, such as "Deployed to Acceptance"
+    before "Done". When the story left the 100% statuses and came back, the last return counts.
     The result is None if there is no such change.
     """
     start = end = None
+    finished = False
     for day, status in status_changes:
         progress = statuses.get(status.lower(), 0)
-        if progress > 0 and progress >= work_start_progress and start is None:
+        if progress > 0 and start is None:
             start = day
-        if progress >= 1.0:
+        if progress >= 1.0 and not finished:
             end = day
+        finished = progress >= 1.0
     if end is None:
         return None
     if start is None or start > end:
@@ -3286,6 +3289,12 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     vertical-align: 1px; cursor: help;
   }}
   /* Days since a story started in the implementation status */
+  /* The text after a bar that the end of the timeline cuts, at that end over the bar */
+  .gantt_side_content:has(.edge-label) {{ overflow: visible; }}
+  .edge-label {{
+    position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap;
+    font-size: 11px; color: #666; background: rgba(255, 255, 255, 0.92); padding: 0 4px; border-radius: 3px;
+  }}
   .impl-badge {{
     display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #b9dcc4; border-radius: 7px;
     background: #ebf6ee; color: #2f6b42; font-size: 9px; font-weight: 600; line-height: 12px;
@@ -3330,6 +3339,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     border-radius: 2px; background: {SPACE_COLOR};
   }}
   #show-done-wrap, #show-critical-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
+  #date-filter {{ display: flex; align-items: center; gap: 6px; font-size: 13px; }}
+  #date-filter input {{ padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }}
+  #date-filter.active input {{ border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }}
   #today-button {{ margin-left: auto; }}
   #search-wrap {{ position: relative; }}
   #search-input {{
@@ -3538,6 +3550,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <div id="date-filter" title="Show only the stories planned or done in these dates">
+    From <input type="date" id="date-from" onchange="onDateFilterChange()">
+    to <input type="date" id="date-to" onchange="onDateFilterChange()">
+    <button id="date-clear" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
+  </div>
   <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
@@ -4181,6 +4198,15 @@ var LABEL_ROOM = 300;  // pixels after the last bar, for the text next to it suc
 function makeLabelRoom(onlyGrow) {{
   var project = shownDates();
   if (!project.end_date) return false;
+  // A To date ends the timeline there: no room after it, but wider columns to fill the chart
+  if (dateTo) {{
+    var count = gantt.getScale().count;
+    var fill = Math.floor(gantt.$task.offsetWidth / Math.max(1, count));
+    if (fill <= gantt.config.min_column_width) return false;
+    gantt.config.min_column_width = fill;
+    gantt.render();
+    return true;
+  }}
   var start = gantt.config.start_date;
   var barsMs = gantt.date.add(project.end_date, 1, "day") - start;
   var scale = gantt.getScale();
@@ -4209,20 +4235,61 @@ function makeLabelRoom(onlyGrow) {{
 var chosenZoom = null;  // the level picked with a zoom button, or null to fit the chart to the shown stories
 function chooseZoom(level) {{
   chosenZoom = level;
-  if (level) setZoom(level);
+  if (level) {{
+    // With dates picked, the timeline shows only those dates, at the chosen scale
+    if (isDateFiltering()) fitTimelineToShown();
+    setZoom(level);
+    if (isDateFiltering()) gantt.scrollTo(0, null);
+  }}
   else zoomToFit();
+}}
+// Sets the timeline to the dates of the shown stories, which the date filter cuts to its dates
+function fitTimelineToShown() {{
+  var project = shownDates();
+  if (!project.start_date || !project.end_date) return;
+  gantt.config.start_date = project.start_date;
+  gantt.config.end_date = gantt.date.add(project.end_date, 1, "day");
 }}
 var hideDone = false;
 var selectedMembers = {{}};  // {{assignee: true}} for the team members whose stories are shown; empty shows all
 var memberCounts = {{}};  // {{assignee: count element}} in the badges
 var epicDates = {{}};  // {{epicId: {{start_date, end_date}}}} with the dates from all stories
 var epicTotals = {{}};  // {{epicId: {{effort, points}}}} with the totals of all stories
+var dateFrom = null;  // the first day of the date filter, or null
+var dateTo = null;    // the day after the last day of the date filter, or null
+function isDateFiltering() {{
+  return !!(dateFrom || dateTo);
+}}
 function isFiltering() {{
-  return hideDone || Object.keys(selectedMembers).length > 0;
+  return hideDone || isDateFiltering() || Object.keys(selectedMembers).length > 0;
+}}
+// Whether a bar has time in the dates of the date filter
+function isInDateRange(task) {{
+  if (dateFrom && task.end_date <= dateFrom) return false;
+  if (dateTo && task.start_date >= dateTo) return false;
+  return true;
+}}
+// Whether the done and date filters show a story, apart from the team member filter.
+function passesDoneAndDate(task) {{
+  if (hideDone && task.progress >= 1) return false;
+  return !isDateFiltering() || isInDateRange(task);
 }}
 function isStoryShown(task) {{
-  if (hideDone && task.progress >= 1) return false;
+  if (!passesDoneAndDate(task)) return false;
   return Object.keys(selectedMembers).length === 0 || !!selectedMembers[task.assignee];
+}}
+function onDateFilterChange() {{
+  var parse = gantt.date.str_to_date("%Y-%m-%d");
+  var from = document.getElementById("date-from").value;
+  var to = document.getElementById("date-to").value;
+  dateFrom = from ? parse(from) : null;
+  dateTo = to ? gantt.date.add(parse(to), 1, "day") : null;
+  applyFilters();
+}}
+function clearDateFilter() {{
+  document.getElementById("date-from").value = "";
+  document.getElementById("date-to").value = "";
+  onDateFilterChange();
 }}
 function isTaskShown(task) {{
   if (task.removed) return showChanges && !!task.in_compare;
@@ -4234,7 +4301,7 @@ function isTaskShown(task) {{
 function isTaskShownByFilters(task) {{
   if (!isFiltering()) return true;
   // An epic without stories has no team member
-  if (task.roadmap) return Object.keys(selectedMembers).length === 0;
+  if (task.roadmap) return Object.keys(selectedMembers).length === 0 && (!isDateFiltering() || isInDateRange(task));
   // A space is shown while one of its epics is
   if (task.is_space) return gantt.getChildren(task.id).some(function(id) {{
     return isTaskShownByFilters(gantt.getTask(id));
@@ -4291,11 +4358,11 @@ function shownStoryTotals(epicId) {{
     points: points ? String(Math.round(points * 100) / 100) : "",
   }};
 }}
-// Show in each badge the number of stories of that member that pass the done filter.
+// Show in each badge the number of stories of that member that pass the done and date filters.
 function updateMemberCounts() {{
   var counts = {{}};
   gantt.eachTask(function(task) {{
-    if (!task.assignee || (hideDone && task.progress >= 1)) return;
+    if (!task.assignee || !passesDoneAndDate(task)) return;
     counts[task.assignee] = (counts[task.assignee] || 0) + 1;
   }});
   Object.keys(memberCounts).forEach(function(name) {{
@@ -4350,6 +4417,9 @@ function toggleCritical() {{
 }}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
+  var dateActive = isDateFiltering();
+  document.getElementById("date-filter").classList.toggle("active", dateActive);
+  document.getElementById("date-clear").hidden = !dateActive;
   var budgetBlock = document.getElementById("budget");
   if (budgetBlock) {{
     var shownCards = 0;
@@ -4398,6 +4468,13 @@ function showShownDates() {{
     gantt.render();
     return;
   }}
+  // With dates picked, the timeline shows only those dates, at the chosen scale
+  if (isDateFiltering()) {{
+    fitTimelineToShown();
+    setZoom(chosenZoom);
+    gantt.scrollTo(0, null);
+    return;
+  }}
   // Keep the timeline and the day at its left edge. The timeline only grows, so stories that
   // the filter shows again, such as done stories, are on it.
   var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
@@ -4413,6 +4490,12 @@ function shownDates() {{
     if (!start || task.start_date < start) start = task.start_date;
     if (!end || task.end_date > end) end = task.end_date;
   }});
+  // The date filter cuts the range to its dates, so bars that run past them do not widen the timeline
+  if (start && dateFrom && start < dateFrom) start = dateFrom;
+  if (end && dateTo) {{
+    var lastDay = gantt.date.add(dateTo, -1, "day");
+    if (end > lastDay) end = lastDay;
+  }}
   return {{ start_date: start, end_date: end }};
 }}
 // Scrolls the timeline so that the current day is in the middle, and grows the timeline when it does not reach that day.
@@ -4636,7 +4719,17 @@ gantt.templates.rightside_text = function(start, end, task) {{
   }}
   // end is the day after the last day of the bar, as in the info popup
   parts.push(gantt.date.date_to_str("%d %M")(lastDayOf(end)));
-  return "<span style='font-size:11px;color:#666;'>" + parts.join(" \u2022 ") + "</span>";
+  var text = parts.join(" \u2022 ");
+  // The To date of the date filter ends the timeline without room after the bars, and cuts the bars that
+  // run past it at its end. Text that does not fit after such a bar goes at the end of the timeline, over the bar.
+  if (dateTo) {{
+    var room = gantt.getScale().full_width - gantt.posFromDate(end);
+    var textWidth = text.replace(/<[^>]*>/g, "").length * 6 + 16;
+    if (room < textWidth) {{
+      return "<span class='edge-label' style='right:" + (4 - room) + "px'>" + text + "</span>";
+    }}
+  }}
+  return "<span style='font-size:11px;color:#666;'>" + text + "</span>";
 }};
 var holidays = new Set({holidays_json});
 var dayKey = gantt.date.date_to_str("%Y-%m-%d");
@@ -5440,7 +5533,7 @@ def run_gantt(config_path, history_dir=None, since=None):
     # Place done stories on the days they were worked on, from their status history
     done_dates = {}
     for key in done_keys:
-        dates = work_dates(status_changes[key], config.statuses, config.work_start_progress)
+        dates = work_dates(status_changes[key], config.statuses)
         if dates:
             done_dates[key] = dates
     missing = len(done_keys) - len(done_dates)
@@ -5465,7 +5558,7 @@ def run_gantt(config_path, history_dir=None, since=None):
             for epic_stories in stories_by_epic.values():
                 for story in epic_stories:
                     if story["key"] in done_keys:
-                        found = work_dates(status_changes[story["key"]], config.statuses, config.work_start_progress)
+                        found = work_dates(status_changes[story["key"]], config.statuses)
                         done_days[story["key"]] = found[1] if found else date.fromisoformat(
                             story["fields"]["created"][:10])
             budget = budget_series_list(epics_info, stories_by_epic, done_days, worklog_hours,
