@@ -207,6 +207,7 @@ moved_rounding = 1
 show_trend = true
 show_budget = true
 show_workload = true
+show_date_filter = false
 workload_work_color = "#59a14f"
 workload_off_color = "#f0f0f0"
 workload_available_color = "#e15759"
@@ -233,6 +234,8 @@ rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+`show_date_filter = true` adds the [From and to date filter](gantt-chart.md) to the toolbar of the
+chart: `false` by default, so the toolbar has no date filter.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
 work, time off and available parts of its bars: by default the green and red of the bars in the
 chart, and grey. The grey of time off

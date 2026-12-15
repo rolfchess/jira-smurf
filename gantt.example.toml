@@ -116,6 +116,7 @@ moved_rounding = 1                 # the Moved column rounds to this many workin
 show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
 show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
+show_date_filter = false           # show the From and to date filter in the toolbar of the Gantt chart; defaults to false
 workload_work_color = "#59a14f"    # CSS color of the planned work in the workload bars; defaults to green
 workload_off_color = "#f0f0f0"     # CSS color of the time off in the workload bars; defaults to the grey of the weekends
 workload_available_color = "#e15759"  # CSS color of the available hours in the workload bars; defaults to red

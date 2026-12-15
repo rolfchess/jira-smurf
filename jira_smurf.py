@@ -734,7 +734,7 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
-                   "show_workload": True, "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
+                   "show_workload": True, "show_date_filter": False, "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
                    "workload_available_color": "#e15759"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 
@@ -742,8 +742,8 @@ HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
-    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, workload_work_color,
-    workload_off_color, workload_available_color}.
+    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, show_date_filter,
+    workload_work_color, workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -756,7 +756,7 @@ def parse_visuals(visuals_raw, path):
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget", "show_workload"):
+                 "show_trend", "show_budget", "show_workload", "show_date_filter"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -3230,6 +3230,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     work_color, off_color = visuals["workload_work_color"], visuals["workload_off_color"]
     available_color = visuals["workload_available_color"]
     critical_color = visuals["critical_path_color"]
+    # A hidden date filter stays in the page, because the script of the chart reads its inputs
+    date_filter_hidden = "" if visuals["show_date_filter"] else " hidden"
     behind_css = (f"  .gantt_task_line.change-late {{ box-shadow: 0 0 0 2px {behind}, "
                   f"0 0 6px 3px color-mix(in srgb, {behind} 60%, transparent); }}")
     if visuals["behind_baseline_blink"]:
@@ -3400,6 +3402,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   }}
   #show-done-wrap, #show-critical-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
   #date-filter {{ display: flex; align-items: center; gap: 6px; font-size: 13px; }}
+  #date-filter[hidden] {{ display: none; }}
   #date-filter input {{ padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }}
   #date-filter.active input {{ border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }}
   #today-button {{ margin-left: auto; }}
@@ -3610,7 +3613,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     <button onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
-  <div id="date-filter" title="Show only the stories planned or done in these dates">
+  <div id="date-filter"{date_filter_hidden} title="Show only the stories planned or done in these dates">
     From <input type="date" id="date-from" onchange="onDateFilterChange()">
     to <input type="date" id="date-to" onchange="onDateFilterChange()">
     <button id="date-clear" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>

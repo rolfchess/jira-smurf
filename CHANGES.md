@@ -16,6 +16,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- The **From**/**to** date filter in the toolbar of the Gantt chart only shows with
+  `show_date_filter = true` in `[visuals]`. It is off by default.
 - An open issue that blocks a planned story through a link in `dependency_links` is now planned too,
   even when the configuration does not list it. Before, such a link was ignored, so the story could
   start before the issue it waits for was done.
