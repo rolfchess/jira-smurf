@@ -21,7 +21,7 @@ only close to the one of the chart is what makes text look slightly off.
 | Variable             | Use it for                                                               |
 | -------------------- | ------------------------------------------------------------------------ |
 | `--text-size`        | Normal text, buttons and fields: 14px, the text of the chart             |
-| `--small-size`       | Notes, legends, chart axes and small buttons: 12px                       |
+| `--small-size`       | Notes, legends and small buttons: 12px                                   |
 | `--heading-size`     | The titles of the sections: 16px                                         |
 | `--badge-size`       | The text in badges, which fit in a row of the grid: 10px                 |
 | `--regular-weight`   | Normal text                                                              |
@@ -60,8 +60,11 @@ parts that are already there. Give an element its own class only for what is dif
   `.row-labels` column, as wide as the grid of the chart, with a `.row-label` per row, and a
   `.row-timeline` with a `.row-canvas` that the script fills and scrolls with the chart.
 - `.legend` with `.legend-item` is a legend, in the title of a section or above a chart.
-- `.chart-svg` is a chart drawn as scalable vector graphics. Its `.axis` text has the small size
-  however wide the chart is drawn, because a script undoes the scaling of the chart for that text.
+- `.chart-svg` is a chart drawn as scalable vector graphics. Its `.axis` text has the normal text
+  size in grey, as the dates in the header of the Gantt chart.
+  Draw such a chart at the size it is shown, one unit of its `viewBox` to one pixel, and do not
+  stretch it to the width of its section. A stretched chart has larger text, lines and dots than
+  the rest of the page.
 - `.table` is a table with the header and the row lines of the grid of the chart, such as the table
   in the trend section and the table of the HTML export.
 

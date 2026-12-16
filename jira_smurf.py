@@ -2377,8 +2377,9 @@ def budget_html(series, active_statuses):
     are shown while "Show done stories" is off (data-active="1"). Returns "" when no series has weeks.
     Each week has an invisible full-height rectangle with a title, which shows the three values on hover.
     """
-    width, height = 300, 170
-    left, right, top, bottom = 38, 8, 8, 24
+    # One unit of the chart is one pixel on the page, so its text has the size of the page's text
+    width, height = 540, 220
+    left, right, top, bottom = 48, 12, 12, 28
 
     def hours(value):
         return "\u2013" if value is None else f"{value:.0f} h"
@@ -2406,9 +2407,9 @@ def budget_html(series, active_statuses):
             value = y_max * tick // 4
             parts.append(f'<line class="grid" x1="{left}" y1="{y_of(value):.1f}" x2="{width - right}" '
                          f'y2="{y_of(value):.1f}"/>')
-            parts.append(f'<text class="axis" x="{left - 4}" y="{y_of(value) + 3:.1f}" '
+            parts.append(f'<text class="axis" x="{left - 6}" y="{y_of(value) + 5:.1f}" '
                          f'text-anchor="end">{value:.0f}</text>')
-        label_every = -(-len(weeks) // 8)
+        label_every = -(-len(weeks) // 12)
         for index, week in enumerate(weeks):
             if index % label_every == 0:
                 parts.append(f'<text class="axis" x="{x_of(index):.1f}" y="{height - 8}" '
@@ -2906,7 +2907,7 @@ PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes a
      style sheet, or from the same values on a page without the chart. A new part of a page uses the variables and
      classes below, not sizes or colors of its own.
 
-     Variables: --text-size, --small-size (notes, legends, axes), --heading-size, --badge-size (badges);
+     Variables: --text-size, --small-size (notes, legends), --heading-size, --badge-size (badges);
        --regular-weight, --bold-weight; --text-color, --muted-color (grey text), --done-color (done rows);
        --border-color, --row-border (the line under a row), --panel-background (title bars),
        --hover-background, --accent (active buttons and focus), --today-color, --radius.
@@ -2920,7 +2921,7 @@ PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes a
        .section-rows with .row-labels, .row-label, .row-timeline and .row-canvas: rows on the timeline
          of the chart, with their names in a column as wide as the grid.
        .legend with .legend-item: the legend in the title of a section or above a chart.
-       .chart-svg: an SVG chart whose .axis text has the small size, however wide the chart is drawn.
+       .chart-svg: an SVG chart, drawn at its own size; its .axis text looks like the date header of the chart.
        .table: a table with the header and the row lines of the grid of the chart. */
   :root {
     --text-size: var(--dhx-gantt-font-size, 14px);
@@ -3667,9 +3668,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .capacity-total {{ font-weight: var(--bold-weight); }}
 
   /* The trend section */
-  #trend-svg {{ width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }}
+  #trend-svg {{ width: 900px; max-width: 100%; height: auto; display: block; background: #fff; }}
   #trend-svg .grid, .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
-  .chart-svg .axis {{ font-size: calc(var(--small-size) * var(--svg-scale, 1)); fill: var(--muted-color); }}
+  .chart-svg .axis {{ font-size: var(--text-size); fill: var(--muted-color); }}  /* as the date header of the chart */
   #trend-svg .diagonal {{ stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }}
   #trend-svg polyline {{ fill: none; stroke-width: 2; }}
   #trend-svg .whole-plan polyline {{ stroke-width: 3; }}
@@ -3685,18 +3686,20 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #trend tr.whole-plan-row td {{ font-weight: var(--bold-weight); }}
 
   /* The budget section */
-  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }}
+  /* A card is as wide as its chart, which is drawn at its own size; in a narrower window both get smaller */
+  .budget-grid {{ display: flex; flex-wrap: wrap; gap: 14px; }}
   .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
   .budget-legend .swatch.circle::after {{ border-radius: 50%; }}
   .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
   .budget-legend .swatch.spent, .budget-legend .swatch.spent::after {{ border-color: #2a78d6; background: #2a78d6; }}
   .budget-legend .swatch.eac, .budget-legend .swatch.eac::after {{ border-color: #eb6834; background: #eb6834; }}
-  .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid var(--border-color); border-radius: 6px; }}
+  .budget-card {{ flex: 0 1 562px; min-width: 0; box-sizing: border-box; padding: 8px 10px; background: #fff;
+    border: 1px solid var(--border-color); border-radius: 6px; }}
   .budget-card[hidden] {{ display: none; }}
   .budget-title {{ font-weight: var(--bold-weight); }}
   .budget-summary {{ margin: 2px 0 4px; }}
-  .budget-svg {{ width: 100%; height: auto; display: block; }}
+  .budget-svg {{ width: 540px; max-width: 100%; height: auto; display: block; }}
   .budget-svg polyline {{ fill: none; stroke-width: 2; }}
   .budget-svg .budget-baseline {{ stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }}
   .budget-svg .budget-now {{ stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }}
@@ -5354,16 +5357,6 @@ applyFilters();
     el.addEventListener("mouseleave", function() {{ highlight(null); }});
   }});
 }})();
-// A chart SVG is drawn larger or smaller than its viewBox, and its text with it. --svg-scale undoes that for its text.
-if (window.ResizeObserver) {{
-  var svgSizes = new ResizeObserver(function(entries) {{
-    entries.forEach(function(entry) {{
-      var svg = entry.target, width = svg.getBoundingClientRect().width;
-      if (width) svg.style.setProperty("--svg-scale", svg.viewBox.baseVal.width / width);
-    }});
-  }});
-  document.querySelectorAll(".chart-svg").forEach(function(svg) {{ svgSizes.observe(svg); }});
-}}
 document.getElementById("gantt_here").addEventListener("click", function(e) {{
   var bar = e.target.closest(".gantt_task_line");
   // The labels next to a bar are inside its element, but only the bar itself opens the story

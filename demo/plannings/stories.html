@@ -8,7 +8,7 @@
      style sheet, or from the same values on a page without the chart. A new part of a page uses the variables and
      classes below, not sizes or colors of its own.
 
-     Variables: --text-size, --small-size (notes, legends, axes), --heading-size, --badge-size (badges);
+     Variables: --text-size, --small-size (notes, legends), --heading-size, --badge-size (badges);
        --regular-weight, --bold-weight; --text-color, --muted-color (grey text), --done-color (done rows);
        --border-color, --row-border (the line under a row), --panel-background (title bars),
        --hover-background, --accent (active buttons and focus), --today-color, --radius.
@@ -22,7 +22,7 @@
        .section-rows with .row-labels, .row-label, .row-timeline and .row-canvas: rows on the timeline
          of the chart, with their names in a column as wide as the grid.
        .legend with .legend-item: the legend in the title of a section or above a chart.
-       .chart-svg: an SVG chart whose .axis text has the small size, however wide the chart is drawn.
+       .chart-svg: an SVG chart, drawn at its own size; its .axis text looks like the date header of the chart.
        .table: a table with the header and the row lines of the grid of the chart. */
   :root {
     --text-size: var(--dhx-gantt-font-size, 14px);

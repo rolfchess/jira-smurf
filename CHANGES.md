@@ -37,9 +37,14 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 - The Gantt chart page uses the font sizes, bold weight and grey of the chart everywhere. The
   toolbar has the text size of the chart and goes on to a second line when the window is too
-  narrow, the budget charts have axis labels of the same size as the trend chart, and all buttons,
-  fields and badges share one look. [Styling the Gantt chart page](documentation/page-styles.md)
-  explains which CSS variables and classes to use for a new part of the page.
+  narrow, and all buttons, fields and badges share one look. [Styling the Gantt chart
+  page](documentation/page-styles.md) explains which CSS variables and classes to use for a new part
+  of the page.
+- The **Budget per epic** charts are drawn at the size they are shown, 540 by 220 pixels, so their
+  text, lines and dots have the size of the rest of the page. Before, each chart was stretched to
+  the width of its card, which made its text two to three times as large as the page text. The
+  trend chart keeps its width of 900 pixels, also when the section is wider. The axis labels of
+  both charts have the size and grey of the dates in the header of the Gantt chart.
 - The HTML export has the look of the Gantt chart: its font, text size and colors, grey column
   titles and a line under each row, as in the grid of the chart. It shares its CSS classes with the chart
   page, and its page title names the project and the date.
