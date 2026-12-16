@@ -225,8 +225,8 @@ chart on or off: both are `true` by default. `show_workload = false` leaves out 
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
 `show_capacity_table = true` adds a table of the available hours per day, week or month to that
 section. It is `false` by default, so the section has no table.
-`show_date_filter = true` adds the [From and to date filter](gantt-chart.md) to the toolbar of the
-chart: `false` by default, so the toolbar has no date filter. `due_marker` sets the mark of a due
+`show_date_filter = true` adds the [Filtered](gantt-chart.md) button to the zoom buttons of the
+chart, which shows the stories of a date range. The default is `false`, so the chart has no date filter. `due_marker` sets the mark of a due
 date in the timeline: `"red_diamond"` by default. `group_end_marker` sets a mark at the end of the
 bar of each [group](#groups-and-external-work), on the day its last work item is done: `"none"` by
 default, so groups have no mark. Both take a mark that is a color and a shape, such as

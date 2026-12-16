@@ -10,17 +10,22 @@ The chart supports zooming, searching, and filtering by team member. Select seve
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
 earlier plans stay in the chart, as [plan history](history.md) explains.
 
-With `show_date_filter = true` in `[visuals]`, the toolbar has a **From** and a **to** date. Pick
-them to show only the stories with time in those dates: the stories planned in them and, with
-**Show done stories** on, the stories done in them. Either date can stay empty for a range without
-a start or an end. The timeline then runs from the From date to the To date, also in Day, Week,
-Month and Quarter scale, and fills the width of the chart; bars that run past the dates are cut at
-them. The text after such a bar, with the assignee, the age and implementation badges and the end
+With `show_date_filter = true` in `[visuals]`, the zoom buttons have a **Filtered** button between
+Quarter and Fit All. It shows only the stories with time in a date range: the stories planned in it
+and, with **Show done stories** on, the stories done in it. Click **Filtered** to open the list of
+your date ranges, and click a range to show it. At the bottom of the list, pick a From date, a to
+date or both, and click **Add** or press Enter to save a new range and show it. A range without a
+From or a to date has no start or no end, and dates in the wrong order are swapped. Click × next to
+a range to delete it. Escape or a click outside the list closes it and leaves the chart as it was.
+The tooltip of the Filtered button names the range that is shown.
+
+While a range is shown, the timeline runs from its From date to its To date and fills the width of
+the chart, at the scale that fits; bars that run past the dates are cut at them. The text after such a bar, with the assignee, the age and implementation badges and the end
 date, then shows at the end of the timeline, over the bar. The epic and space rows, their totals
 and the counts on the team member buttons follow the dates, and the dates combine with the team
-member filter. Click × next to the dates to clear them.
+member filter. Click another zoom button to show all dates again at that scale.
 
-The browser remembers the scale, **Show done stories**, the From and to dates, **Critical path**,
+The browser remembers the scale, **Show done stories**, the date ranges and the one shown, **Critical path**,
 the plan to compare with and the selected team members, and sets them again when you open the chart
 next time. It saves them in its local storage, separately for each Jira project, so they also work
 for a chart opened as a file. A `?compare=` in the address goes before the saved plan, and a saved

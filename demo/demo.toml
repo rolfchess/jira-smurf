@@ -63,6 +63,7 @@ values = ["Yes"]
 
 [visuals]
 show_capacity_table = true  # the workload section has a table of the available hours
+show_date_filter = true     # the Filtered zoom button shows the stories of a date range
 
 # The demo team works without sprints, so the Sprint column is left out, and the Original estimate is shown
 [columns]
