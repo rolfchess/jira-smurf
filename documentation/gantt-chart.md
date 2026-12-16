@@ -20,6 +20,12 @@ date, then shows at the end of the timeline, over the bar. The epic and space ro
 and the counts on the team member buttons follow the dates, and the dates combine with the team
 member filter. Click × next to the dates to clear them.
 
+The browser remembers the scale, **Show done stories**, the From and to dates, **Critical path**,
+the plan to compare with and the selected team members, and sets them again when you open the chart
+next time. It saves them in its local storage, separately for each Jira project, so they also work
+for a chart opened as a file. A `?compare=` in the address goes before the saved plan, and a saved
+plan or team member that is no longer in the chart is ignored. The search text is not saved.
+
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
@@ -34,7 +40,7 @@ The row under the mouse is darker across the whole chart, and a thin vertical li
 over the timeline, so you can read off the date. The same line shows at that date over the workload
 bars, and moving the mouse over those bars moves both lines. A red line, labelled with its date such
 as `Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button left
-of the search box scrolls the timeline back to it and puts it at a quarter of the view from the
+of the zoom buttons scrolls the timeline back to it and puts it at a quarter of the view from the
 left, so most of the view shows the work ahead. Point at a bar, or at a title in the Story column,
 to see the dates and changes of that story under its row. Click a bar to open its Jira issue. Issue
 icons are embedded in the page so they work without a Jira login; an emoji is used when an icon

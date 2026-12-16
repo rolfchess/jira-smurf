@@ -132,11 +132,15 @@
   #toolbar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
   #toolbar label, #date-filter { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   #toolbar label { cursor: pointer; }
-  #toolbar .zoom-buttons { display: flex; gap: 4px; }
+  /* The zoom buttons form one control: square inner corners, and one shared 1px border between buttons */
+  #toolbar .zoom-buttons { display: flex; }
+  #toolbar .zoom-buttons .button { border-radius: 0; margin-left: -1px; position: relative; }
+  #toolbar .zoom-buttons .button:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
+  #toolbar .zoom-buttons .button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  #toolbar .zoom-buttons .button.active { z-index: 1; }
   #date-filter[hidden], #compare-plan-wrap[hidden] { display: none; }
   #date-filter.active .input, #compare-plan.comparing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  #today-button { margin-left: auto; }
-  #search-wrap { position: relative; margin-left: auto; }  /* at the right, also on a second line */
+  #search-wrap { position: relative; margin-left: auto; }  /* with Export PDF at the right, also on a second line */
   #search-input { min-width: 280px; }
   /* While the search box has text, it and the rows it found have a frame in the search color */
   #search-input.searching { border-color: #9c27b0; box-shadow: 0 0 0 1px #9c27b0; }
@@ -372,6 +376,7 @@
 <h2 class="page-title"><span>Gantt Chart — 2026-11-13</span><a class="powered-by note" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
 <div id="toolbar">
   <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
+  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
   <div class="zoom-buttons">
     <button class="button" onclick="chooseZoom('day')">Day</button>
     <button class="button" onclick="chooseZoom('week')">Week</button>
@@ -390,12 +395,11 @@
     Compare with plan
     <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
-  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
-  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
   <div id="search-wrap">
     <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
     <span id="search-count" class="note"></span>
   </div>
+  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
 </div>
 <div id="refresh-error" hidden role="alert">
   <span id="refresh-error-text"></span>
@@ -716,7 +720,8 @@ function showChangesSummary(plan, s) {
     " planned to be done by now but still open</b>: " + formatHours(s.lateHours) + " remaining" +
     storyList(s.late) + "</li></ul>";
 }
-// The list of earlier plans. The plan comes from ?compare= in the address, else from --since.
+// The list of earlier plans. The plan comes from ?compare= in the address, else from the saved
+// settings, else from --since.
 function initComparePlan() {
   if (!earlierPlans.length) return;
   var select = document.getElementById("compare-plan");
@@ -730,6 +735,10 @@ function initComparePlan() {
   var asked = new URLSearchParams(location.search).get("compare");
   if (asked === "none") comparePlan = null;
   else if (asked && /^\d{4}-\d{2}-\d{2}$/.test(asked)) comparePlan = planOnOrBefore(asked);
+  // A saved plan that is no longer in the list compares with none
+  else if (typeof savedSettings.compare === "string") {
+    comparePlan = earlierPlans.find(function(plan) { return plan.date === savedSettings.compare; }) || null;
+  }
   else if (defaultComparePlan) comparePlan = planOnOrBefore(defaultComparePlan);
   select.value = comparePlan ? comparePlan.date : "";
   select.classList.toggle("comparing", !!comparePlan);
@@ -1113,8 +1122,58 @@ function makeLabelRoom(onlyGrow) {
   return true;
 }
 var chosenZoom = null;  // the level picked with a zoom button, or null to fit the chart to the shown stories
+// The toolbar and team member settings in the local storage of the browser, per Jira project, or per
+// page address when the project is not known
+var SETTINGS_KEY = "jira-smurf:SHOP" || "jira-smurf:" + location.pathname;
+var savedSettings = {};
+var settingsRestored = false;  // false while the page starts, so the first redraws do not overwrite the settings
+function saveSettings() {
+  if (!settingsRestored) return;
+  var compareWrap = document.getElementById("compare-plan-wrap");
+  var settings = {
+    zoom: chosenZoom,
+    showDone: document.getElementById("show-done").checked,
+    dateFrom: document.getElementById("date-from").value,
+    dateTo: document.getElementById("date-to").value,
+    critical: document.getElementById("show-critical").checked,
+    members: Object.keys(selectedMembers),
+  };
+  if (!compareWrap.hidden) settings.compare = document.getElementById("compare-plan").value;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+}
+// Sets the controls to the saved settings. A browser that blocks local storage keeps the defaults.
+function restoreSettings() {
+  try { savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch (e) { savedSettings = {}; }
+  if (typeof savedSettings !== "object") savedSettings = {};
+  if (["day", "week", "month", "quarter"].indexOf(savedSettings.zoom) === -1) savedSettings.zoom = null;
+  if (typeof savedSettings.showDone === "boolean") {
+    document.getElementById("show-done").checked = savedSettings.showDone;
+  }
+  if (typeof savedSettings.critical === "boolean") {
+    document.getElementById("show-critical").checked = savedSettings.critical;
+    showCritical = savedSettings.critical;
+  }
+  // The date filter can be hidden with show_date_filter, and then its saved dates do not apply
+  if (!document.getElementById("date-filter").hidden) {
+    ["dateFrom", "dateTo"].forEach(function(name) {
+      var value = savedSettings[name];
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        document.getElementById(name === "dateFrom" ? "date-from" : "date-to").value = value;
+      }
+    });
+    var parse = gantt.date.str_to_date("%Y-%m-%d");
+    var from = document.getElementById("date-from").value;
+    var to = document.getElementById("date-to").value;
+    dateFrom = from ? parse(from) : null;
+    dateTo = to ? gantt.date.add(parse(to), 1, "day") : null;
+  }
+  (Array.isArray(savedSettings.members) ? savedSettings.members : []).forEach(function(name) {
+    if (typeof name === "string") selectedMembers[name] = true;
+  });
+}
 function chooseZoom(level) {
   chosenZoom = level;
+  saveSettings();
   if (!level) return zoomToFit();
   // With dates picked, the timeline shows only those dates, at the chosen scale
   if (isDateFiltering()) {
@@ -1266,6 +1325,9 @@ function buildMemberFilter() {
   var names = Object.keys(counts).sort(function(a, b) {
     return rank(a) - rank(b) || a.localeCompare(b);
   });
+  Object.keys(selectedMembers).forEach(function(name) {
+    if (names.indexOf(name) === -1) delete selectedMembers[name];
+  });
   var bar = document.getElementById("member-filter");
   var label = document.createElement("span");
   label.className = "note";
@@ -1279,6 +1341,7 @@ function buildMemberFilter() {
     count.className = "count";
     memberCounts[name] = count;
     badge.appendChild(count);
+    badge.classList.toggle("active", !!selectedMembers[name]);
     badge.onclick = function() {
       if (selectedMembers[name]) delete selectedMembers[name]; else selectedMembers[name] = true;
       badge.classList.toggle("active", !!selectedMembers[name]);
@@ -1300,10 +1363,12 @@ function buildMemberFilter() {
 var showCritical = false;
 function toggleCritical() {
   showCritical = document.getElementById("show-critical").checked;
+  saveSettings();
   gantt.render();
 }
 function applyFilters() {
   hideDone = !document.getElementById("show-done").checked;
+  saveSettings();
   var dateActive = isDateFiltering();
   document.getElementById("date-filter").classList.toggle("active", dateActive);
   document.getElementById("date-clear").hidden = !dateActive;
@@ -3795,9 +3860,13 @@ gantt.parse({ data: [
     "type": "0"
   }
 ] });
+restoreSettings();
 initComparePlan();
 buildMemberFilter();
 applyFilters();
+if (savedSettings.zoom) chooseZoom(savedSettings.zoom);
+settingsRestored = true;
+saveSettings();
 (function() {
   var svg = document.getElementById("trend-svg");
   if (!svg) return;
