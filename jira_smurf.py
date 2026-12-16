@@ -118,6 +118,17 @@ def jira_get(path, params=None):
     return resp.json()
 
 
+def network_error_message(error):
+    """Return a one-line message for a request to Jira that got no answer, naming the server."""
+    request = getattr(error, "request", None)
+    url = getattr(request, "url", None) or JIRA_URL
+    host = urllib.parse.urlsplit(url).hostname or url
+    # A timeout while connecting is both a Timeout and a ConnectionError
+    if isinstance(error, requests.Timeout):
+        return f"{host} did not answer in time. Check your network or VPN and try again."
+    return f"Cannot reach {host}. Check your network or VPN and try again."
+
+
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
     url = f"{jira_api_url()}/rest/api/3/{path}"
@@ -6236,7 +6247,12 @@ def build_gantt_page(config_path, history_dir=None, since=None):
     except (Exception, SystemExit) as e:
         # Errors in the configuration print a message and exit; Jira errors raise an exception
         lines = [line for line in log.getvalue().splitlines() if line.strip()]
-        message = lines[-1] if isinstance(e, SystemExit) and lines else f"{type(e).__name__}: {e}"
+        if isinstance(e, (requests.ConnectionError, requests.Timeout)):
+            message = network_error_message(e)
+        elif isinstance(e, SystemExit) and lines:
+            message = lines[-1]
+        else:
+            message = f"{type(e).__name__}: {e}"
         print(f"Refresh failed: {message}", file=sys.stderr)
         return None, message
     return page.getvalue(), None
@@ -6431,4 +6447,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (requests.ConnectionError, requests.Timeout) as e:
+        print(network_error_message(e), file=sys.stderr)
+        sys.exit(1)

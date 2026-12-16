@@ -65,6 +65,10 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 - `python3 demo/demo.py` stopped with a `KeyError` on `components`, because the sample epics of the
   demo have no components. The demo runs again.
+- When Jira could not be reached, for example because the network connection was down, the script
+  stopped with a long Python traceback. It now prints one line that names the server, such as
+  "Cannot reach example.atlassian.net. Check your network or VPN and try again." The refresh button
+  of `serve` shows the same line.
 
 ## Week of 2026-12-07
 
