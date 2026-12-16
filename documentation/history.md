@@ -16,9 +16,10 @@ it, so a comparison lists it as no longer in the plan.
 
 ## Comparing with an earlier plan
 
-With snapshots from before today, the toolbar has a **Compare with plan** list with every earlier
-snapshot, newest first. Select a snapshot to see what changed since that plan. Select **none** to
-hide the comparison. The chart keeps your choice in its address, as `?compare=2026-11-18` or
+With snapshots from before today, the toolbar has a **Compare with plan** button, with two bars
+shifted against each other as its icon. Click it for a list with **None** and every earlier
+snapshot, newest first. Select a snapshot to see what changed since that plan; the button turns blue
+and shows the date of that snapshot. Select **None** to hide the comparison. The chart keeps your choice in its address, as `?compare=2026-11-18` or
 `?compare=none`, so a reload, a refresh from Jira, or a link you share shows the same comparison. A
 date without a snapshot uses the latest snapshot before it.
 

@@ -154,7 +154,18 @@
   .toggle-button:has(input:checked) { background: var(--accent); color: #fff; border-color: var(--accent); }
   .toggle-button:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   #range-button[hidden], #compare-plan-wrap[hidden] { display: none; }
-  #compare-plan.comparing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  /* Compare with plan: one button with the icon, the date of the compared plan and an arrow, and its list of plans */
+  #compare-plan-wrap { position: relative; }
+  #compare-date:not(:empty) { margin-left: 8px; white-space: nowrap; }
+  #compare-button .caret { margin-left: 6px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  #compare-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 160px; padding: 4px; background: #fff;
+    border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }
+  #compare-menu[hidden] { display: none; }
+  #compare-menu button { display: block; width: 100%; padding: 6px 10px; border: none; border-radius: var(--radius); background: none;
+    font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+  #compare-menu button:hover { background: var(--hover-background); }
+  #compare-menu button.chosen { color: var(--accent); font-weight: 600; }
+  #compare-menu hr { margin: 4px 0; border: none; border-top: 1px solid var(--border-color); }
   /* The saved date ranges under the Filtered button, with a form for a new range at the bottom */
   #range-menu { position: absolute; z-index: 20; min-width: 260px; padding: 6px; background: #fff;
     border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }
@@ -432,10 +443,11 @@
     <label id="show-done-wrap" class="button icon-button toggle-button" title="Show done stories"><input type="checkbox" id="show-done" aria-label="Show done stories" onchange="applyFilters()"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg></label>
     <label id="show-critical-wrap" class="button icon-button toggle-button" title="Critical path: highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" aria-label="Critical path" onchange="toggleCritical()"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="icon-fill" cx="3" cy="4" r="2"/><circle class="icon-fill" cx="13" cy="12" r="2"/><path d="M3 6v2a2 2 0 0 0 2 2h6a2 2 0 0 1 2 2"/></svg></label>
   </div>
-  <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
-    Compare with plan
-    <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
-  </label>
+  <div id="compare-plan-wrap" hidden>
+    <button id="compare-button" class="button icon-button" onclick="toggleCompareMenu()" aria-haspopup="menu" aria-expanded="false"
+      aria-label="Compare with plan"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="8" height="4" rx="1"/><rect class="icon-fill" x="6.5" y="9.5" width="8" height="4" rx="1"/></svg><span id="compare-date"></span><svg class="caret" viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg></button>
+    <div id="compare-menu" hidden role="menu" aria-label="Earlier plans"></div>
+  </div>
   <div id="search-wrap">
     <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
     <span id="search-count" class="note"></span>
@@ -765,13 +777,6 @@ function showChangesSummary(plan, s) {
 // settings, else from --since.
 function initComparePlan() {
   if (!earlierPlans.length) return;
-  var select = document.getElementById("compare-plan");
-  earlierPlans.forEach(function(plan) {
-    var option = document.createElement("option");
-    option.value = plan.date;
-    option.textContent = plan.date;
-    select.appendChild(option);
-  });
   document.getElementById("compare-plan-wrap").hidden = false;
   var asked = new URLSearchParams(location.search).get("compare");
   if (asked === "none") comparePlan = null;
@@ -781,23 +786,70 @@ function initComparePlan() {
     comparePlan = earlierPlans.find(function(plan) { return plan.date === savedSettings.compare; }) || null;
   }
   else if (defaultComparePlan) comparePlan = planOnOrBefore(defaultComparePlan);
-  select.value = comparePlan ? comparePlan.date : "";
-  select.classList.toggle("comparing", !!comparePlan);
+  showComparePlan();
   applyComparison();
 }
-function onComparePlanChange() {
-  var select = document.getElementById("compare-plan");
-  comparePlan = earlierPlans.find(function(plan) { return plan.date === select.value; }) || null;
-  select.classList.toggle("comparing", !!comparePlan);
+// The button is blue and shows the date of the compared plan, or only its icon when no plan is compared
+function showComparePlan() {
+  var button = document.getElementById("compare-button");
+  button.classList.toggle("active", !!comparePlan);
+  document.getElementById("compare-date").textContent = comparePlan ? planDay(comparePlan.date) : "";
+  button.title = comparePlan
+    ? "Compare with plan: showing the changes since the plan of " + planDay(comparePlan.date) + ". Click to pick another plan or none."
+    : "Compare with plan: show the changes since an earlier plan, and its dates as a striped line under the bars";
+}
+function planDay(date) {
+  return gantt.date.date_to_str("%j %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(date));
+}
+function chooseComparePlan(plan) {
+  closeCompareMenu();
+  comparePlan = plan;
+  showComparePlan();
   // Keep the choice in the address, so a reload or a shared link shows the same comparison
   try {
     var url = new URL(location.href);
-    url.searchParams.set("compare", select.value || "none");
+    url.searchParams.set("compare", plan ? plan.date : "none");
     history.replaceState(null, "", url);
   } catch (e) {}
   applyComparison();
   applyFilters();
 }
+// The list has None first, then the earlier plans, newest first
+function openCompareMenu() {
+  var menu = document.getElementById("compare-menu");
+  menu.innerHTML = "";
+  var plans = earlierPlans.slice().sort(function(a, b) { return b.date.localeCompare(a.date); });
+  [null].concat(plans).forEach(function(plan) {
+    var item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.textContent = plan ? planDay(plan.date) : "None";
+    if (plan === comparePlan) item.className = "chosen";
+    item.onclick = function() { chooseComparePlan(plan); };
+    menu.appendChild(item);
+    if (!plan) menu.appendChild(document.createElement("hr"));
+  });
+  menu.hidden = false;
+  document.getElementById("compare-button").setAttribute("aria-expanded", "true");
+  (menu.querySelector(".chosen") || menu.querySelector("button")).focus();
+}
+function closeCompareMenu() {
+  document.getElementById("compare-menu").hidden = true;
+  document.getElementById("compare-button").setAttribute("aria-expanded", "false");
+}
+function toggleCompareMenu() {
+  if (document.getElementById("compare-menu").hidden) openCompareMenu(); else closeCompareMenu();
+}
+// A click outside the list or Escape closes it and leaves the comparison as it was
+document.addEventListener("mousedown", function(e) {
+  if (!document.getElementById("compare-menu").hidden && !e.target.closest("#compare-plan-wrap")) closeCompareMenu();
+});
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape" && !document.getElementById("compare-menu").hidden) {
+    closeCompareMenu();
+    document.getElementById("compare-button").focus();
+  }
+});
 gantt.config.date_format = "%Y-%m-%d %H:%i";
 // Bars start and end at any minute, so dhtmlx must not round them to whole days
 gantt.config.duration_unit = "minute";
@@ -1180,7 +1232,7 @@ function saveSettings() {
     critical: document.getElementById("show-critical").checked,
     members: Object.keys(selectedMembers),
   };
-  if (!compareWrap.hidden) settings.compare = document.getElementById("compare-plan").value;
+  if (!compareWrap.hidden) settings.compare = comparePlan ? comparePlan.date : "";
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
 }
 // Sets the controls to the saved settings. A browser that blocks local storage keeps the defaults.

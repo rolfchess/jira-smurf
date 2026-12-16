@@ -22,6 +22,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 ### Changed
 
 - **Today**, **Show done stories**, **Critical path** and **Export PDF** are icon buttons, with their names in the tooltips.
+- **Compare with plan** is one button with an icon and the date of the compared plan, and a list of plans.
 - The date filter is the **Filtered** zoom button, with a list of saved date ranges. The PDF and its file name show the date range.
 - The zoom buttons form one control. **Today** sits left of them, and **Export PDF** right of the search box.
 - The Gantt page shares chart typography and control styles, with a wrapping toolbar. [Page styles](documentation/page-styles.md)
