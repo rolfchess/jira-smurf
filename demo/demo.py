@@ -96,7 +96,7 @@ STORIES = {
     "SHOP-25": ("SHOP-2", "Story", "Shipping costs", 5, None, "2026-09-12", [],
                 {"points_before": ("2026-11-12", 3)}),
     "SHOP-26": ("SHOP-2", "Story", "Connect the payment provider", 8, "Carol Dixon", "2026-09-12",
-                [("2026-11-11", "Blocked")], {}),
+                [("2026-11-11", "Blocked")], {"paid": True}),
     "SHOP-27": ("SHOP-2", "Story", "Order confirmation page", 3, None, "2026-09-12", [],
                 {"blocked_by": ["SHOP-26"]}),
     "SHOP-31": ("SHOP-3", "Story", "PDF invoice", 5, "Alice Baker", "2026-09-01",
@@ -198,6 +198,7 @@ def issue(key):
         "issuetype": {"name": kind, "iconUrl": ICON_URL[kind]},
         "issuelinks": [{"type": {"name": "Blocks"}, "inwardIssue": {"key": first}}
                        for first in options.get("blocked_by", [])],
+        "customfield_10410": {"value": "Yes" if options.get("paid") else "No"},
     }
     if epic:
         fields["parent"] = {"key": epic, "fields": {
@@ -235,12 +236,12 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
     result = {}
     for key in epic_keys:
         epic = EPICS[key]
-        fields = {"customfield_10410": {"value": "Yes" if epic.get("paid") else "No"}}
+        fields = {"issuetype": {"name": "Epic"}, "customfield_10410": {"value": "Yes" if epic.get("paid") else "No"}}
         result[key] = {"key": key, "name": epic["name"], "start": epic.get("start", ""),
                        "space": "Webshop" if key in ("SHOP-1", "SHOP-2", "SHOP-5", "SHOP-6") else "Billing",
                        "space_avatar": "", "due": epic["due"], "status": STATUS[key],
                        "original_estimate": ESTIMATE.get(key),
-                       "badges": js.epic_badges(fields, badges, field_names or {})}
+                       "badges": js.issue_badges(fields, badges, field_names or {})}
     return result
 
 

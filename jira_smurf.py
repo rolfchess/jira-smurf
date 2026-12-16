@@ -315,7 +315,7 @@ class GanttConfig:
     columns: dict  # {gantt, export, titles}: the columns of the chart and the exports, and their titles
     exclude: list  # [key or project key, ...] — uppercase; stories that match are left out of the chart
     components: tuple  # lowercase component names; epics and sprints only give stories with one of them. Empty: all
-    badges: list  # [{field, label, color, stripe}, ...] — badges on epic rows where a Jira field is set
+    badges: list  # [{field, label, color, stripe, values, issue_types}, ...] — badges on rows where a Jira field is set
     visuals: dict  # {past_due_blink, past_due_color, behind_baseline_blink, behind_baseline_color, search_color, critical_path_color, ...}
     workdays: tuple  # the keys of the working days of a normal week, such as ("mon", ..., "fri")
     # Groups: a non-epic issue in [epics], such as a spike, gets its sub-tasks and the issues linked to it with
@@ -751,17 +751,18 @@ def is_css_color(value):
 
 
 def parse_badges(badges_raw, path):
-    """Return the [[badges]] of the configuration as [{field, label, color, stripe, values}, ...].
+    """Return the [[badges]] of the configuration as [{field, label, color, stripe, values, issue_types}, ...].
 
-    Each badge marks the epic rows where a Jira field, such as a "Paid Feature" checkbox, has a value.
+    Each badge marks the rows where a Jira field, such as a "Paid Feature" checkbox, has a value.
     values are the lowercase field values that give the badge, or [] for any value but "No", "False" or 0.
+    issue_types are the lowercase issue types that can get the badge, or [] for all of them.
     """
     if not isinstance(badges_raw, list) or not all(isinstance(b, dict) for b in badges_raw):
         print(f"Error: badges in {path} must be a list of [[badges]] tables", file=sys.stderr)
         sys.exit(1)
     badges = []
     for i, badge in enumerate(badges_raw, 1):
-        unknown = set(badge) - {"field", "label", "color", "stripe", "values"}
+        unknown = set(badge) - {"field", "label", "color", "stripe", "values", "issue_types"}
         if unknown:
             print(f"Error: [[badges]] number {i} in {path} has unknown settings: {', '.join(sorted(unknown))}",
                   file=sys.stderr)
@@ -794,8 +795,15 @@ def parse_badges(badges_raw, path):
             print(f"Error: 'values' of badge {field} must be a list of texts such as [\"Yes\"], got {values!r}",
                   file=sys.stderr)
             sys.exit(1)
+        issue_types = badge.get("issue_types", [])
+        if (not isinstance(issue_types, list) or not issue_types and "issue_types" in badge
+                or not all(isinstance(t, str) and t.strip() for t in issue_types)):
+            print(f"Error: 'issue_types' of badge {field} must be a list of issue types such as "
+                  f"[\"Epic\", \"Story\"], or left out for all of them, got {issue_types!r}", file=sys.stderr)
+            sys.exit(1)
         badges.append({"field": field.strip(), "label": label.strip(), "color": color, "stripe": stripe,
-                       "values": [v.strip().lower() for v in values]})
+                       "values": [v.strip().lower() for v in values],
+                       "issue_types": [t.strip().lower() for t in issue_types]})
     return badges
 
 
@@ -1438,12 +1446,13 @@ def adf_text(node):
 BADGE_TEXT_LENGTH = 30  # a badge without a label cuts off longer field values; the tooltip has all of them
 
 
-def epic_badges(fields, badges, field_names):
-    """Return the badges for an epic with these Jira fields, as [{text, title, search, color, stripe}, ...].
+def issue_badges(fields, badges, field_names):
+    """Return the badges for an issue with these Jira fields, as [{text, title, search, color, stripe}, ...].
 
     search is the label and the field values in full, for the search box.
 
-    An epic gets a badge when the field of that badge has a value: one of the 'values' of the badge,
+    An issue gets a badge when its issue type is one of the issue_types of that badge, or the badge
+    has none, and the field of that badge has a value: one of the 'values' of the badge,
     or without 'values' any value but "No", "False" or 0. A value "Parent > Child" of a cascading
     select also matches on its parent alone. The badge shows its label, or those values of the field
     when it has no label, cut off at BADGE_TEXT_LENGTH. The label is never cut off, because the
@@ -1453,8 +1462,11 @@ def epic_badges(fields, badges, field_names):
         text, parent = value
         return text.lower() in texts or (parent is not None and parent.lower() in texts)
 
+    issue_type = ((fields.get("issuetype") or {}).get("name") or "").lower()
     result = []
     for badge in badges:
+        if badge.get("issue_types") and issue_type not in badge["issue_types"]:
+            continue
         values = field_values(fields.get(badge["field"]))
         if badge["values"]:
             values = [v for v in values if matches(v, badge["values"])]
@@ -1486,7 +1498,7 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
     avatar image, or "".
 
     start and due are YYYY-MM-DD strings, or "" when the epic has no such date in Jira.
-    badges is the list from epic_badges for the [[badges]] of the configuration.
+    badges is the list from issue_badges for the [[badges]] of the configuration.
     status is the name of the Jira status, or "". original_estimate is the Original estimate in hours,
     or None when the epic has none. components is the list of the component names of the epic.
     """
@@ -1511,7 +1523,7 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                 "space_avatar": ((f.get("project") or {}).get("avatarUrls") or {}).get("24x24", ""),
                 "start": (f.get(start_date_field) or "")[:10] if start_date_field else "",
                 "due": (f.get("duedate") or "")[:10],
-                "badges": epic_badges(f, badges, field_names or {}),
+                "badges": issue_badges(f, badges, field_names or {}),
                 "status": (f.get("status") or {}).get("name", ""),
                 "original_estimate": (f["timeoriginalestimate"] / 3600
                                       if f.get("timeoriginalestimate") is not None else None),
@@ -1984,6 +1996,7 @@ def schedule_stories(config, story_data, ordered_keys, done_dates=None, now=None
             "implementation_status": config.implementation_status,
             "issue_type":(issue["fields"].get("issuetype") or {}).get("name", ""),
             "issue_type_icon_url": (issue["fields"].get("issuetype") or {}).get("iconUrl", ""),
+            "badges": issue.get("_badges", []),
             "effort": 0 if progress >= 1.0 else hours,
             "total_hours": total_hours,
             "progress": progress,
@@ -2101,6 +2114,7 @@ def schedule_external(config, story_key, issue, done_dates, story_end_dates, sto
         "implementation_status": config.implementation_status,
         "issue_type": (fields.get("issuetype") or {}).get("name", ""),
         "issue_type_icon_url": (fields.get("issuetype") or {}).get("iconUrl", ""),
+        "badges": issue.get("_badges", []),
         # External work takes no hours of the team
         "effort": 0,
         "total_hours": 0,
@@ -3134,13 +3148,12 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     row_names = [row if kind == "stories" else row["name"] for kind, row in epic_rows]
     epic_color_map = {name: EPIC_COLORS[i % len(EPIC_COLORS)] for i, name in enumerate(row_names)}
 
-    # The [[badges]] of an epic: pills before its name, so a long name does not push them out of
-    # the Story column, and stripes on the left of its row, side by side when several badges have one.
+    # The [[badges]] of a row: pills before its name, so a long name does not push them out of
+    # the Story column, and stripes on the left of the row, side by side when several badges have one.
     # Each combination of stripe colors has one CSS class.
     stripe_classes = {}
 
-    def badge_fields(epic_key):
-        badges = epics_info.get(epic_key, {}).get("badges", [])
+    def badge_fields(badges):
         pills = "".join(
             f"<span class='badge field-badge' style='--badge-color: {b['color']}' "
             f"title='{html.escape(b['title'])}'>{html.escape(b['text'])}</span>"
@@ -3209,7 +3222,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 "end_marker": end_markers.get(row["key"], "none"),
                 "due_date": row["due"],
                 **({"parent": epic_parents[task_id]} if task_id in epic_parents else {}),
-                **badge_fields(row["key"]),
+                **badge_fields(epics_info.get(row["key"], {}).get("badges", [])),
             })
             continue
         epic_name = row
@@ -3275,7 +3288,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             **({"parent": epic_parents[task_id]} if task_id in epic_parents else {}),
             "hours": epic_effort,
             "points_value": epic_points,
-            **badge_fields(epic_name_to_key.get(epic_name, "")),
+            **badge_fields(epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("badges", [])),
         })
 
     # A space row spans the bars of its epics and adds up their hours and points
@@ -3337,6 +3350,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "parent": epic_task_ids[s["epic"]],
             "story_key": s["key"],
             "end_marker": end_markers.get(s["key"], "none"),
+            **badge_fields(s.get("badges", [])),
             "due_date": s.get("due", ""),
             "jira_start_date": s.get("start_date", ""),
             "created": s.get("created", ""),
@@ -5690,6 +5704,7 @@ def run_gantt(config_path, history_dir=None, since=None):
     include_sprints = config.include_open_sprints or config.include_future_sprints
     # The processing time field marks external work, in any epic, group or sprint
     extra = [config.processing_time_field] if config.processing_time_field else []
+    extra += list(dict.fromkeys(badge["field"] for badge in config.badges))
     with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
         if config.epics:
             print(f"Fetching the stories of {len(config.epics)} "
@@ -5891,14 +5906,16 @@ def run_gantt(config_path, history_dir=None, since=None):
     # Read the start and due dates of the epics. An epic without stories is shown with these dates.
     epic_keys = list(dict.fromkeys(list(config.epics) + [issue["_epic_key"] for issue in story_data.values()
                                                          if issue.get("_epic_key")]))
+    field_names = {field["id"]: field.get("name", field["id"]) for field in jira_fields if field.get("id")}
+    for badge in config.badges:
+        if jira_fields and badge["field"] not in field_names:
+            print(f"Warning: badge field {badge['field']} is not a field in Jira, "
+                  f"so no issue gets this badge", file=sys.stderr)
+    for issue in story_data.values():
+        issue["_badges"] = issue_badges(issue["fields"], config.badges, field_names)
     epics_info = {}
     if epic_keys:
         print(f"Fetching the dates of {len(epic_keys)} epics...", file=sys.stderr)
-        field_names = {field["id"]: field.get("name", field["id"]) for field in jira_fields if field.get("id")}
-        for badge in config.badges:
-            if jira_fields and badge["field"] not in field_names:
-                print(f"Warning: badge field {badge['field']} is not a field in Jira, "
-                      f"so no epic gets this badge", file=sys.stderr)
         epics_info = fetch_epics(epic_keys, start_date_field, config.badges, field_names)
     for key in groups:
         if key in epics_info:

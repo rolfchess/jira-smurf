@@ -295,9 +295,11 @@ Earlier versions set titles with `status`, `points` and `sprint` in `[columns]`,
 with `false`. Those settings still work, and the run prints the `gantt` and `titles` lines that
 replace them.
 
-## Epic badges
+## Badges
 
-Each `[[badges]]` table marks epics whose Jira field has a value.
+Each `[[badges]]` table marks the rows whose Jira field has a value, with a small label before the
+name. You can add as many tables as you need, one for each field. A row that matches several badges
+shows all of them.
 
 ```toml
 [[badges]]
@@ -306,11 +308,20 @@ label = "Paid"
 color = "#d9a520"
 stripe = true
 values = ["Yes", "Partly"]
+
+[[badges]]
+field = "customfield_10520"
+label = "Legal"
+color = "#4e79a7"
+issue_types = ["Epic", "Story"]
 ```
 
 Only `field` is required. Without `label`, the badge displays the field value. `color` is a CSS
 color, amber by default, and `stripe = true` also draws a stripe in that color on the left of the
-epic row. Without `values`, any value except “No”, “False”, or zero matches. With `values`, matching
+row. When several badges of a row have a stripe, the stripes are drawn side by side.
+`issue_types` limits the badge to rows of those Jira issue types, case-insensitive; without it,
+every row can get the badge: epics, groups, stories, tasks, bugs and the other issue types.
+Without `values`, any value except “No”, “False”, or zero matches. With `values`, matching
 is case-insensitive. Cascading select fields appear as `Parent > Child` and can also match on the
 parent value alone.
 

@@ -11,6 +11,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - `--generate-config` suggests available Jira components.
 - Non-epic entries in `[epics]` group their subtasks. Use `group_links` to add linked issues and `group_types` to limit eligible types.
 - `group_end_marker`, `due_marker` and `end_marker` per entry choose the marks at bar ends and due dates.
+- `[[badges]]` mark stories, tasks and bugs too. Use `issue_types` to limit a badge to some issue types.
 - `processing_time_field` schedules external work in weekdays, ordered by blocking links. Dashed bars mark work excluded from team capacity, velocity and budgets.
 - Set hours per story point for planning and auto-assignment with `velocity` in `[team."Name"]`.
 - `show_date_filter` enables **From**/**to** filtering at every scale and works with the team member and done-story filters.

@@ -134,15 +134,16 @@ export = ["epic", "sprint", "story_id", "title", "points", "status", "assignee"]
 # titles gives any column another title, such as { points = "SP", hours = "Estimate" }.
 titles = {}
 
-# Optional: add one [[badges]] table for each Jira field to mark on epics.
+# Optional: add one [[badges]] table for each Jira field to mark on rows.
 # Field IDs vary by Jira site. Find the field under Jira settings → Issues → Custom fields.
 # A URL ending in id=10410 identifies customfield_10410. You can also use /rest/api/3/field.
 [[badges]]
 field = "customfield_10410"  # required Jira field ID
 label = "Paid"               # optional label; defaults to the field value
 color = "#d9a520"            # optional CSS color; defaults to amber
-stripe = true                # also mark the left edge of the epic row
+stripe = true                # also mark the left edge of the row
 values = ["Yes"]             # optional matching values; by default, any value except "No", "False", or 0
+issue_types = ["Epic"]       # optional issue types that can get the badge; by default, all of them
 
 [epics]
 # Include every story in these epics, in this order.
