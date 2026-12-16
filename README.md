@@ -143,6 +143,7 @@ button. Stop it with Ctrl+C.
 - [Sharing a chart with Google Drive](documentation/sharing.md)
 - [Importing hours from Qics](documentation/hours-import.md)
 - [Generate the demo files without Jira](demo/README.md)
+- [Styling the Gantt chart page](documentation/page-styles.md), for developers
 - [Changes](CHANGES.md)
 
 ## License

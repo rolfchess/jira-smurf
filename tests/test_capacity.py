@@ -122,14 +122,14 @@ class CapacityTablePageTest(unittest.TestCase):
 
     def test_no_table_by_default(self):
         page = render(self.WORKLOAD)
-        self.assertNotIn('<div id="capacity-body">', page)
+        self.assertNotIn('<div id="capacity-body" class="section-rows">', page)
         self.assertIn("var CAPACITY = {};", page)
 
     def test_the_table_has_a_row_per_member_a_total_and_the_available_hours(self):
         page = render(self.WORKLOAD, visuals=js.parse_visuals({"show_capacity_table": True}, "x.toml"))
-        self.assertIn('<div id="capacity-body">', page)
-        self.assertIn('<div class="workload-name" data-member="Ann">', page)
-        self.assertIn('<div class="workload-name capacity-total">Total</div>', page)
+        self.assertIn('<div id="capacity-body" class="section-rows">', page)
+        self.assertIn('<div class="row-label" data-member="Ann">', page)
+        self.assertIn('<div class="row-label capacity-total">Total</div>', page)
         self.assertIn('var CAPACITY = {"Ann":{"2026-12-21":6,"2026-12-22":0}};', page)
         self.assertIn("function drawCapacity", page)
 
@@ -140,8 +140,8 @@ class CapacityTablePageTest(unittest.TestCase):
 
     def test_the_table_is_inside_the_workload_section(self):
         page = render(self.WORKLOAD, visuals=js.parse_visuals({"show_capacity_table": True}, "x.toml"))
-        section = page.split('<details id="workload">')[1].split("</details>")[0]
-        self.assertIn('<div id="capacity-body">', section)
+        section = page.split('<details id="workload" class="section">')[1].split("</details>")[0]
+        self.assertIn('<div id="capacity-body" class="section-rows">', section)
 
 
 if __name__ == "__main__":

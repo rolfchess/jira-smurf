@@ -143,9 +143,9 @@ class BudgetHtmlTest(unittest.TestCase):
 
     def test_budget_is_a_section_that_opens_and_closes(self):
         result = js.budget_html([budget_series_entry()], ("in development",))
-        self.assertTrue(result.startswith('<details id="budget" open><summary><h3>Budget per epic</h3>'))
+        self.assertTrue(result.startswith('<details id="budget" class="section" open><summary><h3>Budget per epic</h3>'))
         self.assertTrue(result.endswith("</details>"))
-        self.assertIn('<span class="budget-legend">', result.split("</summary>")[0])
+        self.assertIn('<span class="legend budget-legend">', result.split("</summary>")[0])
 
     def test_budget_html_empty_without_weeks(self):
         empty = dict(budget_series_entry(), weeks=[], spent=[], eac=[])

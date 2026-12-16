@@ -35,6 +35,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- The Gantt chart page uses the font sizes, bold weight and grey of the chart everywhere. The
+  toolbar has the text size of the chart and goes on to a second line when the window is too
+  narrow, the budget charts have axis labels of the same size as the trend chart, and all buttons,
+  fields and badges share one look. [Styling the Gantt chart page](documentation/page-styles.md)
+  explains which CSS variables and classes to use for a new part of the page.
 - A done story's bar now starts at its first status above 0% and ends at its first status at 100%,
   such as `Deployed to Acceptance`, not at the last one such as `Done`. A story that left the 100%
   statuses ends on its last return to them. `work_starts_at` now only decides when an open story
