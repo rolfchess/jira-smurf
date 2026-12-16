@@ -3466,6 +3466,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     # The titles are HTML in the header of the table
     columns = columns or DEFAULT_COLUMNS
     column_titles_json = json.dumps({name: html.escape(title) for name, title in columns["titles"].items()})
+    settings_key_json = json.dumps(f"jira-smurf:{JIRA_PROJECT}" if JIRA_PROJECT else "")
     column_order_json = json.dumps(columns["gantt"])
     # The workdays as numbers of JavaScript's Date.getDay(), where Sunday is 0
     workdays_json = json.dumps([(DAY_KEYS.index(day) + 1) % 7 for day in workdays])
@@ -3541,18 +3542,37 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 
   /* The title line has the link to the project at the right, so the header does not grow */
   .page-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }}
+  #print-range {{ margin: -4px 0 12px; }}
   .powered-by {{ text-decoration: none; white-space: nowrap; }}
   .powered-by:hover {{ text-decoration: underline; }}
 
   /* The toolbar goes on to a second line when the window is too narrow for it */
-  #toolbar {{ margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }}
-  #toolbar label, #date-filter {{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }}
+  #toolbar {{ position: relative; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }}
+  #toolbar label {{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }}
   #toolbar label {{ cursor: pointer; }}
-  #toolbar .zoom-buttons {{ display: flex; gap: 4px; }}
-  #date-filter[hidden], #compare-plan-wrap[hidden] {{ display: none; }}
-  #date-filter.active .input, #compare-plan.comparing {{ border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }}
-  #today-button {{ margin-left: auto; }}
-  #search-wrap {{ position: relative; margin-left: auto; }}  /* at the right, also on a second line */
+  /* The zoom buttons form one control: square inner corners, and one shared 1px border between buttons */
+  #toolbar .zoom-buttons {{ display: flex; }}
+  #toolbar .zoom-buttons .button {{ border-radius: 0; margin-left: -1px; position: relative; }}
+  #toolbar .zoom-buttons .button:first-child {{ margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }}
+  #toolbar .zoom-buttons .button:last-child {{ border-radius: 0 var(--radius) var(--radius) 0; }}
+  #toolbar .zoom-buttons .button.active {{ z-index: 1; }}
+  #range-button[hidden], #compare-plan-wrap[hidden] {{ display: none; }}
+  #compare-plan.comparing {{ border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }}
+  /* The saved date ranges under the Filtered button, with a form for a new range at the bottom */
+  #range-menu {{ position: absolute; z-index: 20; min-width: 260px; padding: 6px; background: #fff;
+    border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }}
+  #range-menu[hidden] {{ display: none; }}
+  .range-row {{ display: flex; align-items: center; border-radius: var(--radius); }}
+  .range-row:hover {{ background: var(--hover-background); }}
+  .range-row.active .range-pick {{ color: var(--accent); font-weight: 600; }}
+  .range-pick {{ flex: 1; padding: 6px 8px; border: none; background: none; font: inherit; text-align: left; cursor: pointer; }}
+  .range-remove {{ padding: 2px 8px; border: none; background: none; color: var(--muted-color); font-size: 16px; cursor: pointer; }}
+  .range-remove:hover {{ color: #c33; }}
+  #range-list > .note {{ display: block; padding: 6px 8px; }}
+  #range-new {{ margin-top: 6px; padding: 8px 8px 2px; border-top: 1px solid var(--border-color); }}
+  .range-inputs {{ display: flex; align-items: center; gap: 6px; margin-top: 4px; white-space: nowrap; }}
+  #range-error {{ margin-top: 4px; color: #c33; }}
+  #search-wrap {{ position: relative; margin-left: auto; }}  /* with Export PDF at the right, also on a second line */
   #search-input {{ min-width: 280px; }}
   /* While the search box has text, it and the rows it found have a frame in the search color */
   #search-input.searching {{ border-color: {search}; box-shadow: 0 0 0 1px {search}; }}
@@ -3778,32 +3798,42 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 </head>
 <body>
 <h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by note" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
+<p id="print-range" hidden></p>
 <div id="toolbar">
   <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
+  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
   <div class="zoom-buttons">
     <button class="button" onclick="chooseZoom('day')">Day</button>
     <button class="button" onclick="chooseZoom('week')">Week</button>
     <button class="button" onclick="chooseZoom('month')">Month</button>
     <button class="button" onclick="chooseZoom('quarter')">Quarter</button>
+    <button id="range-button" class="button"{date_filter_hidden} onclick="toggleRangeMenu()" aria-haspopup="dialog" aria-expanded="false"
+      title="Show only the stories planned or done in a date range">Filtered</button>
     <button class="button" onclick="chooseZoom(null)">Fit All</button>
   </div>
-  <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
-  <div id="date-filter"{date_filter_hidden} title="Show only the stories planned or done in these dates">
-    From <input type="date" id="date-from" class="input" onchange="onDateFilterChange()">
-    to <input type="date" id="date-to" class="input" onchange="onDateFilterChange()">
-    <button id="date-clear" class="button" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
+  <div id="range-menu" hidden role="dialog" aria-label="Date ranges">
+    <div id="range-list"></div>
+    <form id="range-new" onsubmit="addRange(event)">
+      <div class="note">New range</div>
+      <div class="range-inputs">
+        From <input type="date" id="range-from" class="input">
+        to <input type="date" id="range-to" class="input">
+        <button class="button" type="submit">Add</button>
+      </div>
+      <div id="range-error" class="note" hidden>Pick a From date, a to date or both</div>
+    </form>
   </div>
+  <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
   <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
-  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
-  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
   <div id="search-wrap">
     <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
     <span id="search-count" class="note"></span>
   </div>
+  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
 </div>
 <div id="refresh-error" hidden role="alert">
   <span id="refresh-error-text"></span>
@@ -4078,7 +4108,8 @@ function showChangesSummary(plan, s) {{
     " planned to be done by now but still open</b>: " + formatHours(s.lateHours) + " remaining" +
     storyList(s.late) + "</li></ul>";
 }}
-// The list of earlier plans. The plan comes from ?compare= in the address, else from --since.
+// The list of earlier plans. The plan comes from ?compare= in the address, else from the saved
+// settings, else from --since.
 function initComparePlan() {{
   if (!earlierPlans.length) return;
   var select = document.getElementById("compare-plan");
@@ -4092,6 +4123,10 @@ function initComparePlan() {{
   var asked = new URLSearchParams(location.search).get("compare");
   if (asked === "none") comparePlan = null;
   else if (asked && /^\\d{{4}}-\\d{{2}}-\\d{{2}}$/.test(asked)) comparePlan = planOnOrBefore(asked);
+  // A saved plan that is no longer in the list compares with none
+  else if (typeof savedSettings.compare === "string") {{
+    comparePlan = earlierPlans.find(function(plan) {{ return plan.date === savedSettings.compare; }}) || null;
+  }}
   else if (defaultComparePlan) comparePlan = planOnOrBefore(defaultComparePlan);
   select.value = comparePlan ? comparePlan.date : "";
   select.classList.toggle("comparing", !!comparePlan);
@@ -4426,9 +4461,9 @@ function setAllOpen(open) {{
 function setZoom(level) {{
   gantt.ext.zoom.setLevel(level);
   makeLabelRoom(false);
-  // Fit All picks a level itself, but its own button is the one to mark
-  var active = chosenZoom || "fit all";
-  document.querySelectorAll("#toolbar button").forEach(function(b) {{
+  // Fit All and a date range pick a level themselves, but their own button is the one to mark
+  var active = isDateFiltering() ? "filtered" : chosenZoom || "fit all";
+  document.querySelectorAll("#toolbar .zoom-buttons .button").forEach(function(b) {{
     b.classList.toggle("active", b.textContent.toLowerCase() === active);
   }});
 }}
@@ -4475,28 +4510,70 @@ function makeLabelRoom(onlyGrow) {{
   return true;
 }}
 var chosenZoom = null;  // the level picked with a zoom button, or null to fit the chart to the shown stories
+// The toolbar and team member settings in the local storage of the browser, per Jira project, or per
+// page address when the project is not known
+var SETTINGS_KEY = {settings_key_json} || "jira-smurf:" + location.pathname;
+var savedSettings = {{}};
+var settingsRestored = false;  // false while the page starts, so the first redraws do not overwrite the settings
+function saveSettings() {{
+  if (!settingsRestored) return;
+  var compareWrap = document.getElementById("compare-plan-wrap");
+  var settings = {{
+    zoom: chosenZoom,
+    showDone: document.getElementById("show-done").checked,
+    dateFrom: rangeFrom,
+    dateTo: rangeTo,
+    ranges: dateRanges,
+    critical: document.getElementById("show-critical").checked,
+    members: Object.keys(selectedMembers),
+  }};
+  if (!compareWrap.hidden) settings.compare = document.getElementById("compare-plan").value;
+  try {{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }} catch (e) {{}}
+}}
+// Sets the controls to the saved settings. A browser that blocks local storage keeps the defaults.
+function restoreSettings() {{
+  try {{ savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {{}}; }} catch (e) {{ savedSettings = {{}}; }}
+  if (typeof savedSettings !== "object") savedSettings = {{}};
+  if (["day", "week", "month", "quarter"].indexOf(savedSettings.zoom) === -1) savedSettings.zoom = null;
+  if (typeof savedSettings.showDone === "boolean") {{
+    document.getElementById("show-done").checked = savedSettings.showDone;
+  }}
+  if (typeof savedSettings.critical === "boolean") {{
+    document.getElementById("show-critical").checked = savedSettings.critical;
+    showCritical = savedSettings.critical;
+  }}
+  // The Filtered button is hidden without show_date_filter, and then the saved ranges do not apply
+  if (!document.getElementById("range-button").hidden) {{
+    (Array.isArray(savedSettings.ranges) ? savedSettings.ranges : []).forEach(function(range) {{
+      if (!range || !(isDay(range.from) || range.from === "") || !(isDay(range.to) || range.to === "")) return;
+      if (range.from || range.to) dateRanges.push({{from: range.from, to: range.to}});
+    }});
+    var from = isDay(savedSettings.dateFrom) ? savedSettings.dateFrom : "";
+    var to = isDay(savedSettings.dateTo) ? savedSettings.dateTo : "";
+    if (from || to) {{
+      if (!dateRanges.some(function(r) {{ return r.from === from && r.to === to; }})) dateRanges.push({{from: from, to: to}});
+      setDateRange(from, to);
+    }}
+    sortRanges();
+  }}
+  (Array.isArray(savedSettings.members) ? savedSettings.members : []).forEach(function(name) {{
+    if (typeof name === "string") selectedMembers[name] = true;
+  }});
+}}
 function chooseZoom(level) {{
   chosenZoom = level;
-  if (!level) return zoomToFit();
-  // With dates picked, the timeline shows only those dates, at the chosen scale
+  // Another zoom button ends the date range
   if (isDateFiltering()) {{
-    fitTimelineToShown();
-    setZoom(level);
-    gantt.scrollTo(0, null);
-    return;
+    setDateRange("", "");
+    applyFilters();
   }}
+  saveSettings();
+  if (!level) return zoomToFit();
   // Keep the date at the left edge of the view, so the shown work stays in sight. dhtmlx keeps the
   // date in the middle, which after zooming in from a long view can be far past the work.
   var leftDate = gantt.dateFromPos(gantt.getScrollState().x);
   setZoom(level);
   gantt.scrollTo(gantt.posFromDate(leftDate), null);
-}}
-// Sets the timeline to the dates of the shown stories, which the date filter cuts to its dates
-function fitTimelineToShown() {{
-  var project = shownDates();
-  if (!project.start_date || !project.end_date) return;
-  gantt.config.start_date = project.start_date;
-  gantt.config.end_date = gantt.date.add(project.end_date, 1, "day");
 }}
 var hideDone = false;
 var selectedMembers = {{}};  // {{assignee: true}} for the team members whose stories are shown; empty shows all
@@ -4526,19 +4603,131 @@ function isStoryShown(task) {{
   if (!passesDoneAndDate(task)) return false;
   return Object.keys(selectedMembers).length === 0 || !!selectedMembers[task.assignee];
 }}
-function onDateFilterChange() {{
-  var parse = gantt.date.str_to_date("%Y-%m-%d");
-  var from = document.getElementById("date-from").value;
-  var to = document.getElementById("date-to").value;
-  dateFrom = from ? parse(from) : null;
-  dateTo = to ? gantt.date.add(parse(to), 1, "day") : null;
+var rangeFrom = "", rangeTo = "";  // the chosen date range as YYYY-MM-DD, or "" for an open end
+var dateRanges = [];  // [{{from, to}}, ...]: the saved date ranges, as YYYY-MM-DD or "" for an open end
+var parseDay = gantt.date.str_to_date("%Y-%m-%d");
+var rangeDay = gantt.date.date_to_str("%j %M %Y");
+function isDay(value) {{
+  return typeof value === "string" && /^\\d{{4}}-\\d{{2}}-\\d{{2}}$/.test(value);
+}}
+function setDateRange(from, to) {{
+  rangeFrom = from;
+  rangeTo = to;
+  dateFrom = from ? parseDay(from) : null;
+  dateTo = to ? gantt.date.add(parseDay(to), 1, "day") : null;
+}}
+function rangeText(range) {{
+  if (range.from && range.to) return rangeDay(parseDay(range.from)) + " – " + rangeDay(parseDay(range.to));
+  return range.from ? "From " + rangeDay(parseDay(range.from)) : "Until " + rangeDay(parseDay(range.to));
+}}
+// The range as words, such as "1 Dec 2026 to 31 Dec 2026", "from 1 Jan 2027" or "until 31 Jan 2027"
+function periodText(from, to) {{
+  if (from && to) return rangeDay(parseDay(from)) + " to " + rangeDay(parseDay(to));
+  return from ? "from " + rangeDay(parseDay(from)) : "until " + rangeDay(parseDay(to));
+}}
+function isChosenRange(range) {{
+  return isDateFiltering() && range.from === rangeFrom && range.to === rangeTo;
+}}
+// Shows the stories of the range and fits the timeline to them
+function chooseRange(range) {{
+  closeRangeMenu();
+  chosenZoom = null;
+  setDateRange(range.from, range.to);
   applyFilters();
 }}
-function clearDateFilter() {{
-  document.getElementById("date-from").value = "";
-  document.getElementById("date-to").value = "";
-  onDateFilterChange();
+function renderRangeMenu() {{
+  var list = document.getElementById("range-list");
+  list.innerHTML = "";
+  if (!dateRanges.length) {{
+    var empty = document.createElement("span");
+    empty.className = "note";
+    empty.textContent = "No saved ranges yet";
+    list.appendChild(empty);
+  }}
+  dateRanges.forEach(function(range, i) {{
+    var row = document.createElement("div");
+    row.className = "range-row" + (isChosenRange(range) ? " active" : "");
+    var pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "range-pick";
+    pick.textContent = rangeText(range);
+    pick.onclick = function() {{ chooseRange(range); }};
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "range-remove";
+    remove.innerHTML = "&times;";
+    remove.title = "Delete this range";
+    remove.setAttribute("aria-label", "Delete " + rangeText(range));
+    remove.onclick = function() {{
+      // Deleting the chosen range shows all dates again, fitted
+      if (isChosenRange(range)) {{
+        setDateRange("", "");
+        applyFilters();
+      }}
+      dateRanges.splice(i, 1);
+      saveSettings();
+      renderRangeMenu();
+    }};
+    row.appendChild(pick);
+    row.appendChild(remove);
+    list.appendChild(row);
+  }});
 }}
+function addRange(event) {{
+  event.preventDefault();
+  var from = document.getElementById("range-from").value;
+  var to = document.getElementById("range-to").value;
+  document.getElementById("range-error").hidden = !!(from || to);
+  if (!from && !to) return;
+  if (from && to && from > to) {{ var swap = from; from = to; to = swap; }}
+  var range = dateRanges.find(function(r) {{ return r.from === from && r.to === to; }});
+  if (!range) {{
+    range = {{from: from, to: to}};
+    dateRanges.push(range);
+    sortRanges();
+  }}
+  document.getElementById("range-from").value = "";
+  document.getElementById("range-to").value = "";
+  chooseRange(range);
+}}
+// Ranges without a From date first, then by From date and To date
+function sortRanges() {{
+  dateRanges.sort(function(a, b) {{
+    return a.from.localeCompare(b.from) || (a.to || "9999").localeCompare(b.to || "9999");
+  }});
+}}
+function openRangeMenu() {{
+  var menu = document.getElementById("range-menu");
+  var button = document.getElementById("range-button");
+  renderRangeMenu();
+  document.getElementById("range-error").hidden = true;
+  menu.hidden = false;
+  var toolbar = document.getElementById("toolbar").getBoundingClientRect();
+  var at = button.getBoundingClientRect();
+  menu.style.left = Math.max(0, Math.min(at.left - toolbar.left, toolbar.width - menu.offsetWidth)) + "px";
+  menu.style.top = (at.bottom - toolbar.top + 4) + "px";
+  button.setAttribute("aria-expanded", "true");
+  var first = menu.querySelector(".range-pick") || document.getElementById("range-from");
+  first.focus();
+}}
+function closeRangeMenu() {{
+  document.getElementById("range-menu").hidden = true;
+  document.getElementById("range-button").setAttribute("aria-expanded", "false");
+}}
+function toggleRangeMenu() {{
+  if (document.getElementById("range-menu").hidden) openRangeMenu(); else closeRangeMenu();
+}}
+// A click outside the menu or Escape closes it and leaves the chart as it was
+document.addEventListener("mousedown", function(e) {{
+  var menu = document.getElementById("range-menu");
+  if (!menu.hidden && !menu.contains(e.target) && !e.target.closest("#range-button")) closeRangeMenu();
+}});
+document.addEventListener("keydown", function(e) {{
+  if (e.key === "Escape" && !document.getElementById("range-menu").hidden) {{
+    closeRangeMenu();
+    document.getElementById("range-button").focus();
+  }}
+}});
 function isTaskShown(task) {{
   if (task.removed) return showChanges && !!task.in_compare;
   // A search shows its matches and their epics, also when a filter hides them
@@ -4628,6 +4817,9 @@ function buildMemberFilter() {{
   var names = Object.keys(counts).sort(function(a, b) {{
     return rank(a) - rank(b) || a.localeCompare(b);
   }});
+  Object.keys(selectedMembers).forEach(function(name) {{
+    if (names.indexOf(name) === -1) delete selectedMembers[name];
+  }});
   var bar = document.getElementById("member-filter");
   var label = document.createElement("span");
   label.className = "note";
@@ -4641,6 +4833,7 @@ function buildMemberFilter() {{
     count.className = "count";
     memberCounts[name] = count;
     badge.appendChild(count);
+    badge.classList.toggle("active", !!selectedMembers[name]);
     badge.onclick = function() {{
       if (selectedMembers[name]) delete selectedMembers[name]; else selectedMembers[name] = true;
       badge.classList.toggle("active", !!selectedMembers[name]);
@@ -4662,13 +4855,15 @@ function buildMemberFilter() {{
 var showCritical = false;
 function toggleCritical() {{
   showCritical = document.getElementById("show-critical").checked;
+  saveSettings();
   gantt.render();
 }}
 function applyFilters() {{
   hideDone = !document.getElementById("show-done").checked;
-  var dateActive = isDateFiltering();
-  document.getElementById("date-filter").classList.toggle("active", dateActive);
-  document.getElementById("date-clear").hidden = !dateActive;
+  saveSettings();
+  document.getElementById("range-button").title = isDateFiltering()
+    ? "Showing " + rangeText({{from: rangeFrom, to: rangeTo}}) + ". Click to pick another range."
+    : "Show only the stories planned or done in a date range";
   var budgetBlock = document.getElementById("budget");
   if (budgetBlock) {{
     var shownCards = 0;
@@ -4715,13 +4910,6 @@ function showShownDates() {{
   if (!chosenZoom) {{
     zoomToFit();
     gantt.render();
-    return;
-  }}
-  // With dates picked, the timeline shows only those dates, at the chosen scale
-  if (isDateFiltering()) {{
-    fitTimelineToShown();
-    setZoom(chosenZoom);
-    gantt.scrollTo(0, null);
     return;
   }}
   // Keep the timeline and the day at its left edge. The timeline only grows, so stories that
@@ -4771,6 +4959,8 @@ function zoomToFit() {{
   if (!project.start_date || !project.end_date) return;
   gantt.config.start_date = project.start_date;
   gantt.config.end_date = gantt.date.add(project.end_date, 1, "day");
+  // Draw the shown rows first: their number decides whether the timeline has a vertical scrollbar
+  gantt.render();
   var areaWidth = gantt.$task.offsetWidth;
   // The bars must fit in the space left after the text next to them
   var barsWidth = areaWidth - LABEL_ROOM;
@@ -5250,8 +5440,13 @@ function preparePrint() {{
   var scroll = gantt.getScrollState();
   printState = {{ height: container.style.height, title: document.title, x: scroll.x, y: scroll.y }};
   var level = gantt.ext.zoom.getLevels()[gantt.ext.zoom.getCurrentLevel()];
-  // The print dialog proposes the title as the file name
-  if (level) document.title = printState.title + " (" + level.name + " view)";
+  // The print dialog proposes the title as the file name, with the zoom button that is chosen and its date range
+  if (isDateFiltering()) document.title = printState.title + " (Filtered " + periodText(rangeFrom, rangeTo) + ")";
+  else if (level) document.title = printState.title + " (" + level.name + " view)";
+  // The PDF has no zoom buttons, so a line under the title names the date range that is shown
+  var rangeLine = document.getElementById("print-range");
+  rangeLine.textContent = isDateFiltering() ? "Filtered for the period " + periodText(rangeFrom, rangeTo) : "";
+  rangeLine.hidden = !isDateFiltering();
   var root = document.documentElement;
   root.classList.add("printing");
   gantt.config.autosize = "xy";
@@ -5271,6 +5466,7 @@ function restoreAfterPrint() {{
   var state = printState;
   printState = null;
   printPageStyle.textContent = "";
+  document.getElementById("print-range").hidden = true;
   document.documentElement.style.zoom = "";
   document.documentElement.classList.remove("printing");
   document.body.style.width = "";
@@ -5417,9 +5613,13 @@ attachMouseRuler();
   gantt.attachEvent("onDataRender", function() {{ if (hoverId !== null) markRow(hoverId); }});
 }})();
 gantt.parse({{ data: {tasks_json}, links: {links_json} }});
+restoreSettings();
 initComparePlan();
 buildMemberFilter();
 applyFilters();
+if (savedSettings.zoom && !isDateFiltering()) chooseZoom(savedSettings.zoom);
+settingsRestored = true;
+saveSettings();
 (function() {{
   var svg = document.getElementById("trend-svg");
   if (!svg) return;

@@ -11,6 +11,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - `--generate-config` suggests available Jira components.
 - Non-epic entries in `[epics]` group their subtasks. Use `group_links` to add linked issues and `group_types` to limit eligible types.
 - `group_end_marker`, `due_marker` and `end_marker` per entry choose the marks at bar ends and due dates.
+- The browser remembers the zoom, filters, critical path, compared plan and team members per Jira project.
 - `[[badges]]` mark stories, tasks and bugs too. Use `issue_types` to limit a badge to some issue types.
 - `processing_time_field` schedules external work in weekdays, ordered by blocking links. Dashed bars mark work excluded from team capacity, velocity and budgets.
 - Set hours per story point for planning and auto-assignment with `velocity` in `[team."Name"]`.
@@ -20,6 +21,8 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
+- The date filter is the **Filtered** zoom button, with a list of saved date ranges. The PDF and its file name show the date range.
+- The zoom buttons form one control. **Today** sits left of them, and **Export PDF** right of the search box.
 - The Gantt page shares chart typography and control styles, with a wrapping toolbar. [Page styles](documentation/page-styles.md)
 - Budget charts render at 540 × 220 px and the trend chart stays 900 px wide. Axis labels match the Gantt header.
 - HTML exports share Gantt styles and include the project and date in the page title.
