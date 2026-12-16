@@ -133,12 +133,26 @@
   #toolbar { position: relative; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
   #toolbar label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   #toolbar label { cursor: pointer; }
+  /* All buttons and fields of the toolbar have the height of the search box, with their content centered */
+  #toolbar .button, #toolbar .input { box-sizing: border-box; height: 27px; padding-top: 0; padding-bottom: 0; }
+  #toolbar .button { display: inline-flex; align-items: center; }
+  #toolbar .button[hidden] { display: none; }
   /* The zoom buttons form one control: square inner corners, and one shared 1px border between buttons */
   #toolbar .zoom-buttons { display: flex; }
   #toolbar .zoom-buttons .button { border-radius: 0; margin-left: -1px; position: relative; }
   #toolbar .zoom-buttons .button:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
   #toolbar .zoom-buttons .button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
   #toolbar .zoom-buttons .button.active { z-index: 1; }
+  /* Buttons with only an icon; their name is in the tooltip and for screen readers in aria-label */
+  .icon-button { display: inline-flex; align-items: center; padding: 5px 9px; }
+  .icon-button .icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .icon-button .icon .icon-fill { fill: currentColor; stroke: none; }
+  .icon-button .icon .icon-today-line { stroke: var(--today-color); stroke-width: 2; }
+  .toggle-buttons { display: flex; gap: 6px; }
+  /* A toggle is a checkbox inside a button: hidden, but still reached with the keyboard */
+  .toggle-button input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+  .toggle-button:has(input:checked) { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .toggle-button:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   #range-button[hidden], #compare-plan-wrap[hidden] { display: none; }
   #compare-plan.comparing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   /* The saved date ranges under the Filtered button, with a form for a new range at the bottom */
@@ -392,7 +406,7 @@
 <p id="print-range" hidden></p>
 <div id="toolbar">
   <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
-  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="today-button" class="button icon-button" onclick="scrollToToday()" title="Today: scroll the timeline to the moment the chart was made" aria-label="Today"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="icon-today-line" d="M8 1.5v13"/><path d="M4.5 5.5L2 8l2.5 2.5M11.5 5.5L14 8l-2.5 2.5"/></svg></button>
   <div class="zoom-buttons">
     <button class="button" onclick="chooseZoom('day')">Day</button>
     <button class="button" onclick="chooseZoom('week')">Week</button>
@@ -414,8 +428,10 @@
       <div id="range-error" class="note" hidden>Pick a From date, a to date or both</div>
     </form>
   </div>
-  <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
-  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
+  <div class="toggle-buttons">
+    <label id="show-done-wrap" class="button icon-button toggle-button" title="Show done stories"><input type="checkbox" id="show-done" aria-label="Show done stories" onchange="applyFilters()"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg></label>
+    <label id="show-critical-wrap" class="button icon-button toggle-button" title="Critical path: highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" aria-label="Critical path" onchange="toggleCritical()"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="icon-fill" cx="3" cy="4" r="2"/><circle class="icon-fill" cx="13" cy="12" r="2"/><path d="M3 6v2a2 2 0 0 0 2 2h6a2 2 0 0 1 2 2"/></svg></label>
+  </div>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
     <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
@@ -424,7 +440,7 @@
     <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
     <span id="search-count" class="note"></span>
   </div>
-  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
+  <button id="pdf-button" class="button icon-button" onclick="exportPdf()" title="Export PDF: save the whole chart in the current view, with the charts below it, as a PDF" aria-label="Export PDF"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5"/><path d="M2.5 11v2.5h11V11"/></svg></button>
 </div>
 <div id="refresh-error" hidden role="alert">
   <span id="refresh-error-text"></span>

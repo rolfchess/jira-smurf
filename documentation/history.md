@@ -9,7 +9,7 @@ python jira_smurf.py gantt -o gantt.html --history plannings
 
 With `--history`, a done story that was in an earlier plan stays in the chart, even when the
 configuration no longer finds it. For example, a bug from the open sprint stays in the chart after
-the sprint closes, and you see it when you check **Show done stories**. The chart fetches all these
+the sprint closes, and you see it when you turn on **Show done stories**. The chart fetches all these
 stories from Jira in one search, so a long history does not make a run much slower. A story from an
 earlier plan that is still open is not planned again, because nothing in the configuration asks for
 it, so a comparison lists it as no longer in the plan.

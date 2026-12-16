@@ -123,7 +123,7 @@ class CriticalPageTest(unittest.TestCase):
     def test_page_has_the_checkbox_and_the_path(self):
         page = render(schedule(("A-1", "Alice", 16), ("A-2", "Alice", 8), ("B-1", "Bob", 8)),
                       visuals=js.parse_visuals({"critical_path_color": "#123456"}, "x.toml"))
-        self.assertIn('<input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path', page)
+        self.assertIn('<input type="checkbox" id="show-critical" aria-label="Critical path" onchange="toggleCritical()">', page)
         self.assertIn("outline: 3px solid #123456", page)
         self.assertIn('"critical_reasons": [\n      "after A-1 (Alice)"\n    ]', page)
         self.assertEqual(page.count('"critical": true'), 2)
