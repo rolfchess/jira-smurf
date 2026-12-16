@@ -153,6 +153,19 @@ class SearchTest(SiteCase):
 class EpicLinkTest(SiteCase):
     epic_link = None
 
+    def test_a_failed_lookup_is_tried_again_in_the_next_run(self):
+        fields = [{"id": "customfield_10100", "schema": {"custom": "com.pyxis.greenhopper.jira:gh-epic-link"}}]
+        with mock.patch.object(js, "jira_request", side_effect=[requests.ConnectionError("down"), fields]), \
+                mock.patch("sys.stderr"):
+            self.assertEqual(js.epic_link_field(), "")
+            self.assertEqual(js.epic_link_field(), "customfield_10100")
+
+    def test_the_parent_is_not_the_epic(self):
+        js._epic_link_field = "customfield_10100"
+        fields = {"parent": {"key": "SHOP-5", "fields": {"summary": "A story"}}, "customfield_10100": "SHOP-9"}
+        js.cloud_fields(fields)
+        self.assertEqual(fields, {"customfield_10014": "SHOP-9"})
+
     def test_the_field_is_found_by_its_type(self):
         fields = [{"id": "summary", "schema": {}},
                   {"id": "customfield_10100", "schema": {"custom": "com.pyxis.greenhopper.jira:gh-epic-link"}}]
@@ -173,6 +186,37 @@ class EpicLinkTest(SiteCase):
         with mock.patch.object(js, "search_all_issues", return_value=[{"key": "SHOP-1"}]) as search:
             js.fetch_stories_for_epic("SHOP-9")
         self.assertTrue(search.call_args_list[0].args[0].startswith('"Epic Link" = SHOP-9'))
+
+
+class SearchKeysTest(SiteCase):
+    def test_unknown_keys_are_left_out(self):
+        refused = requests.HTTPError(response=mock.Mock(status_code=400))
+        searches = [refused, [{"key": "SHOP-1", "fields": {}}]]
+
+        def fake_get(path, params=None):
+            if path == "issue/SHOP-2":
+                raise requests.HTTPError(response=mock.Mock(status_code=404))
+            return {"key": "SHOP-1"}
+
+        with mock.patch.object(js, "search_all_issues", side_effect=searches) as search, \
+                mock.patch.object(js, "jira_get", side_effect=fake_get):
+            issues = js.search_keys(["SHOP-1", "SHOP-2"], "summary", order_by="Rank ASC")
+        self.assertEqual([issue["key"] for issue in issues], ["SHOP-1"])
+        self.assertEqual(search.call_args.args[0], "key in (SHOP-1) ORDER BY Rank ASC")
+
+    def test_other_errors_are_raised(self):
+        with mock.patch.object(js, "search_all_issues",
+                               side_effect=requests.HTTPError(response=mock.Mock(status_code=500))):
+            with self.assertRaises(requests.HTTPError):
+                js.search_keys(["SHOP-1"], "summary")
+
+    def test_a_long_list_is_searched_in_parts_unless_it_is_sorted(self):
+        keys = [f"SHOP-{n}" for n in range(1, 151)]
+        with mock.patch.object(js, "search_all_issues", return_value=[]) as search:
+            js.search_keys(keys, "summary")
+            self.assertEqual(search.call_count, 2)
+            js.search_keys(keys, "summary", order_by="Rank ASC")
+            self.assertEqual(search.call_count, 3)
 
 
 class HistoryTest(SiteCase):

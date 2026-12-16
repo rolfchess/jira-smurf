@@ -208,9 +208,10 @@ def epic_link_field():
                     found = [f["id"] for f in jira_request("GET", "field")
                              if (f.get("schema") or {}).get("custom") == EPIC_LINK_FIELD_TYPE]
                 except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+                    # The result is not remembered, so the next run, such as a refresh in serve, tries again
                     print(f"Warning: could not find the Epic Link field in Jira ({e}); set JIRA_EPIC_LINK_FIELD "
                           f"in .env", file=sys.stderr)
-                    found = []
+                    return ""
                 if not found:
                     print("Warning: Jira has no Epic Link field, so no story belongs to an epic", file=sys.stderr)
                 _epic_link_field = found[0] if found else ""
@@ -241,6 +242,8 @@ def cloud_fields(fields):
     The Epic Link moves to customfield_10014, sprints become dicts, and an issue without
     statuscategorychangedate gets its resolution date there.
     """
+    # On Data Center a parent is the story of a sub-task, never the epic that Cloud gives as parent
+    fields.pop("parent", None)
     link = epic_link_field()
     if link and link != CLOUD_EPIC_LINK_FIELD and link in fields:
         fields[CLOUD_EPIC_LINK_FIELD] = fields.pop(link)
@@ -295,6 +298,45 @@ def network_error_message(error):
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
     return jira_request("POST", path, body=body, timeout=60)
+
+
+SEARCH_KEYS_CHUNK = 100  # the most keys in one search of search_keys
+
+
+def search_keys(keys, fields, order_by=None):
+    """Return the issues with the given keys, with the given fields, sorted by the JQL order_by if given.
+
+    Keys that do not exist are left out, because Data Center refuses a search that names one (HTTP 400).
+    """
+    keys = list(dict.fromkeys(keys))
+    # A long list is searched in parts, so the query stays short; a sorted list stays in one search
+    if len(keys) > SEARCH_KEYS_CHUNK and not order_by:
+        return [issue for first in range(0, len(keys), SEARCH_KEYS_CHUNK)
+                for issue in search_keys(keys[first:first + SEARCH_KEYS_CHUNK], fields, order_by)]
+
+    def jql(found):
+        return f"key in ({', '.join(found)})" + (f" ORDER BY {order_by}" if order_by else "")
+
+    if not keys:
+        return []
+    try:
+        return search_all_issues(jql(keys), fields)
+    except requests.HTTPError as e:
+        if e.response is None or e.response.status_code != 400:
+            raise
+
+    def exists(key):
+        try:
+            jira_get(f"issue/{key}", {"fields": "summary"})
+            return True
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code in (400, 404):
+                return False
+            raise
+
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        found = [key for key, ok in zip(keys, pool.map(exists, keys)) if ok]
+    return search_all_issues(jql(found), fields) if found else []
 
 
 def search_all_issues(jql, fields, limit=None):
@@ -1170,10 +1212,7 @@ def fetch_stories_by_keys(story_keys, warn_missing=True, start_date_field=None, 
     With warn_missing, print a warning for each key that Jira does not return.
     extra_fields are more Jira fields to fetch, such as the processing time field.
     """
-    keys_str = ", ".join(story_keys)
-    jql = f"key in ({keys_str})"
-    fields = story_fields(start_date_field, extra_fields)
-    issues = search_all_issues(jql, fields)
+    issues = search_keys(story_keys, story_fields(start_date_field, extra_fields))
 
     # Index by key
     by_key = {issue["key"]: issue for issue in issues}
@@ -1188,9 +1227,8 @@ def fetch_stories_by_keys(story_keys, warn_missing=True, start_date_field=None, 
 
 def fetch_backlog_order(story_keys):
     """Return {story key: position in the Jira backlog} for the given stories, based on the Rank field."""
-    jql = f"key in ({', '.join(story_keys)}) ORDER BY Rank ASC"
     positions = {}
-    for issue in search_all_issues(jql, "summary"):
+    for issue in search_keys(story_keys, "summary", order_by="Rank ASC"):
         positions[issue["key"]] = len(positions)
     return positions
 
@@ -1203,7 +1241,7 @@ def fetch_groups(epic_keys, group_types, group_links):
     if not epic_keys:
         return {}
     groups = {}
-    for issue in search_all_issues(f"key in ({', '.join(epic_keys)})", "issuetype,issuelinks,subtasks"):
+    for issue in search_keys(epic_keys, "issuetype,issuelinks,subtasks"):
         fields = issue["fields"]
         issue_type = fields.get("issuetype") or {}
         type_name = (issue_type.get("name") or "").lower()
@@ -1650,9 +1688,8 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                        COMPONENTS_FIELD]
                       + ([start_date_field] if start_date_field else [])
                       + [badge["field"] for badge in badges])
-    jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
-    for issue in search_all_issues(jql, fields):
+    for issue in search_keys(epic_keys, fields):
         f = issue["fields"]
         epics[issue["key"]] = {
             "key": issue["key"],
