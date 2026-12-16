@@ -22,6 +22,7 @@ show_age = true                                 # show the days since an open st
 budget_statuses = ["In Development"]            # Jira statuses of the epics that get a budget chart
 exclude = []                                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
 components = []                                 # plan only stories of these Jira components, such as ["Checkout"]; [] plans all
+# workload_until = "6 months"                   # count the available hours to this date, such as "2027-06-30", or for this period, such as "12 weeks"
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
 holidays = [
@@ -116,6 +117,7 @@ moved_rounding = 1                 # the Moved column rounds to this many workin
 show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
 show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
+show_capacity_table = false        # show the available hours per day, week or month in the workload section; defaults to false
 show_date_filter = false           # show the From and to date filter in the toolbar of the Gantt chart; defaults to false
 show_group_end_marker = false      # show a dark diamond at the end of the bar of each group; defaults to false
 workload_work_color = "#59a14f"    # CSS color of the planned work in the workload bars; defaults to green
