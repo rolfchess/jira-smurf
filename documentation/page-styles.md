@@ -1,14 +1,20 @@
-# Styling the Gantt chart page
+# Styling the Gantt chart page and the HTML export
 
-This note is for developers who change the page that `python jira_smurf.py gantt` writes. The CSS of
-that page is one `<style>` block in `write_gantt_html` in `jira_smurf.py`. The chart itself comes
-from DHTMLX Gantt, and its style sheet defines the font, sizes and colors as CSS variables, such as
+This note is for developers who change the page that `python jira_smurf.py gantt` writes, or the
+story table that `python jira_smurf.py html` writes. The chart itself comes from DHTMLX Gantt, and
+its style sheet defines the font, sizes and colors as CSS variables, such as
 `--dhx-gantt-font-size`. The rest of the page takes its look from those variables, so the toolbar,
 the sections under the chart and the chart look like one page.
 
+The shared part of the CSS is the constant `PAGE_CSS` in `jira_smurf.py`. Both pages include it:
+`write_gantt_html` adds the rules of the chart page after it, and `write_html` adds the colors of
+the statuses. The HTML export does not load the style sheet of DHTMLX, so each page variable also
+has the value of the chart as a fallback. The export then has the same sizes and colors, but it
+uses Helvetica or Arial when the Inter font of the chart is not installed on the computer.
+
 ## Use the variables, not your own values
 
-The top of the style block sets a short list of page variables from the variables of the chart. A
+The top of `PAGE_CSS` sets a short list of page variables from the variables of the chart. A
 new rule uses these and does not type a size, weight or color of its own, because a value that is
 only close to the one of the chart is what makes text look slightly off.
 
@@ -56,6 +62,8 @@ parts that are already there. Give an element its own class only for what is dif
 - `.legend` with `.legend-item` is a legend, in the title of a section or above a chart.
 - `.chart-svg` is a chart drawn as scalable vector graphics. Its `.axis` text has the small size
   however wide the chart is drawn, because a script undoes the scaling of the chart for that text.
+- `.table` is a table with the header and the row lines of the grid of the chart, such as the table
+  in the trend section and the table of the HTML export.
 
-The comment at the top of the style block lists the same variables and classes, so they can be
+The comment at the top of `PAGE_CSS` lists the same variables and classes, so they can be
 looked up while editing the CSS.

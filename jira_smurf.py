@@ -2573,7 +2573,7 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         current_space = space
         rows.append(table_row(name, points))
     rows.append(table_row("Whole plan", whole_plan, "whole-plan-row"))
-    table = ("<table><tr><th>Epic</th>"
+    table = ("<table class=\"table\"><tr><th>Epic</th>"
              f"<th>Planned end {compare_run}</th>"
              "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table>")
 
@@ -2898,6 +2898,123 @@ def workload_html(workload, team, until=None, capacity_table=False):
             f'<div id="workload-names" class="row-labels">{"".join(rows)}</div>'
             f'<div id="workload-timeline" class="row-timeline"><div id="workload-canvas" class="row-canvas"></div></div>'
             f'</div>{capacity}</details>')
+
+
+# This is the shared part of the style sheet of the Gantt chart and the HTML export. documentation/page-styles.md
+# describes its variables and classes.
+PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes and colors come from the variables of the chart's
+     style sheet, or from the same values on a page without the chart. A new part of a page uses the variables and
+     classes below, not sizes or colors of its own.
+
+     Variables: --text-size, --small-size (notes, legends, axes), --heading-size, --badge-size (badges);
+       --regular-weight, --bold-weight; --text-color, --muted-color (grey text), --done-color (done rows);
+       --border-color, --row-border (the line under a row), --panel-background (title bars),
+       --hover-background, --accent (active buttons and focus), --today-color, --radius.
+     Classes:
+       .button, .button.active, .button.small (in the grid header), .button.pill (the name buttons),
+       .link-button: buttons. .input: a text, date or select field.
+       .badge with .badge-blue, .badge-grey, .badge-green or .badge-orange: a small label on a row.
+       .note: a grey line of small text, such as a help text or the hours next to a name.
+       .section, a <details> with <summary><h3>: a part under the chart that opens and closes;
+         .section-body is its content, .padded adds space around it.
+       .section-rows with .row-labels, .row-label, .row-timeline and .row-canvas: rows on the timeline
+         of the chart, with their names in a column as wide as the grid.
+       .legend with .legend-item: the legend in the title of a section or above a chart.
+       .chart-svg: an SVG chart whose .axis text has the small size, however wide the chart is drawn.
+       .table: a table with the header and the row lines of the grid of the chart. */
+  :root {
+    --text-size: var(--dhx-gantt-font-size, 14px);
+    --small-size: var(--dhx-gantt-caption-font-size, 12px);
+    --heading-size: var(--dhx-gantt-heading-font-size, 16px);
+    --badge-size: 10px;
+    --regular-weight: var(--dhx-gantt-regular-font-weight, 400);
+    --bold-weight: var(--dhx-gantt-heading-font-weight, 600);
+    --text-color: var(--dhx-gantt-container-color, #23272A);
+    --muted-color: var(--dhx-gantt-base-colors-text-light, #555D63);
+    --done-color: #999;
+    --border-color: var(--dhx-gantt-base-colors-border, #DFE0E1);
+    --row-border: var(--dhx-gantt-task-row-border, 1px solid #DFE0E1);
+    --panel-background: #f8f8f8;
+    --hover-background: #e8e8e8;
+    --accent: #4e79a7;
+    --today-color: #e33;
+    --radius: var(--dhx-gantt-border-radius, 4px);
+  }
+  body { font-family: var(--dhx-gantt-font-family, Inter, Helvetica, Arial, sans-serif); font-size: var(--text-size); color: var(--text-color); margin: 20px; }
+  h2, h3 { font-weight: var(--bold-weight); }
+  h3 { font-size: var(--heading-size); }
+  button, input, select { font-family: inherit; color: inherit; }
+  .note { font-size: var(--small-size); font-weight: var(--regular-weight); color: var(--muted-color); }
+
+  /* Buttons and fields */
+  .button { padding: 5px 14px; border: 1px solid var(--border-color); border-radius: var(--radius);
+    background: #fff; cursor: pointer; font-size: var(--text-size); white-space: nowrap; }
+  .button:hover { background: var(--hover-background); }
+  .button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .button:disabled { cursor: wait; color: var(--done-color); background: var(--panel-background); }
+  .button.small { padding: 1px 8px; margin-right: 4px; font-size: var(--small-size); }
+  .button.pill { padding: 3px 10px; border-radius: 12px; font-size: var(--small-size); }
+  .link-button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: var(--small-size);
+    text-decoration: underline; }
+  .input { padding: 4px 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: #fff;
+    font-size: var(--text-size); }
+  .input:focus { outline: none; border-color: var(--accent); }
+
+  /* Badges: a small label after the title of a row, in a light and a dark shade of one color */
+  .badge { display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid; border-radius: 7px;
+    font-size: var(--badge-size); font-weight: var(--bold-weight); line-height: 12px; vertical-align: 1px; cursor: help; }
+  .badge-blue { border-color: #c9d7e8; background: #eaf0f7; color: #3d6491; }
+  .badge-grey { border-color: #d6d6d6; background: #f2f2f2; color: #555; }
+  .badge-green { border-color: #b9dcc4; background: #ebf6ee; color: #2f6b42; }
+  .badge-orange { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  .auto-badge, .field-badge { letter-spacing: 0.3px; text-transform: uppercase; }
+  /* A [[badges]] badge on an epic row has the color of its setting */
+  .field-badge { margin: 0 4px 0 0; border-color: color-mix(in srgb, var(--badge-color) 55%, #fff);
+    background: color-mix(in srgb, var(--badge-color) 15%, #fff); color: color-mix(in srgb, var(--badge-color) 65%, #000); }
+  /* Story points in the Points column: a badge as tall as a line, with the number in the middle */
+  .points-badge { min-width: 14px; margin: 0; padding: 0 6px; border-radius: 8px; line-height: 16px;
+    text-align: center; vertical-align: middle; cursor: default; }
+
+  /* Sections under the chart, such as the workload, the budget and the trend, open and close */
+  .section { margin-top: 12px; border: 1px solid var(--border-color); border-radius: 6px; background: #fff; overflow: hidden; }
+  .section[hidden] { display: none; }
+  .section > summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: var(--panel-background); border-radius: 6px; }
+  .section[open] > summary { border-radius: 6px 6px 0 0; }
+  .section > summary h3 { display: inline; margin: 0; }
+  .section > summary::-webkit-details-marker { display: none; }
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  .section > summary::before { content: "\\25B8"; width: 14px; color: var(--muted-color); }
+  .section[open] > summary::before { content: "\\25BE"; }
+  .section-body { border-top: 1px solid var(--border-color); }
+  .section-body.padded { padding: 10px 12px; }
+  .legend { margin-left: 10px; font-size: var(--small-size); }
+  .section:not([open]) > summary .legend { display: none; }  /* a legend in the title shows only while the section is open */
+  .legend-item { display: inline-flex; align-items: center; margin-right: 16px; }
+  /* Rows on the timeline of the chart: the names column is as wide as the grid, the timeline as the chart's */
+  .section-rows { display: flex; }
+  /* The line under the last row falls on the border of the section, which hides it, so the two do not make a double line */
+  .section-rows:last-child { margin-bottom: -1px; }
+  .row-labels { flex: none; box-sizing: border-box; border-right: 1px solid var(--border-color); }
+  .row-label { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: var(--row-border); box-sizing: border-box; }
+  .row-label[hidden] { display: none; }
+  .row-label .note { margin-left: 6px; }
+  .row-timeline { flex: 1 1 auto; min-width: 0; overflow: hidden; position: relative; }  /* up to the border of the section */
+  .row-canvas { position: relative; }
+
+  /* Tables have the header and the row lines of the grid of the chart */
+  .table { border-collapse: collapse; background: #fff; }
+  .table th, .table td { height: 32px; padding: 0 10px; border-bottom: var(--row-border); text-align: left; }
+  .table tr:first-child th { color: var(--muted-color); font-weight: var(--regular-weight); }
+  .table a { color: var(--accent); text-decoration: none; }
+  .table a:hover { text-decoration: underline; }
+
+  /* Printing keeps the colors of the bars and rows */
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { background: #fff; }
+  }"""
 
 
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
@@ -3365,110 +3482,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 <title>Gantt Chart — {date.today()}</title>
 <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.css">
 <style>
-  /* The page has the look of the chart: its font, sizes and colors come from the variables of the chart's
-     style sheet. A new part of the page uses the variables and classes below, not sizes or colors of its own.
-
-     Variables: --text-size, --small-size (notes, legends, axes), --heading-size, --badge-size (badges);
-       --regular-weight, --bold-weight; --text-color, --muted-color (grey text), --done-color (done rows);
-       --border-color, --row-border (the line under a row), --panel-background (title bars),
-       --hover-background, --accent (active buttons and focus), --today-color, --radius.
-     Classes:
-       .button, .button.active, .button.small (in the grid header), .button.pill (the name buttons),
-       .link-button: buttons. .input: a text, date or select field.
-       .badge with .badge-blue, .badge-grey, .badge-green or .badge-orange: a small label on a row.
-       .note: a grey line of small text, such as a help text or the hours next to a name.
-       .section, a <details> with <summary><h3>: a part under the chart that opens and closes;
-         .section-body is its content, .padded adds space around it.
-       .section-rows with .row-labels, .row-label, .row-timeline and .row-canvas: rows on the timeline
-         of the chart, with their names in a column as wide as the grid.
-       .legend with .legend-item: the legend in the title of a section or above a chart.
-       .chart-svg: an SVG chart whose .axis text has the small size, however wide the chart is drawn. */
-  :root {{
-    --text-size: var(--dhx-gantt-font-size);
-    --small-size: var(--dhx-gantt-caption-font-size);
-    --heading-size: var(--dhx-gantt-heading-font-size);
-    --badge-size: 10px;
-    --regular-weight: var(--dhx-gantt-regular-font-weight);
-    --bold-weight: var(--dhx-gantt-heading-font-weight);
-    --text-color: var(--dhx-gantt-container-color);
-    --muted-color: var(--dhx-gantt-base-colors-text-light);
-    --done-color: #999;
-    --border-color: var(--dhx-gantt-base-colors-border);
-    --row-border: var(--dhx-gantt-task-row-border);
-    --panel-background: #f8f8f8;
-    --hover-background: #e8e8e8;
-    --accent: #4e79a7;
-    --today-color: #e33;
-    --radius: var(--dhx-gantt-border-radius);
-  }}
-  body {{ font-family: var(--dhx-gantt-font-family); font-size: var(--text-size); color: var(--text-color); margin: 20px; }}
-  h2, h3 {{ font-weight: var(--bold-weight); }}
-  h3 {{ font-size: var(--heading-size); }}
-  button, input, select {{ font-family: inherit; color: inherit; }}
-  .note {{ font-size: var(--small-size); font-weight: var(--regular-weight); color: var(--muted-color); }}
-
-  /* Buttons and fields */
-  .button {{ padding: 5px 14px; border: 1px solid var(--border-color); border-radius: var(--radius);
-    background: #fff; cursor: pointer; font-size: var(--text-size); white-space: nowrap; }}
-  .button:hover {{ background: var(--hover-background); }}
-  .button.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
-  .button:disabled {{ cursor: wait; color: var(--done-color); background: var(--panel-background); }}
-  .button.small {{ padding: 1px 8px; margin-right: 4px; font-size: var(--small-size); }}
-  .button.pill {{ padding: 3px 10px; border-radius: 12px; font-size: var(--small-size); }}
-  .link-button {{ border: none; background: none; color: var(--accent); cursor: pointer; font-size: var(--small-size);
-    text-decoration: underline; }}
-  .input {{ padding: 4px 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: #fff;
-    font-size: var(--text-size); }}
-  .input:focus {{ outline: none; border-color: var(--accent); }}
-
-  /* Badges: a small label after the title of a row, in a light and a dark shade of one color */
-  .badge {{ display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid; border-radius: 7px;
-    font-size: var(--badge-size); font-weight: var(--bold-weight); line-height: 12px; vertical-align: 1px; cursor: help; }}
-  .badge-blue {{ border-color: #c9d7e8; background: #eaf0f7; color: #3d6491; }}
-  .badge-grey {{ border-color: #d6d6d6; background: #f2f2f2; color: #555; }}
-  .badge-green {{ border-color: #b9dcc4; background: #ebf6ee; color: #2f6b42; }}
-  .badge-orange {{ border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }}
-  .auto-badge, .field-badge {{ letter-spacing: 0.3px; text-transform: uppercase; }}
-  /* A [[badges]] badge on an epic row has the color of its setting */
-  .field-badge {{ margin: 0 4px 0 0; border-color: color-mix(in srgb, var(--badge-color) 55%, #fff);
-    background: color-mix(in srgb, var(--badge-color) 15%, #fff); color: color-mix(in srgb, var(--badge-color) 65%, #000); }}
-  /* Story points in the Points column: a badge as tall as a line, with the number in the middle */
-  .points-badge {{ min-width: 14px; margin: 0; padding: 0 6px; border-radius: 8px; line-height: 16px;
-    text-align: center; vertical-align: middle; cursor: default; }}
-
-  /* Sections under the chart, such as the workload, the budget and the trend, open and close */
-  .section {{ margin-top: 12px; border: 1px solid var(--border-color); border-radius: 6px; background: #fff; overflow: hidden; }}
-  .section[hidden] {{ display: none; }}
-  .section > summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
-    background: var(--panel-background); border-radius: 6px; }}
-  .section[open] > summary {{ border-radius: 6px 6px 0 0; }}
-  .section > summary h3 {{ display: inline; margin: 0; }}
-  .section > summary::-webkit-details-marker {{ display: none; }}
-  /* The flex layout hides the marker of the summary, so it gets its own arrow */
-  .section > summary::before {{ content: "\\25B8"; width: 14px; color: var(--muted-color); }}
-  .section[open] > summary::before {{ content: "\\25BE"; }}
-  .section-body {{ border-top: 1px solid var(--border-color); }}
-  .section-body.padded {{ padding: 10px 12px; }}
-  .legend {{ margin-left: 10px; font-size: var(--small-size); }}
-  .section:not([open]) > summary .legend {{ display: none; }}  /* a legend in the title shows only while the section is open */
-  .legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
-  /* Rows on the timeline of the chart: the names column is as wide as the grid, the timeline as the chart's */
-  .section-rows {{ display: flex; }}
-  /* The line under the last row falls on the border of the section, which hides it, so the two do not make a double line */
-  .section-rows:last-child {{ margin-bottom: -1px; }}
-  .row-labels {{ flex: none; box-sizing: border-box; border-right: 1px solid var(--border-color); }}
-  .row-label {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
-    border-bottom: var(--row-border); box-sizing: border-box; }}
-  .row-label[hidden] {{ display: none; }}
-  .row-label .note {{ margin-left: 6px; }}
-  .row-timeline {{ flex: 1 1 auto; min-width: 0; overflow: hidden; position: relative; }}  /* up to the border of the section */
-  .row-canvas {{ position: relative; }}
-
-  /* Printing keeps the colors of the bars and rows */
-  @media print {{
-    * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-    html, body {{ background: #fff; }}
-  }}
+{PAGE_CSS}
   /* While printing, and while the page size for printing is measured: the controls do nothing on
      paper. The name buttons stay, to show which members are selected. */
   .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler, .printing #workload-ruler,
@@ -3667,11 +3681,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .trend-legend-item {{ cursor: default; }}
   .trend-legend-item .swatch {{ display: inline-block; width: 14px; height: 3px; margin-right: 6px; }}
   .trend-help {{ margin: 0; }}
-  /* The table has the header and the row lines of the grid of the chart */
-  #trend table {{ border-collapse: collapse; margin-top: 6px; background: #fff; }}
-  #trend th, #trend td {{ height: 32px; padding: 0 10px; border-bottom: var(--row-border); text-align: left; }}
-  #trend tr:first-child th {{ background: var(--dhx-gantt-grid-scale-background); color: var(--dhx-gantt-grid-scale-color);
-    font-weight: var(--regular-weight); border-bottom: var(--dhx-gantt-scale-border-horizontal); }}
+  #trend table {{ margin-top: 6px; }}
   #trend tr.whole-plan-row td {{ font-weight: var(--bold-weight); }}
 
   /* The budget section */
@@ -6193,19 +6203,16 @@ def write_html(rows, columns, status_colors=None, titles=None):
     titles = titles or COLUMN_TITLES
     status_colors = status_colors or {}
     status_classes = {name: f"status-color-{i}" for i, name in enumerate(status_colors)}
-    print("<html><head>")
+    print('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">')
+    print(f"<title>Stories of {html.escape(JIRA_PROJECT)} — {date.today()}</title>")
     print("<style>")
-    print("  table { border-collapse: collapse; font-family: sans-serif; }")
-    print("  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }")
-    print("  th { background: #f4f4f4; }")
-    print("  tr:hover { background: #f9f9f9; }")
+    print(PAGE_CSS)
+    print("  .table tr:has(td):hover { background: var(--hover-background); }")
     for name, cls in status_classes.items():
-        print(f"  tr.{cls} {{ background: {status_colors[name]}; }}")
-    print("  a { color: #0052cc; text-decoration: none; }")
-    print("  a:hover { text-decoration: underline; }")
+        print(f"  .table tr.{cls} {{ background: {status_colors[name]}; }}")
     print("</style>")
     print("</head><body>")
-    print("<table>")
+    print('<table class="table">')
     print("<tr>" + "".join(f"<th>{html.escape(titles[c])}</th>" for c in columns) + "</tr>")
     for row in rows:
         cls = status_classes.get(str(row.get("status", "")).lower())

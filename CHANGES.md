@@ -40,6 +40,9 @@ The tool has no version numbers yet. This file lists what changed each week, new
   narrow, the budget charts have axis labels of the same size as the trend chart, and all buttons,
   fields and badges share one look. [Styling the Gantt chart page](documentation/page-styles.md)
   explains which CSS variables and classes to use for a new part of the page.
+- The HTML export has the look of the Gantt chart: its font, text size and colors, grey column
+  titles and a line under each row, as in the grid of the chart. It shares its CSS classes with the chart
+  page, and its page title names the project and the date.
 - The bars and row lines of the Gantt chart run up to its right and bottom border, as in the
   workload section, and the scrollbars show over the edge of the chart. Before, the chart kept an
   empty strip for them, and the workload section showed an empty strip at the end of the timeline.
