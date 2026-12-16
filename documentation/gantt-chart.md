@@ -51,12 +51,15 @@ cannot be downloaded.
 - Open stories show their age in days, unless `show_age = false`.
 - With `implementation_status`, an `impl 3/2d` badge means three working days spent against a
   two-day estimate. Hover for dates and the difference.
-- Due dates appear as red diamonds. Point at a diamond to see its date. Unfinished work ending after
-  its due date gets the overdue outline set by `past_due_color` and `past_due_blink` in `[visuals]`.
+- Due dates appear as red diamonds, or as the mark set by `due_marker` in `[visuals]`. Point at the
+  mark to see its date. Unfinished work ending after its due date gets the overdue outline set by
+  `past_due_color` and `past_due_blink` in `[visuals]`.
 - Epic rows show the total points of their visible stories.
 - A [group](configuration.md#groups-and-external-work) has a row as an epic does, with the icon of
-  its Jira issue type. With `show_group_end_marker = true` in `[visuals]`, its bar ends in a dark
-  diamond on the day its last work item is done.
+  its Jira issue type. With `group_end_marker` in `[visuals]`, its bar ends in a mark, such as a dark
+  diamond, on the day its last work item is done.
+- An epic, group or story with `end_marker` in its entry of the configuration has that mark at the
+  end of its bar. Point at the mark to see the day.
 - External work, planned in weekdays from `processing_time_field`, has a bar with a dashed outline
   under the assignee “External”.
 - With `use_backlog_order` and `group_by_space`, the default, and epics in more than one Jira space,

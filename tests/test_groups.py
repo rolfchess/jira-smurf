@@ -212,13 +212,13 @@ class GroupHtmlTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             js.write_gantt_html(scheduled, config.statuses, epics_info={"M-1": {
                 "key": "M-1", "name": "Group one", "group": True, "issue_type": "Deliverable", "badges": []}},
-                epic_order=["M-1"], visuals=dict(js.DEFAULT_VISUALS, show_group_end_marker=True),
+                epic_order=["M-1"], visuals=dict(js.DEFAULT_VISUALS, group_end_marker="black_diamond"),
                 now=datetime(2026, 12, 7))
         page = out.getvalue()
-        self.assertIn('"group_end": true', page)
+        self.assertIn('"end_marker": "black_diamond"', page)
         self.assertIn('"external": true', page)
         self.assertIn('"effort": "14d"', page)
-        self.assertIn("group-end-marker", page)
+        self.assertIn("bar-marker", page)
 
     def test_no_diamond_by_default(self):
         team_item = issue("T-1", external=False)
@@ -232,7 +232,7 @@ class GroupHtmlTest(unittest.TestCase):
                 "key": "M-1", "name": "Group one", "group": True, "issue_type": "Spike", "badges": []}},
                 epic_order=["M-1"], now=datetime(2026, 12, 7))
         page = out.getvalue()
-        self.assertIn('"group_end": false', page)
+        self.assertIn('"end_marker": "none"', page)
         self.assertIn('"icon": "\\ud83d\\udd2c"', page)  # the spike icon, not the epic icon
 
 

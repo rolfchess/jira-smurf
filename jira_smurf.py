@@ -326,6 +326,8 @@ class GanttConfig:
     processing_time_field: str = ""
     # The workload section counts the available hours up to this day: a date, or (number, unit) from the day of the chart
     workload_until: object = None
+    # end_marker in [epics] or [stories] sets the mark at the end of a bar: {epic or story key: marker type}
+    end_markers: dict = None
 
 
 def is_excluded(key, exclude):
@@ -605,6 +607,18 @@ def load_gantt_config(path="gantt.toml"):
     stories_raw = raw.get("stories", {})
     story_keys = list(stories_raw.keys())
 
+    # An entry of [epics] or [stories] can set the mark at the end of its bar
+    end_markers = {}
+    for section, entries in (("epics", epics_raw), ("stories", stories_raw)):
+        for key, val in entries.items():
+            if not isinstance(val, dict) or "end_marker" not in val:
+                continue
+            if val["end_marker"] not in MARKER_TYPES:
+                print(f"Error: 'end_marker' of [{section}.{key}] must be {MARKER_HELP}, got {val['end_marker']!r}",
+                      file=sys.stderr)
+                sys.exit(1)
+            end_markers[key] = val["end_marker"]
+
     # Parse optional depends_on from story sub-tables
     dependencies = {}
     for key, val in stories_raw.items():
@@ -721,7 +735,8 @@ def load_gantt_config(path="gantt.toml"):
                        group_types=tuple(name.strip().lower() for name in group_types),
                        group_links=[name.strip().lower() for name in group_links],
                        processing_time_field=processing_time_field.strip(),
-                       workload_until=workload_until)
+                       workload_until=workload_until,
+                       end_markers=end_markers)
 
 
 DEFAULT_BADGE_COLOR = "#d9a520"  # amber, so a badge does not look like the orange "over the estimate" badge
@@ -791,31 +806,39 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
                    "show_workload": True, "show_capacity_table": False, "show_date_filter": False,
-                   "show_group_end_marker": False,
+                   "group_end_marker": "none", "due_marker": "red_diamond",
                    "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
                    "workload_available_color": "#e15759"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
+# These are the marks for the end of a bar and for a due date. A line goes across the row like a finish line.
+MARKER_COLORS = ("black", "red", "green", "yellow", "blue")
+MARKER_SHAPES = ("diamond", "flag", "star", "dot", "triangle", "line")
+MARKER_TYPES = tuple(f"{color}_{shape}" for shape in MARKER_SHAPES for color in MARKER_COLORS) + ("none",)
+MARKER_HELP = (f"a color and a shape such as \"red_diamond\" or \"blue_flag\" (colors: {', '.join(MARKER_COLORS)}; "
+               f"shapes: {', '.join(MARKER_SHAPES)}), or \"none\"")
+# These settings of an earlier version are no longer used, but a configuration may still have them
+RETIRED_VISUALS = ("show_group_end_marker",)
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
     enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, show_capacity_table,
-    show_date_filter, show_group_end_marker, workload_work_color, workload_off_color, workload_available_color}.
+    show_date_filter, group_end_marker, due_marker, workload_work_color, workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
     if not isinstance(visuals_raw, dict):
         print(f"Error: [visuals] in {path} must be a table", file=sys.stderr)
         sys.exit(1)
+    visuals_raw = {name: value for name, value in visuals_raw.items() if name not in RETIRED_VISUALS}
     unknown = set(visuals_raw) - set(DEFAULT_VISUALS)
     if unknown:
         print(f"Error: [visuals] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget", "show_workload", "show_capacity_table", "show_date_filter",
-                 "show_group_end_marker"):
+                 "show_trend", "show_budget", "show_workload", "show_capacity_table", "show_date_filter"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -834,6 +857,10 @@ def parse_visuals(visuals_raw, path):
         print(f"Error: 'holiday_icon' in [visuals] must be one of {', '.join(map(repr, HOLIDAY_ICONS))}, "
               f"got {visuals['holiday_icon']!r}", file=sys.stderr)
         sys.exit(1)
+    for name in ("group_end_marker", "due_marker"):
+        if visuals[name] not in MARKER_TYPES:
+            print(f"Error: '{name}' in [visuals] must be {MARKER_HELP}, got {visuals[name]!r}", file=sys.stderr)
+            sys.exit(1)
     rounding = visuals["moved_rounding"]
     if isinstance(rounding, bool) or not isinstance(rounding, (int, float)) or rounding <= 0:
         print(f"Error: 'moved_rounding' in [visuals] must be a number of working days above 0, such as 1 or 0.1, "
@@ -3023,7 +3050,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
                      columns=None, budget=(), budget_statuses=("in development",), workload=None,
-                     workload_segments=None, workload_until=None):
+                     workload_segments=None, workload_until=None, end_markers=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -3051,7 +3078,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
     workload_until is the last day of workload, which the available hours of each row mention. With
     show_capacity_table in visuals, a table under the rows has the available hours per column of the timeline.
+    end_markers is {epic or story key: marker type}, the mark at the end of its bar. A group without one
+    gets group_end_marker of visuals.
     """
+    end_markers = end_markers or {}
+    group_end_marker = (visuals or DEFAULT_VISUALS)["group_end_marker"]
     # Assign colors to epics
     epics_seen = []
     for s in scheduled_stories:
@@ -3175,6 +3206,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 "progress": 0,
                 "roadmap": True,
                 "is_epic": True,
+                "end_marker": end_markers.get(row["key"], "none"),
                 "due_date": row["due"],
                 **({"parent": epic_parents[task_id]} if task_id in epic_parents else {}),
                 **badge_fields(row["key"]),
@@ -3209,8 +3241,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         epic_points = sum(s.get("points") or 0 for s in epic_stories)
         epic_hours_estimate = sum(s.get("hours_estimate") or 0 for s in epic_stories)
         epic_info = epics_info.get(epic_name_to_key.get(epic_name, ""), {})
-        # A group shows the icon of its Jira issue type, and with show_group_end_marker it also shows a diamond at its end
+        # A group is an entry of [epics] that is not an epic, such as a spike; its row has the icon of its issue type
         is_group = bool(epic_info.get("group"))
+        epic_key = epic_name_to_key.get(epic_name, "")
 
         tasks.append({
             "id": task_id,
@@ -3232,8 +3265,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                     else ISSUE_TYPE_ICONS["epic"],
             "unestimated": epic_unestimated,
             "icon_url": (epic_info.get("issue_type_icon_url") or epic_icon_url) if is_group else epic_icon_url,
-            # The diamond at the end of the bar of a group marks the day its work is done
-            "group_end": is_group and (visuals or DEFAULT_VISUALS)["show_group_end_marker"],
+            "is_group": is_group,
+            # A group without its own end_marker gets group_end_marker, on the day all its work is done
+            "end_marker": end_markers.get(epic_key, group_end_marker if is_group else "none"),
             "story_key": epic_name_to_key.get(epic_name, ""),
             "due_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("due", ""),
             "jira_start_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("start", ""),
@@ -3302,6 +3336,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "color": epic_color_map[s["epic"]],
             "parent": epic_task_ids[s["epic"]],
             "story_key": s["key"],
+            "end_marker": end_markers.get(s["key"], "none"),
             "due_date": s.get("due", ""),
             "jira_start_date": s.get("start_date", ""),
             "created": s.get("created", ""),
@@ -3412,6 +3447,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 if header_visuals["enable_vacation_banners"] else [])
     days_off_json = json.dumps(days_off, separators=(",", ":"))
     holiday_icon_json = json.dumps(header_visuals["holiday_icon"])
+    due_marker_json = json.dumps(header_visuals["due_marker"])
     moved_rounding_json = json.dumps(header_visuals["moved_rounding"])
     # The titles are HTML in the header of the table
     columns = columns or DEFAULT_COLUMNS
@@ -3634,10 +3670,24 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 {past_due_css}
   .delta-up {{ color: #c62828; font-weight: var(--bold-weight); }}
   .delta-down {{ color: #2e7d32; font-weight: var(--bold-weight); }}
-  .group-end-marker {{ position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; pointer-events: auto; }}
-  .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; }}
+  /* The marks for the end of a bar and for a due date, from MARKER_TYPES; the script sets their place */
+  .bar-marker {{ position: absolute; z-index: 2; box-sizing: border-box; pointer-events: auto; }}
+  .bar-marker.black {{ color: #333; }}
+  .bar-marker.red {{ color: #d62728; }}
+  .bar-marker.green {{ color: #2ca02c; }}
+  .bar-marker.yellow {{ color: #f2c200; }}
+  .bar-marker.blue {{ color: #1f77b4; }}
+  .bar-marker.diamond, .bar-marker.dot {{ width: 12px; height: 12px; border: 1px solid #fff; background: currentColor; }}
+  .bar-marker.diamond {{ transform: rotate(45deg); }}
+  .bar-marker.dot {{ border-radius: 50%; }}
+  .bar-marker.triangle {{ width: 14px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }}
+  .bar-marker.flag {{ width: 14px; height: 14px; }}
+  .bar-marker.star {{ width: 16px; height: 16px; }}
+  .bar-marker svg {{ display: block; width: 100%; height: 100%; }}
+  .bar-marker.line {{ width: 3px; background: currentColor; }}
+  /* A dark edge keeps a yellow mark visible on a light or yellow row */
+  .bar-marker.yellow.diamond, .bar-marker.yellow.dot {{ border-color: rgba(0, 0, 0, 0.45); }}
+  .bar-marker.yellow.triangle, .bar-marker.yellow.line {{ filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.7)); }}
   /* External work: a dashed outline, as it takes no hours of the team */
   .gantt_task_line.external-task {{ border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }}
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
@@ -4108,7 +4158,7 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.group_end) text += "<br/>Group: done when all its work is done";
+  if (task.is_group) text += "<br/>Group: done when all its work is done";
   if (task.external) {{
     text += "<br/>External work: " + task.processing_days +
       " weekdays of processing time (Monday to Friday), without hours of the team";
@@ -4953,7 +5003,33 @@ function drawBaselineBars() {{
   }});
 }}
 gantt.attachEvent("onDataRender", drawBaselineBars);
-// A red diamond at the end of the due day of each story with a due date in Jira.
+var DUE_MARKER = {due_marker_json};  // the mark of a due date, from MARKER_TYPES
+var MARKER_SVG = {{
+  // A thin dark outline keeps a yellow flag or star visible on a light row
+  flag: "<svg viewBox='0 0 12 14' aria-hidden='true'><path d='M1.5 1v12' stroke='#333' stroke-width='1.5' " +
+    "stroke-linecap='round'/><path d='M2.5 1.5h8l-2 3 2 3h-8z' fill='currentColor' stroke='rgba(0,0,0,0.45)' " +
+    "stroke-width='0.8' stroke-linejoin='round'/></svg>",
+  star: "<svg viewBox='0 0 14 14' aria-hidden='true'><path d='M7 1l1.8 3.9 4.2.5-3.1 2.9.8 4.2L7 10.4l-3.7 " +
+    "2.1.8-4.2L1 5.4l4.2-.5z' fill='currentColor' stroke='rgba(0,0,0,0.45)' stroke-width='0.8' " +
+    "stroke-linejoin='round'/></svg>"
+}};
+// Adds a mark of the given type, a color and a shape such as "red_flag", to layer, centered on the moment pos.left
+// in the row of pos. A line is as tall as the row.
+function addMarker(layer, type, pos, title) {{
+  if (!type || type === "none") return;
+  var parts = type.split("_"), shape = parts[1];
+  var marker = document.createElement("div");
+  marker.className = "bar-marker " + parts[0] + " " + shape;
+  marker.title = title;
+  marker.innerHTML = MARKER_SVG[shape] || "";
+  layer.appendChild(marker);
+  var line = shape === "line";
+  var width = marker.offsetWidth, height = line ? pos.rowHeight : marker.offsetHeight;
+  if (line) marker.style.height = height + "px";
+  marker.style.left = Math.round(pos.left - width / 2) + "px";
+  marker.style.top = Math.round(pos.top + (pos.rowHeight - height) / 2) + "px";
+}}
+// The mark of a due date at the end of the due day of each issue with a due date in Jira.
 function drawDueMarkers() {{
   var area = gantt.$task_data;
   if (!area) return;
@@ -4968,27 +5044,14 @@ function drawDueMarkers() {{
   gantt.eachTask(function(task) {{
     if (!task.due_date || !gantt.isTaskVisible(task.id)) return;
     var dayAfter = gantt.date.add(parse(task.due_date), 1, "day");
-    var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
-    var marker = document.createElement("div");
-    marker.className = "due-marker";
-    marker.title = "Due " + task.due_date;
-    // The marker is 12px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 6) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
-    layer.appendChild(marker);
+    addMarker(layer, DUE_MARKER, gantt.getTaskPosition(task, dayAfter, dayAfter), "Due " + task.due_date);
   }});
-  // A dark diamond at the end of the bar of a group: the moment all its work is done
+  // The mark at the end of a bar; for a group it is the moment all its work is done
   var fmt = gantt.date.date_to_str("%d %M %Y");
   gantt.eachTask(function(task) {{
-    if (!task.group_end || task.roadmap || !gantt.isTaskVisible(task.id)) return;
-    var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
-    var marker = document.createElement("div");
-    marker.className = "group-end-marker";
-    marker.title = "All work done " + fmt(lastDayOf(task.end_date));
-    // The marker is 14px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 7) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
-    layer.appendChild(marker);
+    if (!task.end_marker || task.end_marker === "none" || !gantt.isTaskVisible(task.id)) return;
+    var title = (task.is_group ? "All work done " : "Planned end ") + fmt(lastDayOf(task.end_date));
+    addMarker(layer, task.end_marker, gantt.getTaskPosition(task, task.end_date, task.end_date), title);
   }});
 }}
 gantt.attachEvent("onDataRender", drawDueMarkers);
@@ -6035,7 +6098,7 @@ def run_gantt(config_path, history_dir=None, since=None):
                                if config.visuals["show_workload"] else None),
                      workload_segments=(workload_segments(scheduled, config.team, now, workload_until)
                                         if config.visuals["show_workload"] else None),
-                     workload_until=workload_until)
+                     workload_until=workload_until, end_markers=config.end_markers)
 
 
 def run_velocity(config_path, weeks):

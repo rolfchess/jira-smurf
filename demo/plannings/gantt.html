@@ -275,10 +275,24 @@
   }
   .delta-up { color: #c62828; font-weight: var(--bold-weight); }
   .delta-down { color: #2e7d32; font-weight: var(--bold-weight); }
-  .group-end-marker { position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; pointer-events: auto; }
-  .due-marker { position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; }
+  /* The marks for the end of a bar and for a due date, from MARKER_TYPES; the script sets their place */
+  .bar-marker { position: absolute; z-index: 2; box-sizing: border-box; pointer-events: auto; }
+  .bar-marker.black { color: #333; }
+  .bar-marker.red { color: #d62728; }
+  .bar-marker.green { color: #2ca02c; }
+  .bar-marker.yellow { color: #f2c200; }
+  .bar-marker.blue { color: #1f77b4; }
+  .bar-marker.diamond, .bar-marker.dot { width: 12px; height: 12px; border: 1px solid #fff; background: currentColor; }
+  .bar-marker.diamond { transform: rotate(45deg); }
+  .bar-marker.dot { border-radius: 50%; }
+  .bar-marker.triangle { width: 14px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .bar-marker.flag { width: 14px; height: 14px; }
+  .bar-marker.star { width: 16px; height: 16px; }
+  .bar-marker svg { display: block; width: 100%; height: 100%; }
+  .bar-marker.line { width: 3px; background: currentColor; }
+  /* A dark edge keeps a yellow mark visible on a light or yellow row */
+  .bar-marker.yellow.diamond, .bar-marker.yellow.dot { border-color: rgba(0, 0, 0, 0.45); }
+  .bar-marker.yellow.triangle, .bar-marker.yellow.line { filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.7)); }
   /* External work: a dashed outline, as it takes no hours of the team */
   .gantt_task_line.external-task { border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
@@ -796,7 +810,7 @@ gantt.templates.tooltip_text = function(start, end, task) {
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) { text += "<br/>Critical path: " + reason; });
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.group_end) text += "<br/>Group: done when all its work is done";
+  if (task.is_group) text += "<br/>Group: done when all its work is done";
   if (task.external) {
     text += "<br/>External work: " + task.processing_days +
       " weekdays of processing time (Monday to Friday), without hours of the team";
@@ -1641,7 +1655,33 @@ function drawBaselineBars() {
   });
 }
 gantt.attachEvent("onDataRender", drawBaselineBars);
-// A red diamond at the end of the due day of each story with a due date in Jira.
+var DUE_MARKER = "red_diamond";  // the mark of a due date, from MARKER_TYPES
+var MARKER_SVG = {
+  // A thin dark outline keeps a yellow flag or star visible on a light row
+  flag: "<svg viewBox='0 0 12 14' aria-hidden='true'><path d='M1.5 1v12' stroke='#333' stroke-width='1.5' " +
+    "stroke-linecap='round'/><path d='M2.5 1.5h8l-2 3 2 3h-8z' fill='currentColor' stroke='rgba(0,0,0,0.45)' " +
+    "stroke-width='0.8' stroke-linejoin='round'/></svg>",
+  star: "<svg viewBox='0 0 14 14' aria-hidden='true'><path d='M7 1l1.8 3.9 4.2.5-3.1 2.9.8 4.2L7 10.4l-3.7 " +
+    "2.1.8-4.2L1 5.4l4.2-.5z' fill='currentColor' stroke='rgba(0,0,0,0.45)' stroke-width='0.8' " +
+    "stroke-linejoin='round'/></svg>"
+};
+// Adds a mark of the given type, a color and a shape such as "red_flag", to layer, centered on the moment pos.left
+// in the row of pos. A line is as tall as the row.
+function addMarker(layer, type, pos, title) {
+  if (!type || type === "none") return;
+  var parts = type.split("_"), shape = parts[1];
+  var marker = document.createElement("div");
+  marker.className = "bar-marker " + parts[0] + " " + shape;
+  marker.title = title;
+  marker.innerHTML = MARKER_SVG[shape] || "";
+  layer.appendChild(marker);
+  var line = shape === "line";
+  var width = marker.offsetWidth, height = line ? pos.rowHeight : marker.offsetHeight;
+  if (line) marker.style.height = height + "px";
+  marker.style.left = Math.round(pos.left - width / 2) + "px";
+  marker.style.top = Math.round(pos.top + (pos.rowHeight - height) / 2) + "px";
+}
+// The mark of a due date at the end of the due day of each issue with a due date in Jira.
 function drawDueMarkers() {
   var area = gantt.$task_data;
   if (!area) return;
@@ -1656,27 +1696,14 @@ function drawDueMarkers() {
   gantt.eachTask(function(task) {
     if (!task.due_date || !gantt.isTaskVisible(task.id)) return;
     var dayAfter = gantt.date.add(parse(task.due_date), 1, "day");
-    var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
-    var marker = document.createElement("div");
-    marker.className = "due-marker";
-    marker.title = "Due " + task.due_date;
-    // The marker is 12px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 6) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
-    layer.appendChild(marker);
+    addMarker(layer, DUE_MARKER, gantt.getTaskPosition(task, dayAfter, dayAfter), "Due " + task.due_date);
   });
-  // A dark diamond at the end of the bar of a group: the moment all its work is done
+  // The mark at the end of a bar; for a group it is the moment all its work is done
   var fmt = gantt.date.date_to_str("%d %M %Y");
   gantt.eachTask(function(task) {
-    if (!task.group_end || task.roadmap || !gantt.isTaskVisible(task.id)) return;
-    var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
-    var marker = document.createElement("div");
-    marker.className = "group-end-marker";
-    marker.title = "All work done " + fmt(lastDayOf(task.end_date));
-    // The marker is 14px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 7) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
-    layer.appendChild(marker);
+    if (!task.end_marker || task.end_marker === "none" || !gantt.isTaskVisible(task.id)) return;
+    var title = (task.is_group ? "All work done " : "Planned end ") + fmt(lastDayOf(task.end_date));
+    addMarker(layer, task.end_marker, gantt.getTaskPosition(task, task.end_date, task.end_date), title);
   });
 }
 gantt.attachEvent("onDataRender", drawDueMarkers);
@@ -2046,7 +2073,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "none",
     "story_key": "",
     "due_date": "",
     "jira_start_date": "",
@@ -2092,7 +2120,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "red_line",
     "story_key": "SHOP-3",
     "due_date": "2026-12-18",
     "jira_start_date": "",
@@ -2122,7 +2151,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "blue_flag",
     "story_key": "SHOP-4",
     "due_date": "",
     "jira_start_date": "",
@@ -2169,7 +2199,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "red_star",
     "story_key": "SHOP-1",
     "due_date": "2026-12-04",
     "jira_start_date": "",
@@ -2199,7 +2230,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "black_diamond",
     "story_key": "SHOP-2",
     "due_date": "",
     "jira_start_date": "",
@@ -2229,7 +2261,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "green_triangle",
     "story_key": "SHOP-5",
     "due_date": "2027-02-26",
     "jira_start_date": "2027-01-11",
@@ -2259,7 +2292,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "yellow_star",
     "story_key": "SHOP-6",
     "due_date": "",
     "jira_start_date": "",
@@ -2293,6 +2327,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-11",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-20",
@@ -2332,6 +2367,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-12",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-20",
@@ -2371,6 +2407,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-13",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-25",
@@ -2410,6 +2447,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-14",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2449,6 +2487,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-15",
+    "end_marker": "none",
     "due_date": "2026-12-02",
     "jira_start_date": "",
     "created": "2026-10-20",
@@ -2488,6 +2527,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-16",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-12",
@@ -2527,6 +2567,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-21",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-28",
@@ -2566,6 +2607,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-22",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-28",
@@ -2605,6 +2647,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-23",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-10",
@@ -2644,6 +2687,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-24",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-10",
@@ -2683,6 +2727,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-25",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-12",
@@ -2722,6 +2767,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-26",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-12",
@@ -2761,6 +2807,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-27",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-12",
@@ -2800,6 +2847,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-31",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2839,6 +2887,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-32",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2878,6 +2927,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-33",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2917,6 +2967,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-34",
+    "end_marker": "none",
     "due_date": "2026-11-20",
     "jira_start_date": "",
     "created": "2026-10-21",
@@ -2956,6 +3007,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-36",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-06",
@@ -2995,6 +3047,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-41",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3034,6 +3087,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-42",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3073,6 +3127,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-43",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3112,6 +3167,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-44",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3153,6 +3209,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-51",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3192,6 +3249,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-52",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3234,6 +3292,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-53",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3273,6 +3332,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-54",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3312,6 +3372,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-61",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3351,6 +3412,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-62",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3390,6 +3452,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-63",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3429,6 +3492,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-64",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3468,6 +3532,7 @@ gantt.parse({ data: [
     "color": "#4e79a7",
     "parent": 1,
     "story_key": "SHOP-90",
+    "end_marker": "black_dot",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-11",
@@ -3507,6 +3572,7 @@ gantt.parse({ data: [
     "color": "#4e79a7",
     "parent": 1,
     "story_key": "SHOP-91",
+    "end_marker": "green_line",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-10-02",
@@ -3546,6 +3612,7 @@ gantt.parse({ data: [
     "color": "#4e79a7",
     "parent": 1,
     "story_key": "SHOP-92",
+    "end_marker": "blue_line",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-12",
