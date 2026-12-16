@@ -10,6 +10,11 @@ The chart supports zooming, searching, and filtering by team member. Select seve
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
 earlier plans stay in the chart, as [plan history](history.md) explains.
 
+Four toolbar buttons show an icon instead of a name; point at one to see its name. **Today** is a
+red line with an arrow on each side, **Show done stories** a checkmark, **Critical path** a line
+between two points, and **Export PDF** a download arrow. Show done stories and Critical path turn
+on and off with a click, and they are blue while they are on.
+
 With `show_date_filter = true` in `[visuals]`, the zoom buttons have a **Filtered** button between
 Quarter and Fit All. It shows only the stories with time in a date range: the stories planned in it
 and, with **Show done stories** on, the stories done in it. Click **Filtered** to open the list of
@@ -26,7 +31,7 @@ and the counts on the team member buttons follow the dates, and the dates combin
 member filter. Click another zoom button to show all dates again at that scale.
 
 The browser remembers the scale, **Show done stories**, the date ranges and the one shown, **Critical path**,
-the plan to compare with and the selected team members, and sets them again when you open the chart
+the plan to compare with, the selected team members, and which sections below the chart are open, and sets them again when you open the chart
 next time. It saves them in its local storage, separately for each Jira project, so they also work
 for a chart opened as a file. A `?compare=` in the address goes before the saved plan, and a saved
 plan or team member that is no longer in the chart is ignored. The search text is not saved.
@@ -44,8 +49,8 @@ All keeps that room in view.
 The row under the mouse is darker across the whole chart, and a thin vertical line follows the mouse
 over the timeline, so you can read off the date. The same line shows at that date over the workload
 bars, and moving the mouse over those bars moves both lines. A red line, labelled with its date such
-as `Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button left
-of the zoom buttons scrolls the timeline back to it and puts it at a quarter of the view from the
+as `Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button, the red line with arrows left
+of the zoom buttons, scrolls the timeline back to it and puts it at a quarter of the view from the
 left, so most of the view shows the work ahead. Point at a bar, or at a title in the Story column,
 to see the dates and changes of that story under its row. Click a bar to open its Jira issue. Issue
 icons are embedded in the page so they work without a Jira login; an emoji is used when an icon
@@ -91,7 +96,7 @@ cannot be downloaded.
   no work planned on that day. Choose another mark for holidays, or none, with `holiday_icon`, and
   turn off the marks and bars of days off with `enable_vacation_banners = false`, both in
   `[visuals]`.
-- **Export PDF**, at the right of the toolbar, saves the whole chart as one PDF page: all the rows
+- **Export PDF**, the download arrow at the right of the toolbar, saves the whole chart as one PDF page: all the rows
   that are shown and the whole timeline, in the current view (day, week, month or quarter), with the
   sections below the chart, such as the budget charts. Filters, selected team members and open or
   closed epics are kept. The browser opens its print dialog: pick **Save as PDF** as the printer and
@@ -102,7 +107,7 @@ cannot be downloaded.
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
 
-Check **Critical path** to outline the stories that set the end of the plan, and the epics they
+Turn on **Critical path** to outline the stories that set the end of the plan, and the epics they
 belong to, and fade all other stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
 rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
 it does, with or without the check. The color of the outline is `critical_path_color` in
@@ -114,9 +119,9 @@ Search also matches epic badges. A search also shows the stories it finds that a
 as done stories, until you clear the search box. The rows it finds have a frame in the color of the
 search box, violet by default, and the number of matches shows under the search box.
 
-## Workload per developer
+## Workload per team member
 
-Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
+Directly under the Gantt chart, the **Workload per team member** section has a row for each member of
 `[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
 members with available time in the plan.
 
@@ -177,7 +182,7 @@ A dotted vertical line marks the last week in the chart. Hover over a week to se
 section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
-Check **Show done stories** to show the charts of all epics. Turn the section off with
+Turn on **Show done stories** to show the charts of all epics. Turn the section off with
 `show_budget = false` in `[visuals]`, and the trend chart with `show_trend = false`.
 
 ## Refreshing in the browser

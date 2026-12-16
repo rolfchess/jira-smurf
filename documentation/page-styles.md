@@ -46,9 +46,8 @@ statuses and the lines in the charts are part of what they show, so they are not
 A new part of the page uses the classes that exist for its kind of element, so it looks like the
 parts that are already there. Give an element its own class only for what is different about it.
 
-- `.button` is a button, with `.active` while it is selected. `.button.small` is the small button in
-  the header of the grid, such as Collapse all, and `.button.pill` is a round button, such as the
-  name buttons. `.link-button` is a button that looks like a link, such as Show all.
+- `.button` is a button, with `.active` while it is selected. `.button.pill` is a round button, such
+  as the name buttons. `.link-button` is a button that looks like a link, such as Show all.
 - `.input` is a text, date or select field.
 - `.badge` is a small label after the title of a row, with `.badge-blue`, `.badge-grey`,
   `.badge-green` or `.badge-orange` for its color.

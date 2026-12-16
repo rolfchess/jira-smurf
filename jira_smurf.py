@@ -2901,7 +2901,7 @@ def workload_segments(scheduled, team, now, until=None):
 
 
 def workload_html(workload, team, until=None, capacity_table=False):
-    """Return the HTML of the "Workload per developer" section, or "" without workload.
+    """Return the HTML of the "Workload per team member" section, or "" without workload.
 
     workload is the workload_days result. The section is closed at first. Each member has a row with a
     color mark, the name and the free hours in the range of workload, which ends on the date until when it
@@ -2934,7 +2934,7 @@ def workload_html(workload, team, until=None, capacity_table=False):
                     f'<div id="capacity-canvas" class="row-canvas"></div></div></div>')
     legend = ''.join(f'<span class="legend-item"><span class="workload-swatch workload-{kind}"></span>{label}</span>'
                      for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
-    return (f'<details id="workload" class="section"><summary><h3>Workload per developer</h3>'
+    return (f'<details id="workload" class="section"><summary><h3>Workload per team member</h3>'
             f'<span class="legend">{legend}</span></summary>'
             f'<div id="workload-body" class="section-body section-rows">'
             f'<div id="workload-names" class="row-labels">{"".join(rows)}</div>'
@@ -2953,7 +2953,7 @@ PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes a
        --border-color, --row-border (the line under a row), --panel-background (title bars),
        --hover-background, --accent (active buttons and focus), --today-color, --radius.
      Classes:
-       .button, .button.active, .button.small (in the grid header), .button.pill (the name buttons),
+       .button, .button.active, .button.pill (the name buttons),
        .link-button: buttons. .input: a text, date or select field.
        .badge with .badge-blue, .badge-grey, .badge-green or .badge-orange: a small label on a row.
        .note: a grey line of small text, such as a help text or the hours next to a name.
@@ -2994,7 +2994,6 @@ PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes a
   .button:hover { background: var(--hover-background); }
   .button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   .button:disabled { cursor: wait; color: var(--done-color); background: var(--panel-background); }
-  .button.small { padding: 1px 8px; margin-right: 4px; font-size: var(--small-size); }
   .button.pill { padding: 3px 10px; border-radius: 12px; font-size: var(--small-size); }
   .link-button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: var(--small-size);
     text-decoration: underline; }
@@ -3087,7 +3086,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
     budget is the list of budget_series, one per charted epic.
-    workload is the workload_days result. With it, a "Workload per developer" section under the chart,
+    workload is the workload_days result. With it, a "Workload per team member" section under the chart,
     closed at first, shows a row per member with their available hours. workload_segments, the
     workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
     workload_until is the last day of workload, which the available hours of each row mention. With
@@ -3550,14 +3549,39 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #toolbar {{ position: relative; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }}
   #toolbar label {{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }}
   #toolbar label {{ cursor: pointer; }}
+  /* All buttons and fields of the toolbar have the height of the search box, with their content centered */
+  #toolbar .button, #toolbar .input {{ box-sizing: border-box; height: 27px; padding-top: 0; padding-bottom: 0; }}
+  #toolbar .button {{ display: inline-flex; align-items: center; }}
+  #toolbar .button[hidden] {{ display: none; }}
   /* The zoom buttons form one control: square inner corners, and one shared 1px border between buttons */
   #toolbar .zoom-buttons {{ display: flex; }}
   #toolbar .zoom-buttons .button {{ border-radius: 0; margin-left: -1px; position: relative; }}
   #toolbar .zoom-buttons .button:first-child {{ margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }}
   #toolbar .zoom-buttons .button:last-child {{ border-radius: 0 var(--radius) var(--radius) 0; }}
   #toolbar .zoom-buttons .button.active {{ z-index: 1; }}
+  /* Buttons with only an icon; their name is in the tooltip and for screen readers in aria-label */
+  .icon-button {{ display: inline-flex; align-items: center; padding: 5px 9px; }}
+  .icon-button .icon {{ fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }}
+  .icon-button .icon .icon-fill {{ fill: currentColor; stroke: none; }}
+  .icon-button .icon .icon-today-line {{ stroke: var(--today-color); stroke-width: 2; }}
+  .toggle-buttons {{ display: flex; gap: 6px; }}
+  /* A toggle is a checkbox inside a button: hidden, but still reached with the keyboard */
+  .toggle-button input {{ position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }}
+  .toggle-button:has(input:checked) {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+  .toggle-button:has(input:focus-visible) {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
   #range-button[hidden], #compare-plan-wrap[hidden] {{ display: none; }}
-  #compare-plan.comparing {{ border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }}
+  /* Compare with plan: one button with the icon, the date of the compared plan and an arrow, and its list of plans */
+  #compare-plan-wrap {{ position: relative; }}
+  #compare-date:not(:empty) {{ margin-left: 8px; white-space: nowrap; }}
+  #compare-button .caret {{ margin-left: 6px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }}
+  #compare-menu {{ position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 160px; padding: 4px; background: #fff;
+    border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }}
+  #compare-menu[hidden] {{ display: none; }}
+  #compare-menu button {{ display: block; width: 100%; padding: 6px 10px; border: none; border-radius: var(--radius); background: none;
+    font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }}
+  #compare-menu button:hover {{ background: var(--hover-background); }}
+  #compare-menu button.chosen {{ color: var(--accent); font-weight: 600; }}
+  #compare-menu hr {{ margin: 4px 0; border: none; border-top: 1px solid var(--border-color); }}
   /* The saved date ranges under the Filtered button, with a form for a new range at the bottom */
   #range-menu {{ position: absolute; z-index: 20; min-width: 260px; padding: 6px; background: #fff;
     border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }}
@@ -3619,7 +3643,13 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .weekend {{ background: #f0f0f0; }}
   .today-marker {{ background: var(--today-color); }}
   .today-marker .gantt_marker_content {{ background: var(--today-color); color: #fff; font-size: var(--small-size); padding: 2px 6px; }}
-  .tree-buttons {{ margin-left: 12px; }}
+  /* Collapse all and Expand all: a joined pair of icon buttons at the left of the Story header */
+  .gantt_grid_head_cell {{ position: relative; }}
+  .tree-buttons {{ position: absolute; left: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; }}
+  .tree-buttons .button {{ box-sizing: border-box; height: 22px; padding: 0 6px; }}
+  .tree-buttons .icon {{ display: block; }}
+  .tree-buttons .button:first-child {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
+  .tree-buttons .button:last-child {{ border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }}
   .type-icon {{ margin-right: 5px; }}
   img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
   /* The text after a bar that the end of the timeline cuts, at that end over the bar */
@@ -3727,11 +3757,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
   .baseline-bar {{ position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
     background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }}
-  #changes-summary[hidden] {{ display: none; }}
-  #changes-summary {{ margin-top: 20px; padding: 10px 16px; background: var(--panel-background); border-radius: 6px; }}
-  #changes-summary h3 {{ margin: 4px 0 8px; }}
-  #changes-summary ul {{ margin: 6px 0; }}
-  #changes-summary details {{ margin: 2px 0 6px; }}
+  #changes-body p {{ margin: 0 0 6px; }}
+  #changes-body ul {{ margin: 6px 0 0; }}
+  #changes-body details {{ margin: 2px 0 6px; }}
 
   /* The workload section: the bars of each team member, and the capacity table */
   .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: var(--today-color); z-index: 3; }}
@@ -3801,7 +3829,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 <p id="print-range" hidden></p>
 <div id="toolbar">
   <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
-  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="today-button" class="button icon-button" onclick="scrollToToday()" title="Today: scroll the timeline to the moment the chart was made" aria-label="Today"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="icon-today-line" d="M8 1.5v13"/><path d="M4.5 5.5L2 8l2.5 2.5M11.5 5.5L14 8l-2.5 2.5"/></svg></button>
   <div class="zoom-buttons">
     <button class="button" onclick="chooseZoom('day')">Day</button>
     <button class="button" onclick="chooseZoom('week')">Week</button>
@@ -3823,17 +3851,20 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
       <div id="range-error" class="note" hidden>Pick a From date, a to date or both</div>
     </form>
   </div>
-  <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
-  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
-  <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
-    Compare with plan
-    <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
-  </label>
+  <div class="toggle-buttons">
+    <label id="show-done-wrap" class="button icon-button toggle-button" title="Show done stories"><input type="checkbox" id="show-done" aria-label="Show done stories" onchange="applyFilters()"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg></label>
+    <label id="show-critical-wrap" class="button icon-button toggle-button" title="Critical path: highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" aria-label="Critical path" onchange="toggleCritical()"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="icon-fill" cx="3" cy="4" r="2"/><circle class="icon-fill" cx="13" cy="12" r="2"/><path d="M3 6v2a2 2 0 0 0 2 2h6a2 2 0 0 1 2 2"/></svg></label>
+  </div>
+  <div id="compare-plan-wrap" hidden>
+    <button id="compare-button" class="button icon-button" onclick="toggleCompareMenu()" aria-haspopup="menu" aria-expanded="false"
+      aria-label="Compare with plan"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="8" height="4" rx="1"/><rect class="icon-fill" x="6.5" y="9.5" width="8" height="4" rx="1"/></svg><span id="compare-date"></span><svg class="caret" viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg></button>
+    <div id="compare-menu" hidden role="menu" aria-label="Earlier plans"></div>
+  </div>
   <div id="search-wrap">
     <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
     <span id="search-count" class="note"></span>
   </div>
-  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
+  <button id="pdf-button" class="button icon-button" onclick="exportPdf()" title="Export PDF: save the whole chart in the current view, with the charts below it, as a PDF" aria-label="Export PDF"><svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5"/><path d="M2.5 11v2.5h11V11"/></svg></button>
 </div>
 <div id="refresh-error" hidden role="alert">
   <span id="refresh-error-text"></span>
@@ -3894,7 +3925,8 @@ function refreshChart() {{
 </script>
 <div id="gantt-frame"><div id="gantt_here"></div></div>
 {workload_section}
-<div id="changes-summary" hidden></div>
+<details id="changes-summary" class="section" open hidden><summary><h3 id="changes-title"></h3></summary>
+<div id="changes-body" class="section-body padded"></div></details>
 {below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
 <script>
@@ -4057,11 +4089,14 @@ function compareGroups() {{
     if (task.is_space) span(task, children(task), isTaskShownByFilters);
   }});
 }}
-// The box under the chart that explains how the plan changed since the compared plan
+// The section under the chart that explains how the plan changed since the compared plan. It keeps
+// whether it is open or closed when another plan is compared.
 function showChangesSummary(plan, s) {{
   var box = document.getElementById("changes-summary");
+  var body = document.getElementById("changes-body");
   box.hidden = !plan;
-  if (!plan) {{ box.innerHTML = ""; return; }}
+  if (!plan) {{ body.innerHTML = ""; return; }}
+  document.getElementById("changes-title").textContent = "Changes since the plan of " + planDay(plan.date);
   var parse = parseMoment;
   function escape(text) {{
     return String(text).replace(/[&<>"']/g, function(c) {{
@@ -4098,7 +4133,7 @@ function showChangesSummary(plan, s) {{
       lastDay(lastDayOf(s.end)) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
       ").</p>";
   }}
-  box.innerHTML = "<h3>Changes since the plan of " + plan.date + "</h3>" + endLine +
+  body.innerHTML = endLine +
     "<p>Remaining work went from " + formatHours(baseRemaining) + " to " + formatHours(s.remaining) + ".</p><ul>" +
     row("new {{noun}}", s.newStories, s.newHours) +
     row("{{noun}} with a larger estimate", s.grew, s.grewHours) +
@@ -4112,13 +4147,6 @@ function showChangesSummary(plan, s) {{
 // settings, else from --since.
 function initComparePlan() {{
   if (!earlierPlans.length) return;
-  var select = document.getElementById("compare-plan");
-  earlierPlans.forEach(function(plan) {{
-    var option = document.createElement("option");
-    option.value = plan.date;
-    option.textContent = plan.date;
-    select.appendChild(option);
-  }});
   document.getElementById("compare-plan-wrap").hidden = false;
   var asked = new URLSearchParams(location.search).get("compare");
   if (asked === "none") comparePlan = null;
@@ -4128,23 +4156,70 @@ function initComparePlan() {{
     comparePlan = earlierPlans.find(function(plan) {{ return plan.date === savedSettings.compare; }}) || null;
   }}
   else if (defaultComparePlan) comparePlan = planOnOrBefore(defaultComparePlan);
-  select.value = comparePlan ? comparePlan.date : "";
-  select.classList.toggle("comparing", !!comparePlan);
+  showComparePlan();
   applyComparison();
 }}
-function onComparePlanChange() {{
-  var select = document.getElementById("compare-plan");
-  comparePlan = earlierPlans.find(function(plan) {{ return plan.date === select.value; }}) || null;
-  select.classList.toggle("comparing", !!comparePlan);
+// The button is blue and shows the date of the compared plan, or only its icon when no plan is compared
+function showComparePlan() {{
+  var button = document.getElementById("compare-button");
+  button.classList.toggle("active", !!comparePlan);
+  document.getElementById("compare-date").textContent = comparePlan ? planDay(comparePlan.date) : "";
+  button.title = comparePlan
+    ? "Compare with plan: showing the changes since the plan of " + planDay(comparePlan.date) + ". Click to pick another plan or none."
+    : "Compare with plan: show the changes since an earlier plan, and its dates as a striped line under the bars";
+}}
+function planDay(date) {{
+  return gantt.date.date_to_str("%j %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(date));
+}}
+function chooseComparePlan(plan) {{
+  closeCompareMenu();
+  comparePlan = plan;
+  showComparePlan();
   // Keep the choice in the address, so a reload or a shared link shows the same comparison
   try {{
     var url = new URL(location.href);
-    url.searchParams.set("compare", select.value || "none");
+    url.searchParams.set("compare", plan ? plan.date : "none");
     history.replaceState(null, "", url);
   }} catch (e) {{}}
   applyComparison();
   applyFilters();
 }}
+// The list has None first, then the earlier plans, newest first
+function openCompareMenu() {{
+  var menu = document.getElementById("compare-menu");
+  menu.innerHTML = "";
+  var plans = earlierPlans.slice().sort(function(a, b) {{ return b.date.localeCompare(a.date); }});
+  [null].concat(plans).forEach(function(plan) {{
+    var item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.textContent = plan ? planDay(plan.date) : "None";
+    if (plan === comparePlan) item.className = "chosen";
+    item.onclick = function() {{ chooseComparePlan(plan); }};
+    menu.appendChild(item);
+    if (!plan) menu.appendChild(document.createElement("hr"));
+  }});
+  menu.hidden = false;
+  document.getElementById("compare-button").setAttribute("aria-expanded", "true");
+  (menu.querySelector(".chosen") || menu.querySelector("button")).focus();
+}}
+function closeCompareMenu() {{
+  document.getElementById("compare-menu").hidden = true;
+  document.getElementById("compare-button").setAttribute("aria-expanded", "false");
+}}
+function toggleCompareMenu() {{
+  if (document.getElementById("compare-menu").hidden) openCompareMenu(); else closeCompareMenu();
+}}
+// A click outside the list or Escape closes it and leaves the comparison as it was
+document.addEventListener("mousedown", function(e) {{
+  if (!document.getElementById("compare-menu").hidden && !e.target.closest("#compare-plan-wrap")) closeCompareMenu();
+}});
+document.addEventListener("keydown", function(e) {{
+  if (e.key === "Escape" && !document.getElementById("compare-menu").hidden) {{
+    closeCompareMenu();
+    document.getElementById("compare-button").focus();
+  }}
+}});
 gantt.config.date_format = "%Y-%m-%d %H:%i";
 // Bars start and end at any minute, so dhtmlx must not round them to whole days
 gantt.config.duration_unit = "minute";
@@ -4152,6 +4227,11 @@ gantt.config.readonly = true;
 gantt.config.grid_resize = true;
 // The titles of all columns, and the columns after the Story column in their order, from [columns]
 var columnTitles = {column_titles_json};
+// Two arrows pressed together, and two arrows pulled apart
+var collapseIcon = '<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
+  '<path d="M4.5 2.5 8 6l3.5-3.5"/><path d="M4.5 13.5 8 10l3.5 3.5"/></svg>';
+var expandIcon = '<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
+  '<path d="M4.5 6 8 2.5 11.5 6"/><path d="M4.5 10 8 13.5 11.5 10"/></svg>';
 var columnOrder = {column_order_json};
 var shortDate = gantt.date.date_to_str("%d %M");
 var columnDefs = {{
@@ -4184,9 +4264,12 @@ var columnDefs = {{
 }};
 gantt.config.columns = [
   {{name: "text", width: 400, tree: true, resize: true,
-    label: columnTitles.story + " <span class='tree-buttons'>" +
-      "<button class='button small' onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
-      "<button class='button small' onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
+    // The buttons sit at the left of the header, above the arrows that open and close each row
+    label: "<span class='tree-buttons'>" +
+      "<button class='button icon-button' title='Collapse all: close every epic and group' aria-label='Collapse all' " +
+      "onclick='setAllOpen(false); event.stopPropagation();'>" + collapseIcon + "</button>" +
+      "<button class='button icon-button' title='Expand all: open every epic and group' aria-label='Expand all' " +
+      "onclick='setAllOpen(true); event.stopPropagation();'>" + expandIcon + "</button></span>" + columnTitles.story,
     template: function(task) {{
       var image = typeIconImages[task.icon_url];
       var icon = image ? "<img class='type-icon" + (task.is_space ? " space-avatar" : "") + "' src='" + image + "' alt=''>" :
@@ -4526,8 +4609,12 @@ function saveSettings() {{
     ranges: dateRanges,
     critical: document.getElementById("show-critical").checked,
     members: Object.keys(selectedMembers),
+    sections: {{}},
   }};
-  if (!compareWrap.hidden) settings.compare = document.getElementById("compare-plan").value;
+  document.querySelectorAll("details.section[id]").forEach(function(section) {{
+    settings.sections[section.id] = section.open;
+  }});
+  if (!compareWrap.hidden) settings.compare = comparePlan ? comparePlan.date : "";
   try {{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }} catch (e) {{}}
 }}
 // Sets the controls to the saved settings. A browser that blocks local storage keeps the defaults.
@@ -4559,7 +4646,15 @@ function restoreSettings() {{
   (Array.isArray(savedSettings.members) ? savedSettings.members : []).forEach(function(name) {{
     if (typeof name === "string") selectedMembers[name] = true;
   }});
+  var sections = savedSettings.sections && typeof savedSettings.sections === "object" ? savedSettings.sections : {{}};
+  document.querySelectorAll("details.section[id]").forEach(function(section) {{
+    if (typeof sections[section.id] === "boolean") section.open = sections[section.id];
+  }});
 }}
+// The toggle event of a section does not bubble, so it is caught on the way down
+document.addEventListener("toggle", function(e) {{
+  if (e.target.matches && e.target.matches("details.section[id]")) saveSettings();
+}}, true);
 function chooseZoom(level) {{
   chosenZoom = level;
   // Another zoom button ends the date range

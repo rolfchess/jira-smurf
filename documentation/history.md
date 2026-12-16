@@ -9,16 +9,17 @@ python jira_smurf.py gantt -o gantt.html --history plannings
 
 With `--history`, a done story that was in an earlier plan stays in the chart, even when the
 configuration no longer finds it. For example, a bug from the open sprint stays in the chart after
-the sprint closes, and you see it when you check **Show done stories**. The chart fetches all these
+the sprint closes, and you see it when you turn on **Show done stories**. The chart fetches all these
 stories from Jira in one search, so a long history does not make a run much slower. A story from an
 earlier plan that is still open is not planned again, because nothing in the configuration asks for
 it, so a comparison lists it as no longer in the plan.
 
 ## Comparing with an earlier plan
 
-With snapshots from before today, the toolbar has a **Compare with plan** list with every earlier
-snapshot, newest first. Select a snapshot to see what changed since that plan. Select **none** to
-hide the comparison. The chart keeps your choice in its address, as `?compare=2026-11-18` or
+With snapshots from before today, the toolbar has a **Compare with plan** button, with two bars
+shifted against each other as its icon. Click it for a list with **None** and every earlier
+snapshot, newest first. Select a snapshot to see what changed since that plan; the button turns blue
+and shows the date of that snapshot. Select **None** to hide the comparison. The chart keeps your choice in its address, as `?compare=2026-11-18` or
 `?compare=none`, so a reload, a refresh from Jira, or a link you share shows the same comparison. A
 date without a snapshot uses the latest snapshot before it.
 
@@ -58,8 +59,9 @@ While a plan is compared:
 - a final gray group lists the stories that were open in that plan and are no longer in the current
   plan, with their dates and status in that plan.
 
-The summary below the chart attributes changes in the plan end to new stories, changed estimates,
-removed work, and late stories.
+The **Changes since the plan of** section below the chart attributes changes in the plan end to new
+stories, changed estimates, removed work, and late stories. Like the other sections below the chart,
+it opens and closes when you click its title.
 
 With at least two snapshots, the **Planned end date per run** section under the chart plots each
 epic's planned end at every run. The section is closed at first: click its title to open or close

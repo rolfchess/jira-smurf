@@ -72,7 +72,7 @@ The table below and `gantt.example.toml` show the other options.
 | `workload_until`           | Last day of the available hours in the workload section, such as `"6 months"`            |
 
 `workload_until` sets the last day of the available hours in the
-[workload section](gantt-chart.md#workload-per-developer), so those hours do not depend on how far the
+[workload section](gantt-chart.md#workload-per-team-member), so those hours do not depend on how far the
 plan runs. It is a date such as `"2027-06-30"`, or a period from the day the chart is made: a number of
 `days`, `weeks`, `months` or `years`, such as `"6 months"` or `"12 weeks"`. A period ends the day before
 the same date one period later, so `"1 year"` from 16 December 2026 ends on 15 December 2027. Without
@@ -222,7 +222,7 @@ no markers to display. `moved_rounding` is the step in working days to which the
 rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
-[workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+[workload section](gantt-chart.md#workload-per-team-member) under the chart: `true` by default.
 `show_capacity_table = true` adds a table of the available hours per day, week or month to that
 section. It is `false` by default, so the section has no table.
 `show_date_filter = true` adds the [Filtered](gantt-chart.md) button to the zoom buttons of the
