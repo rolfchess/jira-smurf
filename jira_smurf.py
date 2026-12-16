@@ -2953,7 +2953,7 @@ PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes a
        --border-color, --row-border (the line under a row), --panel-background (title bars),
        --hover-background, --accent (active buttons and focus), --today-color, --radius.
      Classes:
-       .button, .button.active, .button.small (in the grid header), .button.pill (the name buttons),
+       .button, .button.active, .button.pill (the name buttons),
        .link-button: buttons. .input: a text, date or select field.
        .badge with .badge-blue, .badge-grey, .badge-green or .badge-orange: a small label on a row.
        .note: a grey line of small text, such as a help text or the hours next to a name.
@@ -2994,7 +2994,6 @@ PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes a
   .button:hover { background: var(--hover-background); }
   .button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   .button:disabled { cursor: wait; color: var(--done-color); background: var(--panel-background); }
-  .button.small { padding: 1px 8px; margin-right: 4px; font-size: var(--small-size); }
   .button.pill { padding: 3px 10px; border-radius: 12px; font-size: var(--small-size); }
   .link-button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: var(--small-size);
     text-decoration: underline; }
@@ -3644,7 +3643,13 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .weekend {{ background: #f0f0f0; }}
   .today-marker {{ background: var(--today-color); }}
   .today-marker .gantt_marker_content {{ background: var(--today-color); color: #fff; font-size: var(--small-size); padding: 2px 6px; }}
-  .tree-buttons {{ margin-left: 12px; }}
+  /* Collapse all and Expand all: a joined pair of icon buttons at the left of the Story header */
+  .gantt_grid_head_cell {{ position: relative; }}
+  .tree-buttons {{ position: absolute; left: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; }}
+  .tree-buttons .button {{ box-sizing: border-box; height: 22px; padding: 0 6px; }}
+  .tree-buttons .icon {{ display: block; }}
+  .tree-buttons .button:first-child {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
+  .tree-buttons .button:last-child {{ border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }}
   .type-icon {{ margin-right: 5px; }}
   img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
   /* The text after a bar that the end of the timeline cuts, at that end over the bar */
@@ -4222,6 +4227,11 @@ gantt.config.readonly = true;
 gantt.config.grid_resize = true;
 // The titles of all columns, and the columns after the Story column in their order, from [columns]
 var columnTitles = {column_titles_json};
+// Two arrows pressed together, and two arrows pulled apart
+var collapseIcon = '<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
+  '<path d="M4.5 2.5 8 6l3.5-3.5"/><path d="M4.5 13.5 8 10l3.5 3.5"/></svg>';
+var expandIcon = '<svg class="icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
+  '<path d="M4.5 6 8 2.5 11.5 6"/><path d="M4.5 10 8 13.5 11.5 10"/></svg>';
 var columnOrder = {column_order_json};
 var shortDate = gantt.date.date_to_str("%d %M");
 var columnDefs = {{
@@ -4254,9 +4264,12 @@ var columnDefs = {{
 }};
 gantt.config.columns = [
   {{name: "text", width: 400, tree: true, resize: true,
-    label: columnTitles.story + " <span class='tree-buttons'>" +
-      "<button class='button small' onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
-      "<button class='button small' onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
+    // The buttons sit at the left of the header, above the arrows that open and close each row
+    label: "<span class='tree-buttons'>" +
+      "<button class='button icon-button' title='Collapse all: close every epic and group' aria-label='Collapse all' " +
+      "onclick='setAllOpen(false); event.stopPropagation();'>" + collapseIcon + "</button>" +
+      "<button class='button icon-button' title='Expand all: open every epic and group' aria-label='Expand all' " +
+      "onclick='setAllOpen(true); event.stopPropagation();'>" + expandIcon + "</button></span>" + columnTitles.story,
     template: function(task) {{
       var image = typeIconImages[task.icon_url];
       var icon = image ? "<img class='type-icon" + (task.is_space ? " space-avatar" : "") + "' src='" + image + "' alt=''>" :
