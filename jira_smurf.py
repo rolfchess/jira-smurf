@@ -2901,7 +2901,7 @@ def workload_segments(scheduled, team, now, until=None):
 
 
 def workload_html(workload, team, until=None, capacity_table=False):
-    """Return the HTML of the "Workload per developer" section, or "" without workload.
+    """Return the HTML of the "Workload per team member" section, or "" without workload.
 
     workload is the workload_days result. The section is closed at first. Each member has a row with a
     color mark, the name and the free hours in the range of workload, which ends on the date until when it
@@ -2934,7 +2934,7 @@ def workload_html(workload, team, until=None, capacity_table=False):
                     f'<div id="capacity-canvas" class="row-canvas"></div></div></div>')
     legend = ''.join(f'<span class="legend-item"><span class="workload-swatch workload-{kind}"></span>{label}</span>'
                      for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
-    return (f'<details id="workload" class="section"><summary><h3>Workload per developer</h3>'
+    return (f'<details id="workload" class="section"><summary><h3>Workload per team member</h3>'
             f'<span class="legend">{legend}</span></summary>'
             f'<div id="workload-body" class="section-body section-rows">'
             f'<div id="workload-names" class="row-labels">{"".join(rows)}</div>'
@@ -3087,7 +3087,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     With show_age, open stories show the days since they were created in a badge.
     columns is the [columns] of the configuration, from parse_columns.
     budget is the list of budget_series, one per charted epic.
-    workload is the workload_days result. With it, a "Workload per developer" section under the chart,
+    workload is the workload_days result. With it, a "Workload per team member" section under the chart,
     closed at first, shows a row per member with their available hours. workload_segments, the
     workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
     workload_until is the last day of workload, which the available hours of each row mention. With

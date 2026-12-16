@@ -25,6 +25,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - **Compare with plan** is one button with an icon and the date of the compared plan, and a list of plans.
 - **Changes since the plan of** is a section that opens and closes, like the other sections below the chart.
 - The browser remembers which sections below the chart are open.
+- The workload section is called **Workload per team member**.
 - The date filter is the **Filtered** zoom button, with a list of saved date ranges. The PDF and its file name show the date range.
 - The zoom buttons form one control. **Today** sits left of them, and **Export PDF** right of the search box.
 - The Gantt page shares chart typography and control styles, with a wrapping toolbar. [Page styles](documentation/page-styles.md)

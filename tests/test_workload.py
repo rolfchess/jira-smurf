@@ -194,7 +194,7 @@ class WorkloadPageTest(unittest.TestCase):
     def test_page_has_a_closed_section_and_the_data(self):
         page = render({"Ann": {"2026-12-21": [8, 2, 0], "2026-12-22": [8, 0, 8]}},
                       {"Ann": [["2026-12-21", "2026-12-21 06:00", "work", 2]]})
-        self.assertIn('<details id="workload" class="section"><summary><h3>Workload per developer</h3>', page)
+        self.assertIn('<details id="workload" class="section"><summary><h3>Workload per team member</h3>', page)
         self.assertIn('var WORKLOAD = {"Ann":[["2026-12-21","2026-12-21 06:00","work",2]]}', page)
         self.assertIn('<div class="row-label" data-member="Ann">', page)
         self.assertIn("6 h available", page)
