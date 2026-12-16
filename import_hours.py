@@ -179,7 +179,9 @@ def comment_for(row):
 
 
 def _adf_text(node):
-    """Flatten an Atlassian Document Format comment to plain text."""
+    """Flatten an Atlassian Document Format comment to plain text. Data Center gives plain text already."""
+    if isinstance(node, str):
+        return node
     if not isinstance(node, dict):
         return ""
     if node.get("type") == "text":
@@ -193,18 +195,7 @@ def find_qics_issue_keys():
 
     These include epics that are no longer in [budgets], so worklogs of a remapped budget are found.
     """
-    keys = []
-    next_page_token = None
-    while True:
-        params = {"jql": QICS_JQL, "fields": "key", "maxResults": jira_smurf.PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_smurf.jira_get("search/jql", params)
-        keys.extend(issue["key"] for issue in data.get("issues", []))
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
-    return keys
+    return [issue["key"] for issue in jira_smurf.search_all_issues(QICS_JQL, "key")]
 
 
 def fetch_qics_worklogs(epics):
@@ -298,19 +289,20 @@ def plan_sync(rows, config, existing, duplicates=()):
 
 def _jira_write(method, path, body=None, params=None):
     """Send a POST, PUT or DELETE request to the Jira REST API."""
-    url = f"{jira_smurf.jira_api_url()}/rest/api/3/{path}"
-    resp = requests.request(method, url, json=body, params=params,
-                            auth=(jira_smurf.JIRA_EMAIL, jira_smurf.JIRA_API_TOKEN), timeout=60)
-    resp.raise_for_status()
+    jira_smurf.jira_request(method, path, params=params, body=body, timeout=60)
 
 
 def _worklog_body(row):
-    """Return the Jira request body for a Qics row."""
+    """Return the Jira request body for a Qics row. The comment is rich text (Atlassian Document Format)
+    on Jira Cloud and plain text on Data Center."""
+    comment = comment_for(row)
+    if jira_smurf.is_cloud():
+        comment = {"type": "doc", "version": 1, "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": comment}]}]}
     return {
         "started": row.started.strftime(JIRA_STARTED_FORMAT),
         "timeSpentSeconds": round(row.hours * 3600),
-        "comment": {"type": "doc", "version": 1, "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": comment_for(row)}]}]},
+        "comment": comment,
     }
 
 

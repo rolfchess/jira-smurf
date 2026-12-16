@@ -326,7 +326,7 @@ is case-insensitive. Cascading select fields appear as `Parent > Child` and can 
 parent value alone.
 
 Find a custom field ID in its Jira settings URL (`id=10410` means `customfield_10410`) or through
-Jira's `/rest/api/3/field` endpoint.
+Jira's `/rest/api/2/field` endpoint.
 
 ## Work to include
 

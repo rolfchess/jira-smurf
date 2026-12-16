@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- Python 3.9 or newer
-- A Jira Cloud account and API token
+- You need Python 3.9 or newer.
+- You need a Jira Cloud account and API token, or a Jira Data Center account and personal access token.
 
 Install the dependencies and create local configuration files:
 
@@ -25,13 +25,16 @@ Set these values in `.env`:
 
 | Variable                  | Purpose                                                                                        |
 | ------------------------- | ---------------------------------------------------------------------------------------------- |
-| `JIRA_URL`                | Jira Cloud URL, such as `https://yourorg.atlassian.net`                                        |
-| `JIRA_EMAIL`              | Atlassian account email                                                                        |
-| `JIRA_API_TOKEN`          | Token from [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| `JIRA_URL`                | Jira URL, such as `https://yourorg.atlassian.net` or `https://jira.example.com`                |
+| `JIRA_EMAIL`              | Atlassian account email; Jira Cloud only                                                       |
+| `JIRA_API_TOKEN`          | Token from [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens), or on Data Center a personal access token |
 | `JIRA_PROJECT`            | Project key, such as `PROJ`                                                                    |
 | `JIRA_STORY_POINTS_FIELD` | Optional story-points field; defaults to `story_points`, then tries `customfield_10016`        |
 | `JIRA_SPRINT_FIELD`       | Optional sprint field; defaults to `customfield_10020`                                         |
 | `JIRA_COMPONENTS_FIELD`   | Optional field with the components for `components`; defaults to `components`                  |
+| `JIRA_DEPLOYMENT`         | Optional `cloud` or `datacenter`; without it, the tool finds out which it is                   |
+| `JIRA_USERNAME`           | Optional, Data Center only: log in with this username and its password in `JIRA_API_TOKEN`     |
+| `JIRA_EPIC_LINK_FIELD`    | Optional, Data Center only: the Epic Link field; without it, the tool looks it up in Jira       |
 
 Use `python jira_smurf.py fields` to find the story-points field.
 
@@ -63,6 +66,29 @@ use `JIRA_URL`.
 
 A token made with **Create API token**, without scopes, also works. It has all the rights of your
 account, however, including the right to change issues.
+
+### Jira Data Center
+
+`jira-smurf` also works with Jira Data Center and Jira Server, which a company runs on its own
+servers. A site on `atlassian.net` or `jira.com` is Jira Cloud. For any other site, the tool asks
+Jira which kind it is, or you set `JIRA_DEPLOYMENT=datacenter` in `.env` to skip that question.
+
+On Data Center, leave out `JIRA_EMAIL`. Create a personal access token in Jira under your profile,
+then **Personal Access Tokens**, and put it in `JIRA_API_TOKEN`. A Data Center site without personal
+access tokens takes your username in `JIRA_USERNAME` and your password in `JIRA_API_TOKEN`. The
+token has the rights of your account, so a read-only account is the safest choice for the chart.
+
+Data Center gives some fields another ID than Jira Cloud, so check these settings:
+
+- The Epic Link field has another ID on each site. The tool looks it up in Jira, and
+  `--generate-config` prints the one it found. Set `JIRA_EPIC_LINK_FIELD` when the lookup fails or
+  when your site has more than one.
+- The story points and sprint fields often have other IDs than the Cloud defaults. Run
+  `python jira_smurf.py --generate-config` or `python jira_smurf.py fields` to find them, and set
+  `JIRA_STORY_POINTS_FIELD` and `JIRA_SPRINT_FIELD`.
+
+Data Center cannot search on the date an issue moved to a done status, so the velocity report uses
+the resolution date of each finished issue, or else its last status change.
 
 ## Commands
 
