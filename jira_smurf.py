@@ -33,7 +33,10 @@ load_dotenv()
 
 JIRA_URL = os.environ.get("JIRA_URL", "").rstrip("/")
 JIRA_EMAIL = os.environ.get("JIRA_EMAIL", "")
+JIRA_USERNAME = os.environ.get("JIRA_USERNAME", "")  # Data Center only: log in with a username and password
 JIRA_API_TOKEN = os.environ.get("JIRA_API_TOKEN", "")
+JIRA_DEPLOYMENT = os.environ.get("JIRA_DEPLOYMENT", "")  # cloud or datacenter; empty to find out
+EPIC_LINK_SETTING = os.environ.get("JIRA_EPIC_LINK_FIELD", "")  # Data Center: empty to find it in Jira
 JIRA_PROJECT = os.environ.get("JIRA_PROJECT", "")
 STORY_POINTS_FIELD = os.environ.get("JIRA_STORY_POINTS_FIELD", "story_points")
 SPRINT_FIELD = os.environ.get("JIRA_SPRINT_FIELD", "customfield_10020")
@@ -77,15 +80,77 @@ def has_component(fields, components):
     return not components or any(name.lower() in components for name in issue_components(fields))
 
 
-def validate_config():
-    missing = []
-    for var in ("JIRA_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_PROJECT"):
-        if not os.environ.get(var):
-            missing.append(var)
+def validate_config(require_project=True):
+    """Stop with an error when a Jira setting is missing or wrong. JIRA_PROJECT is required only with require_project."""
+    if JIRA_DEPLOYMENT.strip() and JIRA_DEPLOYMENT.strip().lower() not in DEPLOYMENTS:
+        print(f"Error: JIRA_DEPLOYMENT is '{JIRA_DEPLOYMENT}'; use cloud or datacenter, or leave it out to "
+              f"find it out", file=sys.stderr)
+        sys.exit(1)
+    names = ("JIRA_URL", "JIRA_API_TOKEN") + (("JIRA_PROJECT",) if require_project else ())
+    missing = [var for var in names if not os.environ.get(var)]
+    # Only Jira Cloud logs in with an email address
+    if not missing and not os.environ.get("JIRA_EMAIL") and is_cloud():
+        missing.append("JIRA_EMAIL")
     if missing:
         print(f"Error: missing environment variables: {', '.join(missing)}", file=sys.stderr)
         print("Copy .env.example to .env and fill in your values.", file=sys.stderr)
         sys.exit(1)
+
+
+# DEPLOYMENTS maps each value of JIRA_DEPLOYMENT to whether it means Jira Cloud
+DEPLOYMENTS = {"cloud": True, "datacenter": False, "data center": False, "data-center": False, "dc": False,
+               "server": False, "onprem": False, "on-prem": False, "on-premise": False}
+CLOUD_HOST_SUFFIXES = (".atlassian.net", ".jira.com")
+_cloud = None
+_cloud_lock = threading.Lock()
+
+
+def is_cloud():
+    """Return True for Jira Cloud and False for Jira Data Center or Server, as JIRA_DEPLOYMENT says, or
+    else as the address of the site or its server info says."""
+    global _cloud
+    with _cloud_lock:
+        if _cloud is None:
+            setting = JIRA_DEPLOYMENT.strip().lower()
+            host = (urllib.parse.urlsplit(JIRA_URL).hostname or "").lower()
+            if setting in DEPLOYMENTS:
+                _cloud = DEPLOYMENTS[setting]
+            elif host.endswith(CLOUD_HOST_SUFFIXES):
+                _cloud = True
+            else:
+                try:
+                    resp = requests.get(f"{JIRA_URL}/rest/api/2/serverInfo", timeout=30)
+                    # Jira Cloud always shows its server info, so a site that asks for a login is Data Center
+                    if resp.status_code in (401, 403):
+                        _cloud = False
+                    else:
+                        resp.raise_for_status()
+                        _cloud = resp.json().get("deploymentType", "").lower() == "cloud"
+                except (requests.ConnectionError, requests.Timeout):
+                    raise  # an unreachable server gets the usual network message
+                except (requests.RequestException, ValueError, AttributeError) as e:
+                    print(f"Error: could not tell whether {JIRA_URL} is Jira Cloud or Data Center ({e}). "
+                          f"Set JIRA_DEPLOYMENT=cloud or JIRA_DEPLOYMENT=datacenter in .env.", file=sys.stderr)
+                    sys.exit(1)
+        return _cloud
+
+
+def api_version():
+    """Return the version of the Jira REST API: 3 on Jira Cloud, and 2 on Data Center, which has no 3."""
+    return "3" if is_cloud() else "2"
+
+
+def jira_auth():
+    """Return the keyword arguments for requests that log in to Jira.
+
+    Jira Cloud takes the email address and API token. Data Center takes a personal access token, or
+    with JIRA_USERNAME, that username and its password in JIRA_API_TOKEN.
+    """
+    if is_cloud():
+        return {"auth": (JIRA_EMAIL, JIRA_API_TOKEN)}
+    if JIRA_USERNAME:
+        return {"auth": (JIRA_USERNAME, JIRA_API_TOKEN)}
+    return {"headers": {"Authorization": f"Bearer {JIRA_API_TOKEN}"}}
 
 
 _api_url = None
@@ -93,11 +158,14 @@ _api_url_lock = threading.Lock()
 
 
 def jira_api_url():
-    """Return the address for Jira API calls: JIRA_URL for a token without scopes, or else the Atlassian gateway."""
+    """Return the address for Jira API calls: JIRA_URL for Data Center or a Cloud token without scopes,
+    or else the Atlassian gateway."""
     global _api_url
     with _api_url_lock:
+        if _api_url is None and not is_cloud():
+            _api_url = JIRA_URL
         if _api_url is None:
-            resp = requests.get(f"{JIRA_URL}/rest/api/3/myself", auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
+            resp = requests.get(f"{JIRA_URL}/rest/api/3/myself", timeout=30, **jira_auth())
             if resp.status_code != 401:
                 resp.raise_for_status()
                 _api_url = JIRA_URL
@@ -110,12 +178,107 @@ def jira_api_url():
         return _api_url
 
 
-def jira_get(path, params=None):
-    """Make an authenticated GET request to the Jira REST API."""
-    url = f"{jira_api_url()}/rest/api/3/{path}"
-    resp = requests.get(url, params=params, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
+def jira_request(method, path, params=None, body=None, timeout=30):
+    """Make an authenticated request to the Jira REST API and return its JSON answer, or None without one."""
+    url = f"{jira_api_url()}/rest/api/{api_version()}/{path}"
+    resp = requests.request(method, url, params=params, json=body, timeout=timeout, **jira_auth())
     resp.raise_for_status()
-    return resp.json()
+    return resp.json() if resp.content else None
+
+
+CLOUD_EPIC_LINK_FIELD = "customfield_10014"
+EPIC_LINK_FIELD_TYPE = "com.pyxis.greenhopper.jira:gh-epic-link"
+_epic_link_field = None
+_epic_link_lock = threading.Lock()
+
+
+def epic_link_field():
+    """Return the ID of the Epic Link field of Data Center, or "" when Jira has none.
+
+    This is JIRA_EPIC_LINK_FIELD, or else the field of that type in the field list of Jira, because
+    its ID differs per site. Jira Cloud always has customfield_10014.
+    """
+    global _epic_link_field
+    with _epic_link_lock:
+        if _epic_link_field is None:
+            if EPIC_LINK_SETTING or is_cloud():
+                _epic_link_field = EPIC_LINK_SETTING or CLOUD_EPIC_LINK_FIELD
+            else:
+                try:
+                    found = [f["id"] for f in jira_request("GET", "field")
+                             if (f.get("schema") or {}).get("custom") == EPIC_LINK_FIELD_TYPE]
+                except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+                    print(f"Warning: could not find the Epic Link field in Jira ({e}); set JIRA_EPIC_LINK_FIELD "
+                          f"in .env", file=sys.stderr)
+                    found = []
+                if not found:
+                    print("Warning: Jira has no Epic Link field, so no story belongs to an epic", file=sys.stderr)
+                _epic_link_field = found[0] if found else ""
+        return _epic_link_field
+
+
+# A sprint as Data Center gives it: "com.atlassian.greenhopper.service.sprint.Sprint@1f2e[id=3,state=ACTIVE,...]".
+# A value ends only where a known item starts, so a goal such as "Fix login, state=later" stays one value.
+SPRINT_KEYS = ("id", "rapidViewId", "state", "name", "startDate", "endDate", "completeDate", "activatedDate",
+               "sequence", "goal", "autoStartStop", "synced", "incompleteIssuesDestinationId")
+SPRINT_TEXT_PART = re.compile(r"(?:^|,)(" + "|".join(SPRINT_KEYS) + r")=(.*?)(?=,(?:" + "|".join(SPRINT_KEYS)
+                              + r")=|$)", re.DOTALL)
+
+
+def sprint_from_text(text):
+    """Return the sprint in a Data Center sprint text as a dict like Jira Cloud gives, or None when unreadable."""
+    text, start = text.rstrip(), text.find("[")
+    if start < 0 or not text.endswith("]"):
+        return None
+    parts = {key: (None if item == "<null>" else item) for key, item in SPRINT_TEXT_PART.findall(text[start + 1:-1])}
+    number = parts.get("id") or ""
+    return dict(parts, id=int(number) if number.isdigit() else 0, state=(parts.get("state") or "").lower())
+
+
+def cloud_fields(fields):
+    """Change the fields of a Data Center issue in place into the form Jira Cloud gives.
+
+    The Epic Link moves to customfield_10014, sprints become dicts, and an issue without
+    statuscategorychangedate gets its resolution date there.
+    """
+    link = epic_link_field()
+    if link and link != CLOUD_EPIC_LINK_FIELD and link in fields:
+        fields[CLOUD_EPIC_LINK_FIELD] = fields.pop(link)
+    sprints = fields.get(SPRINT_FIELD)
+    if isinstance(sprints, list) and any(isinstance(sprint, str) for sprint in sprints):
+        fields[SPRINT_FIELD] = [sprint for sprint in (sprint_from_text(item) if isinstance(item, str) else item
+                                                      for item in sprints) if isinstance(sprint, dict)]
+    if not fields.get("statuscategorychangedate") and fields.get("resolutiondate"):
+        fields["statuscategorychangedate"] = fields["resolutiondate"]
+
+
+def cloud_answer(data):
+    """Return a Data Center answer with its issues in the form Jira Cloud gives, for searches and single issues."""
+    if isinstance(data, dict):
+        for issue in data.get("issues") or ([data] if "key" in data else []):
+            if isinstance(issue, dict) and isinstance(issue.get("fields"), dict):
+                cloud_fields(issue["fields"])
+    return data
+
+
+def dc_field_list(fields):
+    """Return a comma-separated field list with customfield_10014 changed into the Epic Link of Data Center."""
+    link = epic_link_field()
+    names = [name for name in fields.split(",") if name]
+    names = [link if name == CLOUD_EPIC_LINK_FIELD else name for name in names if name != CLOUD_EPIC_LINK_FIELD or link]
+    if "statuscategorychangedate" in names and "resolutiondate" not in names:
+        names.append("resolutiondate")
+    return ",".join(names)
+
+
+def jira_get(path, params=None):
+    """Make an authenticated GET request to the Jira REST API. A Data Center answer comes in the form of
+    Jira Cloud."""
+    if is_cloud():
+        return jira_request("GET", path, params=params)
+    if params and isinstance(params.get("fields"), str):
+        params = dict(params, fields=dc_field_list(params["fields"]))
+    return cloud_answer(jira_request("GET", path, params=params))
 
 
 def network_error_message(error):
@@ -131,10 +294,37 @@ def network_error_message(error):
 
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
-    url = f"{jira_api_url()}/rest/api/3/{path}"
-    resp = requests.post(url, json=body, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=60)
-    resp.raise_for_status()
-    return resp.json()
+    return jira_request("POST", path, body=body, timeout=60)
+
+
+def search_all_issues(jql, fields, limit=None):
+    """Return the issues that match the JQL query, with the given comma-separated fields, all or at most limit.
+
+    Jira Cloud pages through search/jql with a nextPageToken. Data Center has no search/jql, so it pages
+    through search with startAt. That is a POST, so a long list of keys does not make the address too long.
+    """
+    issues = []
+    next_page_token = None
+    while True:
+        size = min(PAGE_SIZE, limit - len(issues)) if limit else PAGE_SIZE
+        if is_cloud():
+            params = {"jql": jql, "fields": fields, "maxResults": size}
+            if next_page_token:
+                params["nextPageToken"] = next_page_token
+            data = jira_get("search/jql", params=params)
+        else:
+            data = cloud_answer(jira_post("search", {"jql": jql, "fields": dc_field_list(fields).split(","),
+                                                     "startAt": len(issues), "maxResults": size}))
+        page = data.get("issues", [])
+        issues.extend(page)
+        if limit and len(issues) >= limit:
+            return issues[:limit]
+        if is_cloud():
+            next_page_token = data.get("nextPageToken")
+            if not next_page_token:
+                return issues
+        elif not page or len(issues) >= data.get("total", 0):
+            return issues
 
 
 def fetch_stories():
@@ -142,26 +332,7 @@ def fetch_stories():
     jql = f"project = {JIRA_PROJECT} AND issuetype = Story ORDER BY key ASC"
     fields = (f"summary,status,assignee,parent,{STORY_POINTS_FIELD},{SPRINT_FIELD},customfield_10014,"
               f"customfield_10016,timeoriginalestimate")
-    issues = []
-    next_page_token = None
-
-    while True:
-        params = {
-            "jql": jql,
-            "fields": fields,
-            "maxResults": PAGE_SIZE,
-        }
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-
-        data = jira_get("search/jql", params=params)
-        issues.extend(data["issues"])
-
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
-
-    return issues
+    return search_all_issues(jql, fields)
 
 
 # Name of the group of stories that do not belong to an epic
@@ -976,26 +1147,13 @@ def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=DEFAULT_
     """
     fields = story_fields(start_date_field, extra_fields)
 
-    for jql in (
-        f"parent = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC",
-        f'"Epic Link" = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC',
-    ):
-        issues = []
-        next_page_token = None
+    queries = [f'"Epic Link" = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC']
+    # Only Jira Cloud has epics as parents; on Data Center a parent is the story of a sub-task
+    if is_cloud():
+        queries.insert(0, f"parent = {epic_key} AND {issue_type_clause(issue_types)} ORDER BY key ASC")
+    for jql in queries:
         try:
-            while True:
-                params = {
-                    "jql": jql,
-                    "fields": fields,
-                    "maxResults": PAGE_SIZE,
-                }
-                if next_page_token:
-                    params["nextPageToken"] = next_page_token
-                data = jira_get("search/jql", params=params)
-                issues.extend(data["issues"])
-                next_page_token = data.get("nextPageToken")
-                if not next_page_token:
-                    break
+            issues = search_all_issues(jql, fields)
         except requests.HTTPError as e:
             print(f"Warning: JQL query for epic {epic_key} failed ({e}), trying fallback", file=sys.stderr)
             continue
@@ -1015,22 +1173,7 @@ def fetch_stories_by_keys(story_keys, warn_missing=True, start_date_field=None, 
     keys_str = ", ".join(story_keys)
     jql = f"key in ({keys_str})"
     fields = story_fields(start_date_field, extra_fields)
-    issues = []
-    next_page_token = None
-
-    while True:
-        params = {
-            "jql": jql,
-            "fields": fields,
-            "maxResults": PAGE_SIZE,
-        }
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        issues.extend(data["issues"])
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
+    issues = search_all_issues(jql, fields)
 
     # Index by key
     by_key = {issue["key"]: issue for issue in issues}
@@ -1047,17 +1190,8 @@ def fetch_backlog_order(story_keys):
     """Return {story key: position in the Jira backlog} for the given stories, based on the Rank field."""
     jql = f"key in ({', '.join(story_keys)}) ORDER BY Rank ASC"
     positions = {}
-    next_page_token = None
-    while True:
-        params = {"jql": jql, "fields": "summary", "maxResults": PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        for issue in data["issues"]:
-            positions[issue["key"]] = len(positions)
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
+    for issue in search_all_issues(jql, "summary"):
+        positions[issue["key"]] = len(positions)
     return positions
 
 
@@ -1069,33 +1203,23 @@ def fetch_groups(epic_keys, group_types, group_links):
     if not epic_keys:
         return {}
     groups = {}
-    next_page_token = None
-    while True:
-        params = {"jql": f"key in ({', '.join(epic_keys)})", "fields": "issuetype,issuelinks,subtasks",
-                  "maxResults": PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        for issue in data["issues"]:
-            fields = issue["fields"]
-            issue_type = fields.get("issuetype") or {}
-            type_name = (issue_type.get("name") or "").lower()
-            # Jira gives epics hierarchy level 1, also when the type has another name, such as in another language
-            if type_name == "epic" or issue_type.get("hierarchyLevel") == 1:
+    for issue in search_all_issues(f"key in ({', '.join(epic_keys)})", "issuetype,issuelinks,subtasks"):
+        fields = issue["fields"]
+        issue_type = fields.get("issuetype") or {}
+        type_name = (issue_type.get("name") or "").lower()
+        # Jira gives epics hierarchy level 1, also when the type has another name, such as in another language
+        if type_name == "epic" or issue_type.get("hierarchyLevel") == 1:
+            continue
+        if group_types and type_name not in group_types:
+            continue
+        items = [task["key"] for task in fields.get("subtasks") or [] if task.get("key")]
+        for link in fields.get("issuelinks") or []:
+            if ((link.get("type") or {}).get("name") or "").lower() not in group_links:
                 continue
-            if group_types and type_name not in group_types:
-                continue
-            items = [task["key"] for task in fields.get("subtasks") or [] if task.get("key")]
-            for link in fields.get("issuelinks") or []:
-                if ((link.get("type") or {}).get("name") or "").lower() not in group_links:
-                    continue
-                other = link.get("outwardIssue") or link.get("inwardIssue")
-                if other and other.get("key") and other["key"] not in items:
-                    items.append(other["key"])
-            groups[issue["key"]] = items
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
+            other = link.get("outwardIssue") or link.get("inwardIssue")
+            if other and other.get("key") and other["key"] not in items:
+                items.append(other["key"])
+        groups[issue["key"]] = items
     return groups
 
 
@@ -1124,24 +1248,33 @@ def issue_type_noun(name, count):
 def fetch_finished_stories(start, end, issue_types=DEFAULT_ISSUE_TYPES, extra_fields=()):
     """Fetch the issues of the given issue types that moved to a done status from start up to end (not included).
 
-    extra_fields are more Jira fields to fetch, such as the processing time field.
+    extra_fields are more Jira fields to fetch, such as the processing time field. Data Center cannot
+    search on statusCategoryChangedDate, so there the issues are those done now whose status changed in
+    that time. Each is done on its resolution date, or else on its last status change.
     """
+    if is_cloud():
+        changed = f'statusCategoryChangedDate >= "{start}" AND statusCategoryChangedDate < "{end}"'
+    else:
+        changed = f'status CHANGED DURING ("{start}", "{end}")'
     jql = (f'project = {JIRA_PROJECT} AND {issue_type_clause(issue_types)} AND statusCategory = Done '
-           f'AND statusCategoryChangedDate >= "{start}" AND statusCategoryChangedDate < "{end}" ORDER BY key ASC')
+           f'AND {changed} ORDER BY key ASC')
     fields = ",".join([f"summary,assignee,issuetype,statuscategorychangedate,{STORY_POINTS_FIELD},customfield_10016,"
                        f"timeoriginalestimate", *extra_fields])
-    issues = []
-    next_page_token = None
-    while True:
-        params = {"jql": jql, "fields": fields, "maxResults": PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        issues.extend(data["issues"])
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
-    return issues
+    issues = search_all_issues(jql, fields)
+    if is_cloud():
+        return issues
+    undated = [issue for issue in issues if not issue["fields"].get("statuscategorychangedate")]
+    for key, changes in fetch_all_status_changes(undated).items():
+        if changes:
+            fields_of = next(issue["fields"] for issue in undated if issue["key"] == key)
+            fields_of["statuscategorychangedate"] = changes[-1][0].isoformat()
+    unknown = [issue["key"] for issue in issues if not issue["fields"].get("statuscategorychangedate")]
+    if unknown:
+        print(f"Warning: left out {len(unknown)} finished {'issue' if len(unknown) == 1 else 'issues'} without a resolution "
+              f"date or status history: {', '.join(unknown)}", file=sys.stderr)
+    # A story done earlier that only changed status in this time is not finished in it
+    return [issue for issue in issues if (done := issue["fields"].get("statuscategorychangedate"))
+            and str(start) <= done[:10] < str(end)]
 
 
 def fetch_sprint_stories(include_open, include_future, start_date_field=None, issue_types=DEFAULT_ISSUE_TYPES,
@@ -1155,22 +1288,7 @@ def fetch_sprint_stories(include_open, include_future, start_date_field=None, is
     sprint_clause = " OR ".join(f"sprint in {f}" for f in sprint_functions)
     jql = f"project = {JIRA_PROJECT} AND {issue_type_clause(issue_types)} AND ({sprint_clause}) ORDER BY key ASC"
     fields = story_fields(start_date_field, extra_fields)
-    issues = []
-    next_page_token = None
-
-    while True:
-        params = {
-            "jql": jql,
-            "fields": fields,
-            "maxResults": PAGE_SIZE,
-        }
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        issues.extend(data["issues"])
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
+    issues = search_all_issues(jql, fields)
 
     return issues
 
@@ -1208,6 +1326,10 @@ def status_changes_from_histories(histories):
 
 def fetch_status_changes(issue_key):
     """Return the status changes of a story as a list of (date, new status name), oldest first."""
+    if not is_cloud():
+        # Data Center has no changelog call, but gives the whole changelog of an issue with expand
+        data = jira_request("GET", f"issue/{issue_key}", params={"fields": "status", "expand": "changelog"})
+        return status_changes_from_histories(((data or {}).get("changelog") or {}).get("histories", []))
     histories = []
     start_at = 0
     while True:
@@ -1225,8 +1347,11 @@ def fetch_status_changes_bulk(issues):
 
     issues are Jira issue dicts with an "id" and a "key". The status changes are as in
     fetch_status_changes. This raises requests.RequestException when a call fails, and
-    ValueError when Jira answers in another form.
+    ValueError when Jira answers in another form. Data Center has no bulk changelog, so there the
+    changelogs come from a search with expand.
     """
+    if not is_cloud():
+        return fetch_status_changes_search([issue["key"] for issue in issues])
     key_by_id = {str(issue["id"]): issue["key"] for issue in issues}
     histories = {key: [] for key in key_by_id.values()}
     ids = list(key_by_id)
@@ -1245,6 +1370,25 @@ def fetch_status_changes_bulk(issues):
             if not data.get("nextPageToken"):
                 break
             body = dict(body, nextPageToken=data["nextPageToken"])
+    return {key: status_changes_from_histories(found) for key, found in histories.items()}
+
+
+def fetch_status_changes_search(keys):
+    """Return {issue key: status changes} for the given keys from Data Center searches with the changelog."""
+    histories = {key: [] for key in keys}
+    for first in range(0, len(keys), PAGE_SIZE):
+        part = keys[first:first + PAGE_SIZE]
+        start_at = 0
+        while True:
+            data = jira_post("search", {"jql": f"key in ({', '.join(part)})", "fields": ["status"],
+                                        "expand": ["changelog"], "startAt": start_at, "maxResults": PAGE_SIZE})
+            page = data.get("issues", [])
+            for issue in page:
+                if issue.get("key") in histories:
+                    histories[issue["key"]].extend((issue.get("changelog") or {}).get("histories", []))
+            start_at += len(page)
+            if not page or start_at >= data.get("total", 0):
+                break
     return {key: status_changes_from_histories(found) for key, found in histories.items()}
 
 
@@ -1508,32 +1652,23 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
                       + [badge["field"] for badge in badges])
     jql = f"key in ({', '.join(epic_keys)})"
     epics = {}
-    next_page_token = None
-    while True:
-        params = {"jql": jql, "fields": fields, "maxResults": PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        for issue in data["issues"]:
-            f = issue["fields"]
-            epics[issue["key"]] = {
-                "key": issue["key"],
-                "name": f.get("summary") or issue["key"],
-                "space": (f.get("project") or {}).get("name", ""),
-                "space_avatar": ((f.get("project") or {}).get("avatarUrls") or {}).get("24x24", ""),
-                "start": (f.get(start_date_field) or "")[:10] if start_date_field else "",
-                "due": (f.get("duedate") or "")[:10],
-                "badges": issue_badges(f, badges, field_names or {}),
-                "status": (f.get("status") or {}).get("name", ""),
-                "original_estimate": (f["timeoriginalestimate"] / 3600
-                                      if f.get("timeoriginalestimate") is not None else None),
-                "issue_type": (f.get("issuetype") or {}).get("name", ""),
-                "issue_type_icon_url": (f.get("issuetype") or {}).get("iconUrl", ""),
-                "components": issue_components(f),
-            }
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
+    for issue in search_all_issues(jql, fields):
+        f = issue["fields"]
+        epics[issue["key"]] = {
+            "key": issue["key"],
+            "name": f.get("summary") or issue["key"],
+            "space": (f.get("project") or {}).get("name", ""),
+            "space_avatar": ((f.get("project") or {}).get("avatarUrls") or {}).get("24x24", ""),
+            "start": (f.get(start_date_field) or "")[:10] if start_date_field else "",
+            "due": (f.get("duedate") or "")[:10],
+            "badges": issue_badges(f, badges, field_names or {}),
+            "status": (f.get("status") or {}).get("name", ""),
+            "original_estimate": (f["timeoriginalestimate"] / 3600
+                                  if f.get("timeoriginalestimate") is not None else None),
+            "issue_type": (f.get("issuetype") or {}).get("name", ""),
+            "issue_type_icon_url": (f.get("issuetype") or {}).get("iconUrl", ""),
+            "components": issue_components(f),
+        }
     return epics
 
 
@@ -1560,11 +1695,13 @@ def fetch_icon_images(urls):
     An icon that cannot be downloaded is left out, with a warning.
     """
     def download(url):
-        # An icon on the site address is fetched through the gateway too, when there is one
-        if url.startswith(JIRA_URL + "/"):
+        # An icon on the site address is fetched through the gateway too, when there is one. The login
+        # goes only to the Jira site itself, never to another server that an icon address names.
+        own = url.startswith(JIRA_URL + "/")
+        if own:
             url = jira_api_url() + url[len(JIRA_URL):]
         try:
-            resp = requests.get(url, auth=(JIRA_EMAIL, JIRA_API_TOKEN), timeout=30)
+            resp = requests.get(url, timeout=30, **(jira_auth() if own else {}))
             resp.raise_for_status()
         except requests.RequestException as e:
             print(f"Warning: could not download icon {url}: {e}", file=sys.stderr)
@@ -5751,12 +5888,12 @@ def discover_fields():
     """Fetch one story with all fields and print numeric fields to help find story points."""
     validate_config()
     jql = f"project = {JIRA_PROJECT} AND issuetype = Story ORDER BY key ASC"
-    data = jira_get("search/jql", params={"jql": jql, "fields": "*all", "maxResults": 1})
-    if not data["issues"]:
+    issues = search_all_issues(jql, "*all", limit=1)
+    if not issues:
         print("No stories found in project.", file=sys.stderr)
         sys.exit(1)
 
-    issue = data["issues"][0]
+    issue = issues[0]
     print(f"Fields for {issue['key']} — {issue['fields']['summary']}\n", file=sys.stderr)
     print(f"{'Field':<35} {'Value'}", file=sys.stderr)
     print(f"{'-'*35} {'-'*45}", file=sys.stderr)
@@ -5772,21 +5909,6 @@ STORY_POINTS_FIELD_NAMES = ("story points", "story point estimate")
 SPRINT_FIELD_TYPE = "com.pyxis.greenhopper.jira:gh-sprint"  # the schema type of the sprint field of Jira Software
 TEAM_LOOKBACK_DAYS = 90
 STATUS_CATEGORY_PROGRESS = {"new": 0, "done": 100}  # any other Jira status category is 50% done
-
-
-def search_all_issues(jql, fields):
-    """Return all issues that match the JQL query, with the given fields."""
-    issues = []
-    next_page_token = None
-    while True:
-        params = {"jql": jql, "fields": fields, "maxResults": PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_get("search/jql", params=params)
-        issues.extend(data["issues"])
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            return issues
 
 
 def fetch_recent_assignees(days=TEAM_LOOKBACK_DAYS):
@@ -5845,6 +5967,14 @@ def find_sprint_field(jira_fields):
     return None
 
 
+def find_epic_link_field(jira_fields):
+    """Return the (id, name) of the Epic Link field of Jira Software, or None if there is none."""
+    for field in jira_fields:
+        if (field.get("schema") or {}).get("custom") == EPIC_LINK_FIELD_TYPE:
+            return field["id"], field["name"]
+    return None
+
+
 def find_components_field(jira_fields):
     """Return the (id, name) of a custom Jira field whose name has "component" in it, or None if there is none."""
     for field in jira_fields:
@@ -5892,7 +6022,7 @@ def config_text(members, statuses, epics, story_points_field, sprint_field, run_
                   f"# JIRA_SPRINT_FIELD={field_id} in .env to use it."]
     else:
         lines += ["# No sprint field was found in Jira, so the Sprint column stays empty. When there is one,",
-                  "# find its ID in /rest/api/3/field of Jira and set JIRA_SPRINT_FIELD in .env."]
+                  "# find its ID in /rest/api/2/field of Jira and set JIRA_SPRINT_FIELD in .env."]
     if components_field:
         field_id, field_name = components_field
         lines += [f"# The Jira field {field_id} ({field_name}) may hold the components. To filter on it, set",
@@ -5957,6 +6087,7 @@ def generate_config(path):
         story_points_field = find_story_points_field(jira_fields.result())
         sprint_field = find_sprint_field(jira_fields.result())
         components_field = find_components_field(jira_fields.result())
+        epic_link = find_epic_link_field(jira_fields.result())
         components = components.result()
     text = config_text(members, statuses, epics, story_points_field, sprint_field, date.today().isoformat(),
                        components, components_field)
@@ -5978,6 +6109,12 @@ def generate_config(path):
     if components_field:
         print(f"Set JIRA_COMPONENTS_FIELD={components_field[0]} in .env if {components_field[1]} holds the "
               f"components to filter on.", file=sys.stderr)
+    # Jira Cloud always uses customfield_10014, but each Data Center site has its own Epic Link field
+    if not is_cloud():
+        if epic_link:
+            print(f"Set JIRA_EPIC_LINK_FIELD={epic_link[0]} in .env for the epics of the stories.", file=sys.stderr)
+        else:
+            print("Warning: Jira has no Epic Link field, so no story belongs to an epic", file=sys.stderr)
 
 
 def run_gantt(config_path, history_dir=None, since=None):

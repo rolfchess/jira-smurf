@@ -7,6 +7,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 ### Added
 
 - The Gantt title links to the project via **powered by jira-smurf**.
+- Jira Data Center and Server work too, with a personal access token or a username and password. [Jira Data Center](documentation/getting-started.md#jira-data-center)
 - Filter stories across epics, groups, sprints and earlier plans with `components`. Set `JIRA_COMPONENTS_FIELD` to use a custom Jira field. [Components](documentation/configuration.md#components)
 - `--generate-config` suggests available Jira components.
 - Non-epic entries in `[epics]` group their subtasks. Use `group_links` to add linked issues and `group_types` to limit eligible types.
