@@ -21,7 +21,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Changed
 
-- The date filter is the **Filtered** zoom button, with a list of saved date ranges.
+- The date filter is the **Filtered** zoom button, with a list of saved date ranges. The PDF and its file name show the date range.
 - The zoom buttons form one control. **Today** sits left of them, and **Export PDF** right of the search box.
 - The Gantt page shares chart typography and control styles, with a wrapping toolbar. [Page styles](documentation/page-styles.md)
 - Budget charts render at 540 × 220 px and the trend chart stays 900 px wide. Axis labels match the Gantt header.

@@ -3542,6 +3542,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 
   /* The title line has the link to the project at the right, so the header does not grow */
   .page-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }}
+  #print-range {{ margin: -4px 0 12px; }}
   .powered-by {{ text-decoration: none; white-space: nowrap; }}
   .powered-by:hover {{ text-decoration: underline; }}
 
@@ -3797,6 +3798,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 </head>
 <body>
 <h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by note" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
+<p id="print-range" hidden></p>
 <div id="toolbar">
   <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
   <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
@@ -4618,6 +4620,11 @@ function rangeText(range) {{
   if (range.from && range.to) return rangeDay(parseDay(range.from)) + " – " + rangeDay(parseDay(range.to));
   return range.from ? "From " + rangeDay(parseDay(range.from)) : "Until " + rangeDay(parseDay(range.to));
 }}
+// The range as words, such as "1 Dec 2026 to 31 Dec 2026", "from 1 Jan 2027" or "until 31 Jan 2027"
+function periodText(from, to) {{
+  if (from && to) return rangeDay(parseDay(from)) + " to " + rangeDay(parseDay(to));
+  return from ? "from " + rangeDay(parseDay(from)) : "until " + rangeDay(parseDay(to));
+}}
 function isChosenRange(range) {{
   return isDateFiltering() && range.from === rangeFrom && range.to === rangeTo;
 }}
@@ -5433,8 +5440,13 @@ function preparePrint() {{
   var scroll = gantt.getScrollState();
   printState = {{ height: container.style.height, title: document.title, x: scroll.x, y: scroll.y }};
   var level = gantt.ext.zoom.getLevels()[gantt.ext.zoom.getCurrentLevel()];
-  // The print dialog proposes the title as the file name
-  if (level) document.title = printState.title + " (" + level.name + " view)";
+  // The print dialog proposes the title as the file name, with the zoom button that is chosen and its date range
+  if (isDateFiltering()) document.title = printState.title + " (Filtered " + periodText(rangeFrom, rangeTo) + ")";
+  else if (level) document.title = printState.title + " (" + level.name + " view)";
+  // The PDF has no zoom buttons, so a line under the title names the date range that is shown
+  var rangeLine = document.getElementById("print-range");
+  rangeLine.textContent = isDateFiltering() ? "Filtered for the period " + periodText(rangeFrom, rangeTo) : "";
+  rangeLine.hidden = !isDateFiltering();
   var root = document.documentElement;
   root.classList.add("printing");
   gantt.config.autosize = "xy";
@@ -5454,6 +5466,7 @@ function restoreAfterPrint() {{
   var state = printState;
   printState = null;
   printPageStyle.textContent = "";
+  document.getElementById("print-range").hidden = true;
   document.documentElement.style.zoom = "";
   document.documentElement.classList.remove("printing");
   document.body.style.width = "";

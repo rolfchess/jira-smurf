@@ -96,7 +96,9 @@ cannot be downloaded.
   sections below the chart, such as the budget charts. Filters, selected team members and open or
   closed epics are kept. The browser opens its print dialog: pick **Save as PDF** as the printer and
   save. The proposed file name has the view in it, such as `Gantt Chart — 2026-12-07 (week view)`.
-  The toolbar is left out, and colors are kept. Printing the page in another way, such as with
+  The toolbar is left out, and colors are kept. While a date range is shown with **Filtered**, a
+  line under the title names it, such as "Filtered for the period 1 Dec 2026 to 31 Dec 2026", and the
+  proposed file name ends in the range, such as `(Filtered 1 Dec 2026 to 31 Dec 2026)`. Printing the page in another way, such as with
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
 
