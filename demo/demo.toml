@@ -8,6 +8,7 @@ implementation_status = "Implementation"
 use_backlog_order = true
 dependency_links = ["Blocks"]
 auto_assign = true
+workload_until = "6 months"  # the workload section counts the available hours for six months
 holidays = ["2026-12-25", "2026-12-26", "2027-01-01"]
 
 [team."Alice Baker"]
@@ -59,6 +60,9 @@ label = "Paid"
 color = "#d9a520"
 stripe = true
 values = ["Yes"]
+
+[visuals]
+show_capacity_table = true  # the workload section has a table of the available hours
 
 # The demo team works without sprints, so the Sprint column is left out, and the Original estimate is shown
 [columns]
