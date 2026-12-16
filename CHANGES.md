@@ -27,6 +27,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
   in those dates; check **Show done stories** to include the done ones. The timeline shows only
   those dates, in every scale, and the filter combines with the team member filter. It shows with
   `show_date_filter = true` in `[visuals]`, and is off by default.
+- `workload_until` sets the last day of the available hours in the workload section, as a date such
+  as `"2027-06-30"` or a period such as `"6 months"`. The hours then count past the end of the plan,
+  and the label names the date.
+- `show_capacity_table = true` in `[visuals]` adds a table of the available hours per day, week or
+  month to the workload section, in the scale of the chart, with a total row.
 
 ### Changed
 
@@ -47,6 +52,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
   outline as those stories.
 - The **Budget per epic** charts end with the week before the current one. The hours of a week are
   imported after it ends, so the current week showed Spent as a flat line.
+
+### Fixed
+
+- `python3 demo/demo.py` stopped with a `KeyError` on `components`, because the sample epics of the
+  demo have no components. The demo runs again.
 
 ## Week of 2026-12-07
 

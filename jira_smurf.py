@@ -47,7 +47,7 @@ TOP_LEVEL_SETTINGS = ("start_date", "workdays", "holidays", "auto_assign", "defa
                       "estimate_source", "work_starts_at", "progress_from_time_spent",
                       "implementation_status", "include_open_sprints", "include_future_sprints", "use_backlog_order",
                       "group_by_space", "show_age", "issue_types", "dependency_links", "budget_statuses", "exclude",
-                      "components")
+                      "components", "workload_until")
 
 
 def issue_type_clause(issue_types):
@@ -313,6 +313,8 @@ class GanttConfig:
     group_links: list = ()
     # An issue with a value in this field is external work: its value is weekdays (Monday to Friday), without a team member
     processing_time_field: str = ""
+    # The workload section counts the available hours up to this day: a date, or (number, unit) from the day of the chart
+    workload_until: object = None
 
 
 def is_excluded(key, exclude):
@@ -381,6 +383,51 @@ def parse_periods(name, values, path):
             sys.exit(1)
         periods.append((first, last))
     return periods
+
+
+WORKLOAD_UNTIL_UNITS = {"day": "days", "days": "days", "week": "weeks", "weeks": "weeks",
+                        "month": "months", "months": "months", "year": "years", "years": "years"}
+
+
+def parse_workload_until(value, path):
+    """Return the workload_until setting as None, a date, or (number, unit) with unit days, weeks, months or years.
+
+    The setting is a TOML date, a "YYYY-MM-DD" string, or a period such as "6 months", "12 weeks" or "1 year".
+    """
+    if value is None:
+        return None
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        with contextlib.suppress(ValueError):
+            return date.fromisoformat(value.strip())
+        match = re.fullmatch(r"(\d+)\s*([a-z]+)", value.strip().lower())
+        if match and int(match.group(1)) > 0 and match.group(2) in WORKLOAD_UNTIL_UNITS:
+            return int(match.group(1)), WORKLOAD_UNTIL_UNITS[match.group(2)]
+    print(f"Error: 'workload_until' in {path} must be a date such as \"2027-06-30\" or a period such as "
+          f"\"6 months\", \"12 weeks\" or \"1 year\", got {value!r}", file=sys.stderr)
+    sys.exit(1)
+
+
+def add_months(d, months):
+    """Return date d plus a number of months, on the last day of the month when that month is shorter."""
+    month = d.month - 1 + months
+    year, month = d.year + month // 12, month % 12 + 1
+    next_month = date(year + month // 12, month % 12 + 1, 1)
+    return date(year, month, min(d.day, (next_month - timedelta(days=1)).day))
+
+
+def workload_until_date(setting, today):
+    """Return the last day of the workload_until setting, counted from today for a period, or None without one.
+
+    A period ends the day before the same date one period later, so "1 week" from a Wednesday ends on Tuesday.
+    """
+    if setting is None or isinstance(setting, date):
+        return setting
+    number, unit = setting
+    if unit in ("days", "weeks"):
+        return today + timedelta(days=number * (7 if unit == "weeks" else 1) - 1)
+    return add_months(today, number * (12 if unit == "years" else 1)) - timedelta(days=1)
 
 
 def misplaced_settings(raw):
@@ -626,6 +673,7 @@ def load_gantt_config(path="gantt.toml"):
               f"got {processing_time_field!r}", file=sys.stderr)
         sys.exit(1)
 
+    workload_until = parse_workload_until(raw.get("workload_until"), path)
     badges = parse_badges(raw.get("badges", []), path)
     visuals = parse_visuals(raw.get("visuals", {}), path)
     columns = parse_columns(raw.get("columns", {}), path)
@@ -661,7 +709,8 @@ def load_gantt_config(path="gantt.toml"):
                        workdays=workdays,
                        group_types=tuple(name.strip().lower() for name in group_types),
                        group_links=[name.strip().lower() for name in group_links],
-                       processing_time_field=processing_time_field.strip())
+                       processing_time_field=processing_time_field.strip(),
+                       workload_until=workload_until)
 
 
 DEFAULT_BADGE_COLOR = "#d9a520"  # amber, so a badge does not look like the orange "over the estimate" badge
@@ -730,7 +779,8 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "critical_path_color": "#1a1a1a",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
-                   "show_workload": True, "show_date_filter": False, "show_group_end_marker": False,
+                   "show_workload": True, "show_capacity_table": False, "show_date_filter": False,
+                   "show_group_end_marker": False,
                    "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
                    "workload_available_color": "#e15759"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
@@ -739,8 +789,8 @@ HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
-    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, show_date_filter,
-    show_group_end_marker, workload_work_color, workload_off_color, workload_available_color}.
+    enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, show_capacity_table,
+    show_date_filter, show_group_end_marker, workload_work_color, workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
@@ -753,7 +803,7 @@ def parse_visuals(visuals_raw, path):
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget", "show_workload", "show_date_filter",
+                 "show_trend", "show_budget", "show_workload", "show_capacity_table", "show_date_filter",
                  "show_group_end_marker"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
@@ -2669,22 +2719,24 @@ def days_off_marks(team, holidays, bar_from=DEFAULT_VISUALS["days_off_bar_from"]
     return members
 
 
-def workload_days(scheduled, team, workdays, now):
+def workload_days(scheduled, team, workdays, now, until=None):
     """Return the hours of each team member per day, for the workload rows of the chart.
 
     The result is {name: {"YYYY-MM-DD": [normal, work, off]}}, in the order of [team], with the hours
     rounded to 2 decimals. normal is the member's hours on that weekday while in the team,
     off is normal on a day off or holiday, and work is the planned remaining work of their open stories,
-    so AUTO-assigned stories count too. The range runs from now to the last day of the last open story
-    of the plan. workdays is not used: as in the planner, the member's hours decide the days they work. A day before now on the first day does not count, and days without normal hours
-    are left out, as is a member without any. Without open work of the team, the result is {}.
+    so AUTO-assigned stories count too. The range runs from now to the date until, or without it to the
+    last day of the last open story of the plan. workdays is not used: as in the planner, the member's
+    hours decide the days they work. A day before now on the first day does not count, and days without
+    normal hours are left out, as is a member without any. Without until and without open work of the
+    team, the result is {}.
     """
     open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
-    if not any(s["assignee"] in team for s in open_stories):
+    if until is None and not any(s["assignee"] in team for s in open_stories):
         return {}
     first = now.date()
     # Up to the end of the plan, also of work outside [team], as team members are free while it runs
-    last = max(last_day(s["end"]) for s in open_stories)
+    last = until if until is not None else max(last_day(s["end"]) for s in open_stories)
     one_day = timedelta(days=1)
 
     def overlap(day, start, end):
@@ -2723,21 +2775,21 @@ def workload_days(scheduled, team, workdays, now):
 WORKLOAD_MIN_GAP = timedelta(minutes=15)  # the shortest available time that the workload bars show
 
 
-def workload_segments(scheduled, team, now):
+def workload_segments(scheduled, team, now, until=None):
     """Return the workload of each team member as pieces of a bar along the timeline.
 
     The result is {name: [[start, end, kind, hours]]}, in the order of [team], with start and end as
     YYYY-MM-DD [HH:MM] and kind "work", "off" or "available". A piece of time off also has the number of
     working days of the member in it, as [start, end, "off", hours, days]. Like the planner, a member's hours of a day
     are spread over the whole day, so a story that ends at noon has work up to noon and the rest of
-    the day is available. The range is that of workload_days. Days off, holidays and days without
-    hours, such as weekends, are time off; days outside the team have no piece. Without open work of
-    the team, the result is {}.
+    the day is available. The range runs from now to the end of the plan or to the date until, whichever
+    is later. Days off, holidays and days without hours, such as weekends, are time off; days outside the
+    team have no piece. Without until and without open work of the team, the result is {}.
     """
     open_stories = [s for s in scheduled if s.get("progress", 0) < 1]
-    if not any(s["assignee"] in team for s in open_stories):
+    if until is None and not any(s["assignee"] in team for s in open_stories):
         return {}
-    last = max(last_day(s["end"]) for s in open_stories)
+    last = max([last_day(s["end"]) for s in open_stories] + ([until] if until is not None else []))
     one_day = timedelta(days=1)
 
     result = {}
@@ -2795,30 +2847,43 @@ def workload_segments(scheduled, team, now):
     return result
 
 
-def workload_html(workload, team):
+def workload_html(workload, team, until=None, capacity_table=False):
     """Return the HTML of the "Workload per developer" section, or "" without workload.
 
     workload is the workload_days result. The section is closed at first. Each member has a row with a
-    color mark, the name and the free hours from now to the end of the plan; the script of the chart
-    draws the bars of the rows on its timeline.
+    color mark, the name and the free hours in the range of workload, which ends on the date until when it
+    is set; the script of the chart draws the bars of the rows on its timeline. With capacity_table, a
+    table under the bars has a row per member and a total row, which the script fills with available hours.
     """
     if not workload:
         return ""
     names = list(team)
     rows = []
+    capacity_rows = []
+    until_text = f" until {until.day} {until:%b %Y}" if until is not None else ""
     for n, (name, days) in enumerate(workload.items()):
         index = names.index(name) if name in names else n
         color = MEMBER_COLORS[index % len(MEMBER_COLORS)]
         free = sum(max(0, normal - work - off) for normal, work, off in days.values())
         rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
                     f'<span class="workload-dot" style="background:{color}"></span>'
-                    f'<span>{html.escape(name)}</span><span class="workload-free-label">{free:.0f} h available</span></div>')
+                    f'<span>{html.escape(name)}</span>'
+                    f'<span class="workload-free-label">{free:.0f} h available{until_text}</span></div>')
+        capacity_rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
+                             f'<span class="workload-dot" style="background:{color}"></span>'
+                             f'<span>{html.escape(name)}</span></div>')
+    capacity = ""
+    if capacity_table:
+        capacity = (f'<div id="capacity-body"><div id="capacity-names">'
+                    f'<div class="workload-name capacity-header">Available hours</div>{"".join(capacity_rows)}'
+                    f'<div class="workload-name capacity-total">Total</div></div>'
+                    f'<div id="capacity-timeline"><div id="capacity-canvas"></div></div></div>')
     legend = ''.join(f'<span class="workload-swatch workload-{kind}"></span>{label}'
                      for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
     return (f'<details id="workload"><summary><h3>Workload per developer</h3>'
             f'<span class="workload-legend">{legend}</span></summary>'
             f'<div id="workload-body"><div id="workload-names">{"".join(rows)}</div>'
-            f'<div id="workload-timeline"><div id="workload-canvas"></div></div></div></details>')
+            f'<div id="workload-timeline"><div id="workload-canvas"></div></div></div>{capacity}</details>')
 
 
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
@@ -2826,7 +2891,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
                      columns=None, budget=(), budget_statuses=("in development",), workload=None,
-                     workload_segments=None):
+                     workload_segments=None, workload_until=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -2852,6 +2917,8 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     workload is the workload_days result. With it, a "Workload per developer" section under the chart,
     closed at first, shows a row per member with their available hours. workload_segments, the
     workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
+    workload_until is the last day of workload, which the available hours of each row mention. With
+    show_capacity_table in visuals, a table under the rows has the available hours per column of the timeline.
     """
     # Assign colors to epics
     epics_seen = []
@@ -3191,7 +3258,14 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     # The workload section under the chart: a row per team member, on the timeline of the chart
     workload = workload or {}
     workload_json = json.dumps(workload_segments or {}, separators=(",", ":"))
-    workload_section = workload_html(workload, team or {})
+    capacity_table = (visuals or DEFAULT_VISUALS).get("show_capacity_table", False)
+    workload_section = workload_html(workload, team or {}, workload_until, capacity_table)
+    # {member: {"YYYY-MM-DD": available hours}}, for the capacity table
+    capacity = {name: {day: round(max(0, normal - work - off), 2) for day, (normal, work, off) in days.items()}
+                for name, days in workload.items()} if capacity_table else {}
+    capacity_json = json.dumps(capacity, separators=(",", ":"))
+    workload_end = json.dumps((workload_until + timedelta(days=1)).isoformat()
+                              if workload and workload_until is not None else None)
 
     # The chart reads every bar date with a time, also those of plans from before bars had times
     for task in tasks:
@@ -3498,13 +3572,13 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #workload summary::before, #budget summary::before, #trend summary::before {{ content: "\\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }}
   #workload[open] summary::before, #budget[open] summary::before, #trend[open] summary::before {{ content: "\\25BE"; }}
   #workload[open] summary, #budget[open] summary, #trend[open] summary {{ border-radius: 6px 6px 0 0; }}
-  #workload-body {{ display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
-  #workload-names {{ flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }}
+  #workload-body, #capacity-body {{ display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
+  #workload-names, #capacity-names {{ flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }}
   .workload-name {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
     border-bottom: var(--dhx-gantt-task-row-border); box-sizing: border-box; }}
   .workload-name[hidden] {{ display: none; }}
-  #workload-timeline {{ flex: none; overflow: hidden; position: relative; }}
-  #workload-canvas {{ position: relative; }}
+  #workload-timeline, #capacity-timeline {{ flex: none; overflow: hidden; position: relative; }}
+  #workload-canvas, #capacity-canvas {{ position: relative; }}
   .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 3; }}
   .workload-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }}
   .workload-free-label {{ color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }}
@@ -3522,6 +3596,12 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .workload-off {{ background: {off_color}; }}
   .workload-free {{ background: {available_color}; }}
   .workload-piece, .workload-off, .workload-swatch {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+  /* The capacity table under the workload bars has the rows of the workload, with a cell per column of the timeline */
+  .capacity-cell {{ position: absolute; height: 32px; line-height: 32px; box-sizing: border-box; text-align: center;
+    overflow: hidden; white-space: nowrap;
+    border-right: var(--dhx-gantt-task-row-border); border-bottom: var(--dhx-gantt-task-row-border); }}
+  .capacity-header {{ color: var(--dhx-gantt-scale-color); background: #f8f8f8; }}  /* the background of the section title */
+  .capacity-total {{ font-weight: var(--dhx-gantt-heading-font-weight); }}
   .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
     transform: rotate(45deg); z-index: 2; }}
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
@@ -4055,6 +4135,8 @@ gantt.config.show_progress = true;
 var holidayDays = new Set({holidays_json});
 var daysOff = {days_off_json};
 var WORKLOAD = {workload_json};  // {{member: [[start, end, kind, hours, days]]}}, the pieces of the workload bars
+var CAPACITY = {capacity_json};  // {{member: {{"YYYY-MM-DD": available hours}}}}, for the capacity table
+var WORKLOAD_END = {workload_end} ? parseMoment({workload_end}) : null;  // the day after workload_until, or null
 var DAYS_OFF_BAR_FROM = {header_visuals["days_off_bar_from"]};  // the working days off that make a bar in the date header
 var HOLIDAY_ICON = {holiday_icon_json};  // the mark of a holiday in the date header, or "none"
 var offByDay = {{}};  // {{"YYYY-MM-DD": [{{member, run}}]}} for the days off of short absences
@@ -4279,6 +4361,8 @@ function makeLabelRoom(onlyGrow) {{
   // A timeline narrower than the chart gets wider columns, so keep LABEL_ROOM pixels of the chart width free
   if (totalMs * pixelsPerMs < area && area > LABEL_ROOM) totalMs = barsMs * area / (area - LABEL_ROOM);
   var end = new Date(start.getTime() + totalMs);
+  // The workload section runs to the day after workload_until, which can be after the last bar
+  if (WORKLOAD_END && end < WORKLOAD_END) end = WORKLOAD_END;
   if (onlyGrow && end <= gantt.config.end_date) return false;
   if (Math.abs(end - gantt.config.end_date) < 3600 * 1000) return false;
   gantt.config.end_date = end;
@@ -4947,16 +5031,72 @@ function drawWorkload() {{
   today.className = "workload-today";
   today.style.left = gantt.posFromDate(nowMoment) + "px";
   canvas.appendChild(today);
+  drawCapacity();
   scrollWorkload();
 }}
+// The capacity table: a cell per column of the lowest scale of the chart, with the available hours of a
+// member in that column, and a total row for the shown members. Columns without hours, as before now, are empty.
+var CAPACITY_LABELS = {{ day: "%d %M", week: "W%W", month: "%M %Y" }};
+function drawCapacity() {{
+  var canvas = document.getElementById("capacity-canvas");
+  if (!canvas) return;
+  var names = document.getElementById("capacity-names");
+  var view = document.getElementById("capacity-timeline");
+  names.style.width = gantt.$grid.offsetWidth + "px";
+  view.style.width = gantt.$task.offsetWidth + "px";
+  canvas.innerHTML = "";
+  canvas.style.width = gantt.getScale().full_width + "px";
+  var scale = gantt.getScale();
+  var dayKey = gantt.date.date_to_str("%Y-%m-%d");
+  // Narrow day columns, as in the Week view, get the short dates of the date header of the chart
+  var short = scale.unit === "day" && gantt.config.min_column_width < 80;
+  var label = gantt.date.date_to_str(short ? "%j %D" : CAPACITY_LABELS[scale.unit] || "%d %M");
+  var members = [];
+  names.querySelectorAll(".workload-name[data-member]").forEach(function(name) {{
+    var member = name.getAttribute("data-member");
+    name.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
+    if (!name.hidden) members.push(member);
+  }});
+  var rowHeight = 32;  // as the rows of the workload
+  function cell(left, width, row, text, css) {{
+    var div = document.createElement("div");
+    div.className = "capacity-cell" + (css ? " " + css : "");
+    div.style.left = left + "px";
+    div.style.width = width + "px";
+    div.style.top = row * rowHeight + "px";
+    div.textContent = text;
+    canvas.appendChild(div);
+  }}
+  scale.trace_x.forEach(function(start, i) {{
+    var end = scale.trace_x[i + 1] || gantt.date.add(start, scale.step, scale.unit);
+    var left = gantt.posFromDate(start), width = gantt.posFromDate(end) - left;
+    cell(left, width, 0, label(start), "capacity-header");
+    var total = null;
+    members.forEach(function(member, row) {{
+      var days = CAPACITY[member] || {{}};
+      var hours = null;
+      for (var day = new Date(start); day < end; day = gantt.date.add(day, 1, "day")) {{
+        var value = days[dayKey(day)];
+        if (value !== undefined) hours = (hours || 0) + value;
+      }}
+      cell(left, width, row + 1, hours === null ? "" : String(Math.round(hours)));
+      if (hours !== null) total = (total || 0) + hours;
+    }});
+    cell(left, width, members.length + 1, total === null ? "" : String(Math.round(total)), "capacity-total");
+  }});
+  canvas.style.height = (members.length + 2) * rowHeight + "px";
+}}
 function scrollWorkload() {{
-  var canvas = document.getElementById("workload-canvas");
-  if (canvas) canvas.style.transform = "translateX(" + -gantt.getScrollState().x + "px)";
+  var x = -gantt.getScrollState().x;
+  ["workload-canvas", "capacity-canvas"].forEach(function(id) {{
+    var canvas = document.getElementById(id);
+    if (canvas) canvas.style.transform = "translateX(" + x + "px)";
+  }});
 }}
 gantt.attachEvent("onGanttScroll", scrollWorkload);
-// Swiping left or right over the workload bars scrolls the timeline of the chart, and so the bars
-(function() {{
-  var view = document.getElementById("workload-timeline");
+// Swiping left or right over the workload bars or the capacity table scrolls them with the timeline of the chart
+["workload-timeline", "capacity-timeline"].forEach(function(id) {{
+  var view = document.getElementById(id);
   if (!view) return;
   view.addEventListener("wheel", function(event) {{
     var dx = event.deltaX || (event.shiftKey ? event.deltaY : 0);
@@ -4973,7 +5113,7 @@ gantt.attachEvent("onGanttScroll", scrollWorkload);
     touchX = x;
   }}, {{ passive: true }});
   view.addEventListener("touchend", function() {{ touchX = null; }});
-}})();
+}});
 window.addEventListener("resize", drawWorkload);
 gantt.attachEvent("onDataRender", drawWorkload);
 // Make the chart as tall as its shown rows, but no taller than the window.
@@ -5804,7 +5944,7 @@ def run_gantt(config_path, history_dir=None, since=None):
     roadmap_epics = []
     for key in empty_epics:
         info = epics_info.get(key)
-        if info and not has_component({COMPONENTS_FIELD: info["components"]}, config.components):
+        if info and not has_component({COMPONENTS_FIELD: info.get("components", ())}, config.components):
             continue
         if not info or not (info["start"] or info["due"]):
             print(f"Warning: epic {key} has no stories and no start or due date, skipping", file=sys.stderr)
@@ -5846,6 +5986,10 @@ def run_gantt(config_path, history_dir=None, since=None):
         print(f"Downloading {len(set(icon_urls))} issue type icons...", file=sys.stderr)
         icon_images = fetch_icon_images(icon_urls)
 
+    workload_until = workload_until_date(config.workload_until, now.date())
+    if workload_until is not None and workload_until < now.date():
+        print(f"Warning: workload_until {workload_until} is in the past, so the workload section is left out",
+              file=sys.stderr)
     write_gantt_html(scheduled, config.statuses, config.dependencies, config.holidays, config.status_colors,
                      compare_date, snapshots, removed, icon_images, epic_icon_url, epics_info, roadmap_epics,
                      epic_order,
@@ -5853,10 +5997,11 @@ def run_gantt(config_path, history_dir=None, since=None):
                      keep_story_order=config.use_backlog_order, team=config.team, workdays=config.workdays,
                      now=now, show_age=config.show_age, columns=config.columns, budget=budget,
                      budget_statuses=config.budget_statuses,
-                     workload=(workload_days(scheduled, config.team, config.workdays, now)
+                     workload=(workload_days(scheduled, config.team, config.workdays, now, workload_until)
                                if config.visuals["show_workload"] else None),
-                     workload_segments=(workload_segments(scheduled, config.team, now)
-                                        if config.visuals["show_workload"] else None))
+                     workload_segments=(workload_segments(scheduled, config.team, now, workload_until)
+                                        if config.visuals["show_workload"] else None),
+                     workload_until=workload_until)
 
 
 def run_velocity(config_path, weeks):

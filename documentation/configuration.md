@@ -69,6 +69,14 @@ The table below and `gantt.example.toml` show the other options.
 | `exclude`                  | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`               |
 | `components`               | Jira components whose stories are planned; defaults to `[]`, which plans every component |
 | `holidays`                 | Dates on which the whole team is unavailable                                             |
+| `workload_until`           | Last day of the available hours in the workload section, such as `"6 months"`            |
+
+`workload_until` sets the last day of the available hours in the
+[workload section](gantt-chart.md#workload-per-developer), so those hours do not depend on how far the
+plan runs. It is a date such as `"2027-06-30"`, or a period from the day the chart is made: a number of
+`days`, `weeks`, `months` or `years`, such as `"6 months"` or `"12 weeks"`. A period ends the day before
+the same date one period later, so `"1 year"` from 16 December 2026 ends on 15 December 2027. Without
+the setting, the available hours run to the end of the plan.
 
 `workdays` lists the working days of a normal week, with the keys `mon` to `sun`. A `start_date`
 that is not a workday moves to the next workday. Stories under “Unassigned” and stories of assignees
@@ -185,6 +193,7 @@ moved_rounding = 1
 show_trend = true
 show_budget = true
 show_workload = true
+show_capacity_table = false
 show_date_filter = false
 show_group_end_marker = false
 workload_work_color = "#59a14f"
@@ -213,6 +222,8 @@ rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
 [workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+`show_capacity_table = true` adds a table of the available hours per day, week or month to that
+section. It is `false` by default, so the section has no table.
 `show_date_filter = true` adds the [From and to date filter](gantt-chart.md) to the toolbar of the
 chart: `false` by default, so the toolbar has no date filter. `show_group_end_marker = true` draws a
 dark diamond at the end of the bar of each [group](#groups-and-external-work), on the day its last

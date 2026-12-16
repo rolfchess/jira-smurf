@@ -121,10 +121,21 @@ the days off, holidays and days the member does not work are grey in the section
 stops for them. In the other scales, the chart does not show those days, so the bar runs on without
 a break. Only time off of `days_off_bar_from` working days or more, 5 by default, stays grey there,
 as it is long enough to be a bar in the date header too. The bar starts at the Today line and ends
-with the last open story of the plan. Hover over a part to see its kind, dates and hours, such as
-`Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's available hours
-from now to the end of the plan. The name buttons above the chart also select the rows of the
-section, and Export PDF prints the section while it is open. The plan never gives a member more work
+with the last open story of the plan, or on the `workload_until` date when that is later. Hover over a
+part to see its kind, dates and hours, such as `Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next
+to each name are the member's available hours from now to the end of the plan. With
+[`workload_until`](configuration.md#plan-settings), such as `"6 months"` or `"2027-06-30"`, they count
+to that date instead, also past the end of the plan, and the label names it: `788 h available until
+12 May 2027`. The name buttons above the chart also select the rows of the section, and Export PDF
+prints the section while it is open.
+
+With `show_capacity_table = true` in `[visuals]`, a table under the bars shows the available hours of
+each member per column of the timeline: per day in the Day and Week views, per week in the Month
+view, and per month in the Quarter view. A total row adds up the members that are shown. The table
+scrolls with the chart, and each number belongs to its own day, week or month, so zooming and
+scrolling do not change it. Columns before now are empty, the current column counts from now, and the
+table ends on the `workload_until` date, or at the end of the plan without it. With `workload_until`
+after the end of the plan, the timeline of the chart runs to that date, so the table can show it. The plan never gives a member more work
 than their hours, so too much work shows as later end dates in the chart, not in this section. Leave
 out the section with `show_workload = false` in `[visuals]`, and choose other colors with
 `workload_work_color`, `workload_off_color` and `workload_available_color`.
