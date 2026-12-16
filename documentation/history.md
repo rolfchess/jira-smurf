@@ -59,8 +59,9 @@ While a plan is compared:
 - a final gray group lists the stories that were open in that plan and are no longer in the current
   plan, with their dates and status in that plan.
 
-The summary below the chart attributes changes in the plan end to new stories, changed estimates,
-removed work, and late stories.
+The **Changes since the plan of** section below the chart attributes changes in the plan end to new
+stories, changed estimates, removed work, and late stories. Like the other sections below the chart,
+it opens and closes when you click its title.
 
 With at least two snapshots, the **Planned end date per run** section under the chart plots each
 epic's planned end at every run. The section is closed at first: click its title to open or close

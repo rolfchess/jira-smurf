@@ -31,7 +31,7 @@ and the counts on the team member buttons follow the dates, and the dates combin
 member filter. Click another zoom button to show all dates again at that scale.
 
 The browser remembers the scale, **Show done stories**, the date ranges and the one shown, **Critical path**,
-the plan to compare with and the selected team members, and sets them again when you open the chart
+the plan to compare with, the selected team members, and which sections below the chart are open, and sets them again when you open the chart
 next time. It saves them in its local storage, separately for each Jira project, so they also work
 for a chart opened as a file. A `?compare=` in the address goes before the saved plan, and a saved
 plan or team member that is no longer in the chart is ignored. The search text is not saved.

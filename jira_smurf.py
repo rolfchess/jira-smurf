@@ -3752,11 +3752,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
   .baseline-bar {{ position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
     background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }}
-  #changes-summary[hidden] {{ display: none; }}
-  #changes-summary {{ margin-top: 20px; padding: 10px 16px; background: var(--panel-background); border-radius: 6px; }}
-  #changes-summary h3 {{ margin: 4px 0 8px; }}
-  #changes-summary ul {{ margin: 6px 0; }}
-  #changes-summary details {{ margin: 2px 0 6px; }}
+  #changes-body p {{ margin: 0 0 6px; }}
+  #changes-body ul {{ margin: 6px 0 0; }}
+  #changes-body details {{ margin: 2px 0 6px; }}
 
   /* The workload section: the bars of each team member, and the capacity table */
   .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: var(--today-color); z-index: 3; }}
@@ -3922,7 +3920,8 @@ function refreshChart() {{
 </script>
 <div id="gantt-frame"><div id="gantt_here"></div></div>
 {workload_section}
-<div id="changes-summary" hidden></div>
+<details id="changes-summary" class="section" open hidden><summary><h3 id="changes-title"></h3></summary>
+<div id="changes-body" class="section-body padded"></div></details>
 {below_chart}
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
 <script>
@@ -4085,11 +4084,14 @@ function compareGroups() {{
     if (task.is_space) span(task, children(task), isTaskShownByFilters);
   }});
 }}
-// The box under the chart that explains how the plan changed since the compared plan
+// The section under the chart that explains how the plan changed since the compared plan. It keeps
+// whether it is open or closed when another plan is compared.
 function showChangesSummary(plan, s) {{
   var box = document.getElementById("changes-summary");
+  var body = document.getElementById("changes-body");
   box.hidden = !plan;
-  if (!plan) {{ box.innerHTML = ""; return; }}
+  if (!plan) {{ body.innerHTML = ""; return; }}
+  document.getElementById("changes-title").textContent = "Changes since the plan of " + planDay(plan.date);
   var parse = parseMoment;
   function escape(text) {{
     return String(text).replace(/[&<>"']/g, function(c) {{
@@ -4126,7 +4128,7 @@ function showChangesSummary(plan, s) {{
       lastDay(lastDayOf(s.end)) + "</b> (" + (moved ? signed(moved, " working days") : "no change") +
       ").</p>";
   }}
-  box.innerHTML = "<h3>Changes since the plan of " + plan.date + "</h3>" + endLine +
+  body.innerHTML = endLine +
     "<p>Remaining work went from " + formatHours(baseRemaining) + " to " + formatHours(s.remaining) + ".</p><ul>" +
     row("new {{noun}}", s.newStories, s.newHours) +
     row("{{noun}} with a larger estimate", s.grew, s.grewHours) +
@@ -4594,7 +4596,11 @@ function saveSettings() {{
     ranges: dateRanges,
     critical: document.getElementById("show-critical").checked,
     members: Object.keys(selectedMembers),
+    sections: {{}},
   }};
+  document.querySelectorAll("details.section[id]").forEach(function(section) {{
+    settings.sections[section.id] = section.open;
+  }});
   if (!compareWrap.hidden) settings.compare = comparePlan ? comparePlan.date : "";
   try {{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }} catch (e) {{}}
 }}
@@ -4627,7 +4633,15 @@ function restoreSettings() {{
   (Array.isArray(savedSettings.members) ? savedSettings.members : []).forEach(function(name) {{
     if (typeof name === "string") selectedMembers[name] = true;
   }});
+  var sections = savedSettings.sections && typeof savedSettings.sections === "object" ? savedSettings.sections : {{}};
+  document.querySelectorAll("details.section[id]").forEach(function(section) {{
+    if (typeof sections[section.id] === "boolean") section.open = sections[section.id];
+  }});
 }}
+// The toggle event of a section does not bubble, so it is caught on the way down
+document.addEventListener("toggle", function(e) {{
+  if (e.target.matches && e.target.matches("details.section[id]")) saveSettings();
+}}, true);
 function chooseZoom(level) {{
   chosenZoom = level;
   // Another zoom button ends the date range
