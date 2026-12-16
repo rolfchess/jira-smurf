@@ -3502,6 +3502,18 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 
   /* The chart */
   #gantt_here {{ width: 100%; height: calc(100vh - 150px); }}
+  /* The chart reaches the border of its frame, as the sections below it do. dhtmlx keeps a strip at the right and
+     at the bottom for its scrollbars; the frame cuts those off, with the border of dhtmlx, and has its own border. */
+  #gantt-frame {{ --cut: calc(var(--gantt-scroll-size, 0px) + 1px); overflow: hidden;
+    border-right: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }}
+  #gantt-frame #gantt_here {{ width: calc(100% + var(--cut)); margin-bottom: calc(-1 * var(--cut)); }}
+  /* The scrollbars show over the right and bottom edge of the chart */
+  #gantt_here .scrollVer_cell {{ position: relative; z-index: 5; transform: translateX(calc(-1 * var(--gantt-scroll-size, 0px))); }}
+  #gantt_here .scrollHor_cell {{ position: relative; z-index: 5; transform: translateY(calc(-1 * var(--gantt-scroll-size, 0px))); }}
+  #gantt_here .gantt_task_vscroll, #gantt_here .gantt_ver_scroll, #gantt_here .gantt_hor_scroll {{ background: transparent; }}
+  /* On paper the chart has no scrollbars, so nothing is cut off */
+  .printing #gantt-frame {{ overflow: visible; border: none; }}
+  .printing #gantt-frame #gantt_here {{ margin: 0; }}
   .gantt_task_line.task-done {{ opacity: 0.45; filter: grayscale(60%); }}
   .gantt_task_line.task-done .gantt_task_content {{ text-decoration: line-through; }}
   .gantt_row.task-done-row {{ color: var(--done-color); }}
@@ -3762,7 +3774,7 @@ function refreshChart() {{
     }});
 }}
 </script>
-<div id="gantt_here"></div>
+<div id="gantt-frame"><div id="gantt_here"></div></div>
 {workload_section}
 <div id="changes-summary" hidden></div>
 {below_chart}
@@ -5179,6 +5191,8 @@ function exportPdf() {{
   window.print();
 }}
 gantt.init("gantt_here");
+// The frame of the chart cuts off the strips that dhtmlx keeps for its scrollbars, which are this wide
+document.documentElement.style.setProperty("--gantt-scroll-size", (gantt.config.scroll_size || 0) + "px");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
 // The mouse ruler: a vertical line under the mouse over the timeline, and at the same date over the
