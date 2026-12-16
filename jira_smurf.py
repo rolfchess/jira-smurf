@@ -118,6 +118,17 @@ def jira_get(path, params=None):
     return resp.json()
 
 
+def network_error_message(error):
+    """Return a one-line message for a request to Jira that got no answer, naming the server."""
+    request = getattr(error, "request", None)
+    url = getattr(request, "url", None) or JIRA_URL
+    host = urllib.parse.urlsplit(url).hostname or url
+    # A timeout while connecting is both a Timeout and a ConnectionError
+    if isinstance(error, requests.Timeout):
+        return f"{host} did not answer in time. Check your network or VPN and try again."
+    return f"Cannot reach {host}. Check your network or VPN and try again."
+
+
 def jira_post(path, body):
     """Make an authenticated POST request with a JSON body to the Jira REST API."""
     url = f"{jira_api_url()}/rest/api/3/{path}"
@@ -315,6 +326,8 @@ class GanttConfig:
     processing_time_field: str = ""
     # The workload section counts the available hours up to this day: a date, or (number, unit) from the day of the chart
     workload_until: object = None
+    # end_marker in [epics] or [stories] sets the mark at the end of a bar: {epic or story key: marker type}
+    end_markers: dict = None
 
 
 def is_excluded(key, exclude):
@@ -594,6 +607,18 @@ def load_gantt_config(path="gantt.toml"):
     stories_raw = raw.get("stories", {})
     story_keys = list(stories_raw.keys())
 
+    # An entry of [epics] or [stories] can set the mark at the end of its bar
+    end_markers = {}
+    for section, entries in (("epics", epics_raw), ("stories", stories_raw)):
+        for key, val in entries.items():
+            if not isinstance(val, dict) or "end_marker" not in val:
+                continue
+            if val["end_marker"] not in MARKER_TYPES:
+                print(f"Error: 'end_marker' of [{section}.{key}] must be {MARKER_HELP}, got {val['end_marker']!r}",
+                      file=sys.stderr)
+                sys.exit(1)
+            end_markers[key] = val["end_marker"]
+
     # Parse optional depends_on from story sub-tables
     dependencies = {}
     for key, val in stories_raw.items():
@@ -710,7 +735,8 @@ def load_gantt_config(path="gantt.toml"):
                        group_types=tuple(name.strip().lower() for name in group_types),
                        group_links=[name.strip().lower() for name in group_links],
                        processing_time_field=processing_time_field.strip(),
-                       workload_until=workload_until)
+                       workload_until=workload_until,
+                       end_markers=end_markers)
 
 
 DEFAULT_BADGE_COLOR = "#d9a520"  # amber, so a badge does not look like the orange "over the estimate" badge
@@ -780,31 +806,39 @@ DEFAULT_VISUALS = {"past_due_blink": True, "past_due_color": "#d62728",
                    "days_off_bar_from": 5, "holiday_icon": "flag", "enable_vacation_banners": True,
                    "moved_rounding": 1, "show_trend": True, "show_budget": True,
                    "show_workload": True, "show_capacity_table": False, "show_date_filter": False,
-                   "show_group_end_marker": False,
+                   "group_end_marker": "none", "due_marker": "red_diamond",
                    "workload_work_color": "#59a14f", "workload_off_color": "#f0f0f0",
                    "workload_available_color": "#e15759"}
 HOLIDAY_ICONS = ("flag", "star", "calendar", "dot", "text", "none")
+# These are the marks for the end of a bar and for a due date. A line goes across the row like a finish line.
+MARKER_COLORS = ("black", "red", "green", "yellow", "blue")
+MARKER_SHAPES = ("diamond", "flag", "star", "dot", "triangle", "line")
+MARKER_TYPES = tuple(f"{color}_{shape}" for shape in MARKER_SHAPES for color in MARKER_COLORS) + ("none",)
+MARKER_HELP = (f"a color and a shape such as \"red_diamond\" or \"blue_flag\" (colors: {', '.join(MARKER_COLORS)}; "
+               f"shapes: {', '.join(MARKER_SHAPES)}), or \"none\"")
+# These settings of an earlier version are no longer used, but a configuration may still have them
+RETIRED_VISUALS = ("show_group_end_marker",)
 
 
 def parse_visuals(visuals_raw, path):
     """Return the [visuals] of the configuration as {past_due_blink, past_due_color, behind_baseline_blink,
     behind_baseline_color, search_color, critical_path_color, days_off_bar_from, holiday_icon,
     enable_vacation_banners, moved_rounding, show_trend, show_budget, show_workload, show_capacity_table,
-    show_date_filter, show_group_end_marker, workload_work_color, workload_off_color, workload_available_color}.
+    show_date_filter, group_end_marker, due_marker, workload_work_color, workload_off_color, workload_available_color}.
 
     Each setting is optional and has the value of DEFAULT_VISUALS when it is left out.
     """
     if not isinstance(visuals_raw, dict):
         print(f"Error: [visuals] in {path} must be a table", file=sys.stderr)
         sys.exit(1)
+    visuals_raw = {name: value for name, value in visuals_raw.items() if name not in RETIRED_VISUALS}
     unknown = set(visuals_raw) - set(DEFAULT_VISUALS)
     if unknown:
         print(f"Error: [visuals] in {path} has unknown settings: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
     visuals = dict(DEFAULT_VISUALS, **visuals_raw)
     for name in ("past_due_blink", "behind_baseline_blink", "enable_vacation_banners",
-                 "show_trend", "show_budget", "show_workload", "show_capacity_table", "show_date_filter",
-                 "show_group_end_marker"):
+                 "show_trend", "show_budget", "show_workload", "show_capacity_table", "show_date_filter"):
         if not isinstance(visuals[name], bool):
             print(f"Error: '{name}' in [visuals] must be true or false, got {visuals[name]!r}", file=sys.stderr)
             sys.exit(1)
@@ -823,6 +857,10 @@ def parse_visuals(visuals_raw, path):
         print(f"Error: 'holiday_icon' in [visuals] must be one of {', '.join(map(repr, HOLIDAY_ICONS))}, "
               f"got {visuals['holiday_icon']!r}", file=sys.stderr)
         sys.exit(1)
+    for name in ("group_end_marker", "due_marker"):
+        if visuals[name] not in MARKER_TYPES:
+            print(f"Error: '{name}' in [visuals] must be {MARKER_HELP}, got {visuals[name]!r}", file=sys.stderr)
+            sys.exit(1)
     rounding = visuals["moved_rounding"]
     if isinstance(rounding, bool) or not isinstance(rounding, (int, float)) or rounding <= 0:
         print(f"Error: 'moved_rounding' in [visuals] must be a number of working days above 0, such as 1 or 0.1, "
@@ -2366,8 +2404,9 @@ def budget_html(series, active_statuses):
     are shown while "Show done stories" is off (data-active="1"). Returns "" when no series has weeks.
     Each week has an invisible full-height rectangle with a title, which shows the three values on hover.
     """
-    width, height = 300, 170
-    left, right, top, bottom = 38, 8, 8, 24
+    # One unit of the chart is one pixel on the page, so its text has the size of the page's text
+    width, height = 540, 220
+    left, right, top, bottom = 48, 12, 12, 28
 
     def hours(value):
         return "\u2013" if value is None else f"{value:.0f} h"
@@ -2389,15 +2428,15 @@ def budget_html(series, active_statuses):
         def y_of(value):
             return top + plot_height * (1 - value / y_max)
 
-        parts = [f'<svg class="budget-svg" viewBox="0 0 {width} {height}" role="img" '
+        parts = [f'<svg class="budget-svg chart-svg" viewBox="0 0 {width} {height}" role="img" '
                  f'aria-label="Budget of {html.escape(item["name"])}">']
         for tick in range(5):
             value = y_max * tick // 4
             parts.append(f'<line class="grid" x1="{left}" y1="{y_of(value):.1f}" x2="{width - right}" '
                          f'y2="{y_of(value):.1f}"/>')
-            parts.append(f'<text class="axis" x="{left - 4}" y="{y_of(value) + 3:.1f}" '
+            parts.append(f'<text class="axis" x="{left - 6}" y="{y_of(value) + 5:.1f}" '
                          f'text-anchor="end">{value:.0f}</text>')
-        label_every = -(-len(weeks) // 8)
+        label_every = -(-len(weeks) // 12)
         for index, week in enumerate(weeks):
             if index % label_every == 0:
                 parts.append(f'<text class="axis" x="{x_of(index):.1f}" y="{height - 8}" '
@@ -2429,17 +2468,17 @@ def budget_html(series, active_statuses):
                    f'EAC {hours(item["eac"][-1])}')
         cards.append(f'<div class="budget-card" data-active="{active}">'
                      f'<div class="budget-title">{html.escape(item["name"])} '
-                     f'<span class="budget-key">{html.escape(item["key"])}</span></div>'
-                     f'<div class="budget-summary">{summary}</div>{"".join(parts)}</div>')
+                     f'<span class="budget-key note">{html.escape(item["key"])}</span></div>'
+                     f'<div class="budget-summary note">{summary}</div>{"".join(parts)}</div>')
     if not cards:
         return ""
-    legend = ('<span class="budget-legend">'
-              '<span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span>'
-              '<span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span>'
-              '<span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></span>')
+    legend = ('<span class="legend budget-legend">'
+              '<span class="legend-item"><span class="swatch baseline"></span>Baseline</span>'
+              '<span class="legend-item"><span class="swatch spent circle"></span>Spent</span>'
+              '<span class="legend-item"><span class="swatch eac square"></span>EAC</span></span>')
     # A section that opens and closes, as the workload section; open at first
-    return (f'<details id="budget" open><summary><h3>Budget per epic</h3>{legend}</summary>'
-            f'<div class="budget-grid">{"".join(cards)}</div></details>')
+    return (f'<details id="budget" class="section" open><summary><h3>Budget per epic</h3>{legend}</summary>'
+            f'<div class="budget-grid section-body padded">{"".join(cards)}</div></details>')
 
 
 def below_chart_html(trend, budget, visuals):
@@ -2489,7 +2528,7 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
     def y(d):
         return top + plot_h - (d - y_min).days / y_span * plot_h
 
-    parts = [f'<svg id="trend-svg" viewBox="0 0 {width} {height}" role="img" '
+    parts = [f'<svg id="trend-svg" class="chart-svg" viewBox="0 0 {width} {height}" role="img" '
              f'aria-label="Planned end date of each epic at each run">']
 
     # Horizontal grid lines and y labels at the first day of each month
@@ -2532,7 +2571,7 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
     parts.append('</svg>')
 
     legend = "".join(
-        f'<span class="trend-legend-item" data-epic="{html.escape(epic)}">'
+        f'<span class="legend-item trend-legend-item" data-epic="{html.escape(epic)}">'
         f'<span class="swatch" style="background:{color}"></span>{html.escape(epic)}</span>'
         for epic, color in list(epic_color_map.items()) + [("Whole plan", "#333")]
         if epic in series or epic == "Whole plan"
@@ -2562,16 +2601,16 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         current_space = space
         rows.append(table_row(name, points))
     rows.append(table_row("Whole plan", whole_plan, "whole-plan-row"))
-    table = ("<table><tr><th>Epic</th>"
+    table = ("<table class=\"table\"><tr><th>Epic</th>"
              f"<th>Planned end {compare_run}</th>"
              "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table>")
 
     # The section opens and closes as one, with the chart and the table in it. It is closed at first.
-    return f"""<details id="trend"><summary><h3>Planned end date per run</h3></summary>
-<div class="trend-body">
-<p class="trend-help">Each line is an epic. A flat line means its planned end did not move.
+    return f"""<details id="trend" class="section"><summary><h3>Planned end date per run</h3></summary>
+<div class="section-body padded">
+<p class="trend-help note">Each line is an epic. A flat line means its planned end did not move.
 A rising line means it moved later. The gray diagonal shows where the planned end equals the run date.</p>
-<div id="trend-legend">{legend}</div>
+<div id="trend-legend" class="legend">{legend}</div>
 {"".join(parts)}
 {table}
 </div></details>"""
@@ -2865,25 +2904,145 @@ def workload_html(workload, team, until=None, capacity_table=False):
         index = names.index(name) if name in names else n
         color = MEMBER_COLORS[index % len(MEMBER_COLORS)]
         free = sum(max(0, normal - work - off) for normal, work, off in days.values())
-        rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
+        rows.append(f'<div class="row-label" data-member="{html.escape(name)}">'
                     f'<span class="workload-dot" style="background:{color}"></span>'
                     f'<span>{html.escape(name)}</span>'
-                    f'<span class="workload-free-label">{free:.0f} h available{until_text}</span></div>')
-        capacity_rows.append(f'<div class="workload-name" data-member="{html.escape(name)}">'
+                    f'<span class="note">{free:.0f} h available{until_text}</span></div>')
+        capacity_rows.append(f'<div class="row-label" data-member="{html.escape(name)}">'
                              f'<span class="workload-dot" style="background:{color}"></span>'
                              f'<span>{html.escape(name)}</span></div>')
     capacity = ""
     if capacity_table:
-        capacity = (f'<div id="capacity-body"><div id="capacity-names">'
-                    f'<div class="workload-name capacity-header">Available hours</div>{"".join(capacity_rows)}'
-                    f'<div class="workload-name capacity-total">Total</div></div>'
-                    f'<div id="capacity-timeline"><div id="capacity-canvas"></div></div></div>')
-    legend = ''.join(f'<span class="workload-swatch workload-{kind}"></span>{label}'
+        capacity = (f'<div id="capacity-body" class="section-rows"><div id="capacity-names" class="row-labels">'
+                    f'<div class="row-label capacity-header">Available hours</div>{"".join(capacity_rows)}'
+                    f'<div class="row-label capacity-total">Total</div></div>'
+                    f'<div id="capacity-timeline" class="row-timeline">'
+                    f'<div id="capacity-canvas" class="row-canvas"></div></div></div>')
+    legend = ''.join(f'<span class="legend-item"><span class="workload-swatch workload-{kind}"></span>{label}</span>'
                      for kind, label in (("work", "work"), ("off", "time off"), ("free", "available")))
-    return (f'<details id="workload"><summary><h3>Workload per developer</h3>'
-            f'<span class="workload-legend">{legend}</span></summary>'
-            f'<div id="workload-body"><div id="workload-names">{"".join(rows)}</div>'
-            f'<div id="workload-timeline"><div id="workload-canvas"></div></div></div>{capacity}</details>')
+    return (f'<details id="workload" class="section"><summary><h3>Workload per developer</h3>'
+            f'<span class="legend">{legend}</span></summary>'
+            f'<div id="workload-body" class="section-body section-rows">'
+            f'<div id="workload-names" class="row-labels">{"".join(rows)}</div>'
+            f'<div id="workload-timeline" class="row-timeline"><div id="workload-canvas" class="row-canvas"></div></div>'
+            f'</div>{capacity}</details>')
+
+
+# This is the shared part of the style sheet of the Gantt chart and the HTML export. documentation/page-styles.md
+# describes its variables and classes.
+PAGE_CSS = """  /* The pages have the look of the Gantt chart: the font, sizes and colors come from the variables of the chart's
+     style sheet, or from the same values on a page without the chart. A new part of a page uses the variables and
+     classes below, not sizes or colors of its own.
+
+     Variables: --text-size, --small-size (notes, legends), --heading-size, --badge-size (badges);
+       --regular-weight, --bold-weight; --text-color, --muted-color (grey text), --done-color (done rows);
+       --border-color, --row-border (the line under a row), --panel-background (title bars),
+       --hover-background, --accent (active buttons and focus), --today-color, --radius.
+     Classes:
+       .button, .button.active, .button.small (in the grid header), .button.pill (the name buttons),
+       .link-button: buttons. .input: a text, date or select field.
+       .badge with .badge-blue, .badge-grey, .badge-green or .badge-orange: a small label on a row.
+       .note: a grey line of small text, such as a help text or the hours next to a name.
+       .section, a <details> with <summary><h3>: a part under the chart that opens and closes;
+         .section-body is its content, .padded adds space around it.
+       .section-rows with .row-labels, .row-label, .row-timeline and .row-canvas: rows on the timeline
+         of the chart, with their names in a column as wide as the grid.
+       .legend with .legend-item: the legend in the title of a section or above a chart.
+       .chart-svg: an SVG chart, drawn at its own size; its .axis text looks like the date header of the chart.
+       .table: a table with the header and the row lines of the grid of the chart. */
+  :root {
+    --text-size: var(--dhx-gantt-font-size, 14px);
+    --small-size: var(--dhx-gantt-caption-font-size, 12px);
+    --heading-size: var(--dhx-gantt-heading-font-size, 16px);
+    --badge-size: 10px;
+    --regular-weight: var(--dhx-gantt-regular-font-weight, 400);
+    --bold-weight: var(--dhx-gantt-heading-font-weight, 600);
+    --text-color: var(--dhx-gantt-container-color, #23272A);
+    --muted-color: var(--dhx-gantt-base-colors-text-light, #555D63);
+    --done-color: #999;
+    --border-color: var(--dhx-gantt-base-colors-border, #DFE0E1);
+    --row-border: var(--dhx-gantt-task-row-border, 1px solid #DFE0E1);
+    --panel-background: #f8f8f8;
+    --hover-background: #e8e8e8;
+    --accent: #4e79a7;
+    --today-color: #e33;
+    --radius: var(--dhx-gantt-border-radius, 4px);
+  }
+  body { font-family: var(--dhx-gantt-font-family, Inter, Helvetica, Arial, sans-serif); font-size: var(--text-size); color: var(--text-color); margin: 20px; }
+  h2, h3 { font-weight: var(--bold-weight); }
+  h3 { font-size: var(--heading-size); }
+  button, input, select { font-family: inherit; color: inherit; }
+  .note { font-size: var(--small-size); font-weight: var(--regular-weight); color: var(--muted-color); }
+
+  /* Buttons and fields */
+  .button { padding: 5px 14px; border: 1px solid var(--border-color); border-radius: var(--radius);
+    background: #fff; cursor: pointer; font-size: var(--text-size); white-space: nowrap; }
+  .button:hover { background: var(--hover-background); }
+  .button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .button:disabled { cursor: wait; color: var(--done-color); background: var(--panel-background); }
+  .button.small { padding: 1px 8px; margin-right: 4px; font-size: var(--small-size); }
+  .button.pill { padding: 3px 10px; border-radius: 12px; font-size: var(--small-size); }
+  .link-button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: var(--small-size);
+    text-decoration: underline; }
+  .input { padding: 4px 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: #fff;
+    font-size: var(--text-size); }
+  .input:focus { outline: none; border-color: var(--accent); }
+
+  /* Badges: a small label after the title of a row, in a light and a dark shade of one color */
+  .badge { display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid; border-radius: 7px;
+    font-size: var(--badge-size); font-weight: var(--bold-weight); line-height: 12px; vertical-align: 1px; cursor: help; }
+  .badge-blue { border-color: #c9d7e8; background: #eaf0f7; color: #3d6491; }
+  .badge-grey { border-color: #d6d6d6; background: #f2f2f2; color: #555; }
+  .badge-green { border-color: #b9dcc4; background: #ebf6ee; color: #2f6b42; }
+  .badge-orange { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  .auto-badge, .field-badge { letter-spacing: 0.3px; text-transform: uppercase; }
+  /* A [[badges]] badge on an epic row has the color of its setting */
+  .field-badge { margin: 0 4px 0 0; border-color: color-mix(in srgb, var(--badge-color) 55%, #fff);
+    background: color-mix(in srgb, var(--badge-color) 15%, #fff); color: color-mix(in srgb, var(--badge-color) 65%, #000); }
+  /* Story points in the Points column: a badge as tall as a line, with the number in the middle */
+  .points-badge { min-width: 14px; margin: 0; padding: 0 6px; border-radius: 8px; line-height: 16px;
+    text-align: center; vertical-align: middle; cursor: default; }
+
+  /* Sections under the chart, such as the workload, the budget and the trend, open and close */
+  .section { margin-top: 12px; border: 1px solid var(--border-color); border-radius: 6px; background: #fff; overflow: hidden; }
+  .section[hidden] { display: none; }
+  .section > summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: var(--panel-background); border-radius: 6px; }
+  .section[open] > summary { border-radius: 6px 6px 0 0; }
+  .section > summary h3 { display: inline; margin: 0; }
+  .section > summary::-webkit-details-marker { display: none; }
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  .section > summary::before { content: "\\25B8"; width: 14px; color: var(--muted-color); }
+  .section[open] > summary::before { content: "\\25BE"; }
+  .section-body { border-top: 1px solid var(--border-color); }
+  .section-body.padded { padding: 10px 12px; }
+  .legend { margin-left: 10px; font-size: var(--small-size); }
+  .section:not([open]) > summary .legend { display: none; }  /* a legend in the title shows only while the section is open */
+  .legend-item { display: inline-flex; align-items: center; margin-right: 16px; }
+  /* Rows on the timeline of the chart: the names column is as wide as the grid, the timeline as the chart's */
+  .section-rows { display: flex; }
+  /* The line under the last row falls on the border of the section, which hides it, so the two do not make a double line */
+  .section-rows:last-child { margin-bottom: -1px; }
+  .row-labels { flex: none; box-sizing: border-box; border-right: 1px solid var(--border-color); }
+  .row-label { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: var(--row-border); box-sizing: border-box; }
+  .row-label[hidden] { display: none; }
+  .row-label .note { margin-left: 6px; }
+  .row-timeline { flex: 1 1 auto; min-width: 0; overflow: hidden; position: relative; }  /* up to the border of the section */
+  .row-canvas { position: relative; }
+
+  /* Tables have the header and the row lines of the grid of the chart */
+  .table { border-collapse: collapse; background: #fff; }
+  .table th, .table td { height: 32px; padding: 0 10px; border-bottom: var(--row-border); text-align: left; }
+  .table tr:first-child th { color: var(--muted-color); font-weight: var(--regular-weight); }
+  .table a { color: var(--accent); text-decoration: none; }
+  .table a:hover { text-decoration: underline; }
+
+  /* Printing keeps the colors of the bars and rows */
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { background: #fff; }
+  }"""
 
 
 def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=(), status_colors=None,
@@ -2891,7 +3050,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                      epics_info=None, roadmap_epics=(), epic_order=(), visuals=None, group_by_space=False,
                      keep_story_order=False, team=None, workdays=DEFAULT_WORKDAYS, now=None, show_age=True,
                      columns=None, budget=(), budget_statuses=("in development",), workload=None,
-                     workload_segments=None, workload_until=None):
+                     workload_segments=None, workload_until=None, end_markers=None):
     """Write a self-contained HTML file with a DHTMLX Gantt chart.
 
     With snapshots from before today, the page can compare the plan with any of them: its list picks
@@ -2919,7 +3078,11 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     workload_segments result, gives the bar of each row: work, time off and available time on the timeline.
     workload_until is the last day of workload, which the available hours of each row mention. With
     show_capacity_table in visuals, a table under the rows has the available hours per column of the timeline.
+    end_markers is {epic or story key: marker type}, the mark at the end of its bar. A group without one
+    gets group_end_marker of visuals.
     """
+    end_markers = end_markers or {}
+    group_end_marker = (visuals or DEFAULT_VISUALS)["group_end_marker"]
     # Assign colors to epics
     epics_seen = []
     for s in scheduled_stories:
@@ -2979,7 +3142,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     def badge_fields(epic_key):
         badges = epics_info.get(epic_key, {}).get("badges", [])
         pills = "".join(
-            f"<span class='field-badge' style='--badge-color: {b['color']}' "
+            f"<span class='badge field-badge' style='--badge-color: {b['color']}' "
             f"title='{html.escape(b['title'])}'>{html.escape(b['text'])}</span>"
             for b in badges)
         stripes = tuple(dict.fromkeys(b["color"] for b in badges if b["stripe"]))
@@ -3043,6 +3206,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 "progress": 0,
                 "roadmap": True,
                 "is_epic": True,
+                "end_marker": end_markers.get(row["key"], "none"),
                 "due_date": row["due"],
                 **({"parent": epic_parents[task_id]} if task_id in epic_parents else {}),
                 **badge_fields(row["key"]),
@@ -3077,8 +3241,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
         epic_points = sum(s.get("points") or 0 for s in epic_stories)
         epic_hours_estimate = sum(s.get("hours_estimate") or 0 for s in epic_stories)
         epic_info = epics_info.get(epic_name_to_key.get(epic_name, ""), {})
-        # A group shows the icon of its Jira issue type, and with show_group_end_marker it also shows a diamond at its end
+        # A group is an entry of [epics] that is not an epic, such as a spike; its row has the icon of its issue type
         is_group = bool(epic_info.get("group"))
+        epic_key = epic_name_to_key.get(epic_name, "")
 
         tasks.append({
             "id": task_id,
@@ -3100,8 +3265,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                     else ISSUE_TYPE_ICONS["epic"],
             "unestimated": epic_unestimated,
             "icon_url": (epic_info.get("issue_type_icon_url") or epic_icon_url) if is_group else epic_icon_url,
-            # The diamond at the end of the bar of a group marks the day its work is done
-            "group_end": is_group and (visuals or DEFAULT_VISUALS)["show_group_end_marker"],
+            "is_group": is_group,
+            # A group without its own end_marker gets group_end_marker, on the day all its work is done
+            "end_marker": end_markers.get(epic_key, group_end_marker if is_group else "none"),
             "story_key": epic_name_to_key.get(epic_name, ""),
             "due_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("due", ""),
             "jira_start_date": epics_info.get(epic_name_to_key.get(epic_name, ""), {}).get("start", ""),
@@ -3170,6 +3336,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
             "color": epic_color_map[s["epic"]],
             "parent": epic_task_ids[s["epic"]],
             "story_key": s["key"],
+            "end_marker": end_markers.get(s["key"], "none"),
             "due_date": s.get("due", ""),
             "jira_start_date": s.get("start_date", ""),
             "created": s.get("created", ""),
@@ -3280,6 +3447,7 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
                 if header_visuals["enable_vacation_banners"] else [])
     days_off_json = json.dumps(days_off, separators=(",", ":"))
     holiday_icon_json = json.dumps(header_visuals["holiday_icon"])
+    due_marker_json = json.dumps(header_visuals["due_marker"])
     moved_rounding_json = json.dumps(header_visuals["moved_rounding"])
     # The titles are HTML in the header of the table
     columns = columns or DEFAULT_COLUMNS
@@ -3351,118 +3519,88 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
 <title>Gantt Chart — {date.today()}</title>
 <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.css">
 <style>
-  /* The page has the font, sizes and colors of the chart, from the variables of its style sheet */
-  :root {{ --small-font-size: calc(var(--dhx-gantt-font-size) - 2px); }}
-  body {{ font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
-    color: var(--dhx-gantt-container-color); margin: 20px; }}
-  h2, h3 {{ font-weight: var(--dhx-gantt-heading-font-weight); }}
-  /* The link to the project is on the title line, at the right, so the header does not grow */
-  .page-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }}
-  .powered-by {{ font-size: var(--small-font-size); font-weight: var(--dhx-gantt-regular-font-weight);
-    color: var(--dhx-gantt-scale-color); text-decoration: none; white-space: nowrap; }}
-  .powered-by:hover {{ text-decoration: underline; }}
-  h3 {{ font-size: var(--dhx-gantt-heading-font-size); }}
-  button, input, select {{ font-family: inherit; }}
-  /* Keep bar colours and row backgrounds when printing / saving as PDF */
-  @media print {{
-    * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-    html, body {{ background: #fff; }}
-  }}
+{PAGE_CSS}
   /* While printing, and while the page size for printing is measured: the controls do nothing on
      paper. The name buttons stay, to show which members are selected. */
   .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler, .printing #workload-ruler,
   .printing .tree-buttons {{ display: none !important; }}
+
+  /* The title line has the link to the project at the right, so the header does not grow */
+  .page-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }}
+  .powered-by {{ text-decoration: none; white-space: nowrap; }}
+  .powered-by:hover {{ text-decoration: underline; }}
+
+  /* The toolbar goes on to a second line when the window is too narrow for it */
+  #toolbar {{ margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }}
+  #toolbar label, #date-filter {{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }}
+  #toolbar label {{ cursor: pointer; }}
+  #toolbar .zoom-buttons {{ display: flex; gap: 4px; }}
+  #date-filter[hidden], #compare-plan-wrap[hidden] {{ display: none; }}
+  #date-filter.active .input, #compare-plan.comparing {{ border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }}
+  #today-button {{ margin-left: auto; }}
+  #search-wrap {{ position: relative; margin-left: auto; }}  /* at the right, also on a second line */
+  #search-input {{ min-width: 280px; }}
+  /* While the search box has text, it and the rows it found have a frame in the search color */
+  #search-input.searching {{ border-color: {search}; box-shadow: 0 0 0 1px {search}; }}
+  /* Under the search box, so a longer count does not move the box */
+  #search-count {{ position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; }}
+  /* A failed refresh: one line under the refresh button, cut off with … ; its tooltip has the whole message */
+  #refresh-error {{ display: flex; align-items: center; gap: 6px; margin: -6px 0 10px; font-size: var(--small-size); color: #c33; }}
+  #refresh-error[hidden] {{ display: none; }}
+  #refresh-error-text {{ min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  #refresh-error-close {{ flex: none; padding: 0 4px; border: none; background: none; color: #c33;
+    font-size: var(--heading-size); line-height: 1; cursor: pointer; }}
+  #refresh-error-close:hover {{ color: #900; }}
+  /* Covers the page while a refresh from Jira runs; the page reloads when it is done */
+  #refresh-overlay {{ position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; background: rgba(255, 255, 255, 0.7); cursor: wait; }}
+  #refresh-overlay[hidden] {{ display: none; }}
+  #refresh-overlay .spinner {{ width: 44px; height: 44px; border: 4px solid #d5dfeb; border-top-color: var(--accent);
+    border-radius: 50%; animation: refresh-spin 0.8s linear infinite; }}
+  @keyframes refresh-spin {{ to {{ transform: rotate(360deg); }} }}
+  #member-filter {{ margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }}
+  #member-filter .note {{ margin-right: 4px; }}
+  .member-badge .count {{ margin-left: 4px; opacity: 0.7; }}
+
+  /* The chart */
   #gantt_here {{ width: 100%; height: calc(100vh - 150px); }}
+  /* The chart reaches the border of its frame, as the sections below it do. dhtmlx keeps a strip at the right and
+     at the bottom for its scrollbars; the frame cuts those off, with the border of dhtmlx, and has its own border. */
+  #gantt-frame {{ --cut: calc(var(--gantt-scroll-size, 0px) + 1px); overflow: hidden;
+    border-right: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }}
+  #gantt-frame #gantt_here {{ width: calc(100% + var(--cut)); margin-bottom: calc(-1 * var(--cut)); }}
+  /* The scrollbars show over the right and bottom edge of the chart */
+  #gantt_here .scrollVer_cell {{ position: relative; z-index: 5; transform: translateX(calc(-1 * var(--gantt-scroll-size, 0px))); }}
+  #gantt_here .scrollHor_cell {{ position: relative; z-index: 5; transform: translateY(calc(-1 * var(--gantt-scroll-size, 0px))); }}
+  #gantt_here .gantt_task_vscroll, #gantt_here .gantt_ver_scroll, #gantt_here .gantt_hor_scroll {{ background: transparent; }}
+  /* On paper the chart has no scrollbars, so nothing is cut off */
+  .printing #gantt-frame {{ overflow: visible; border: none; }}
+  .printing #gantt-frame #gantt_here {{ margin: 0; }}
   .gantt_task_line.task-done {{ opacity: 0.45; filter: grayscale(60%); }}
   .gantt_task_line.task-done .gantt_task_content {{ text-decoration: line-through; }}
-  .gantt_row.task-done-row {{ color: #999; }}
+  .gantt_row.task-done-row {{ color: var(--done-color); }}
+  .gantt_row.task-done-row .points-badge {{ opacity: 0.6; }}
   .gantt_task_line .gantt_task_progress {{ background: rgba(0, 0, 0, 0.3); }}
   #mouse-ruler, #workload-ruler {{ position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }}
   .weekend {{ background: #f0f0f0; }}
-  .today-marker .gantt_marker_content {{ background: #e33; color: #fff; font-size: 11px; padding: 2px 6px; }}
-  .today-marker {{ background: #e33; }}
-  #toolbar {{ margin-bottom: 12px; display: flex; align-items: center; gap: 16px; }}
-  #toolbar .zoom-buttons {{ display: flex; gap: 4px; }}
-  #toolbar button {{
-    padding: 5px 14px; border: 1px solid #ccc; border-radius: 4px;
-    background: #fff; cursor: pointer; font-size: 13px;
-  }}
-  #toolbar button:hover {{ background: #e8e8e8; }}
-  #toolbar button.active {{ background: #4e79a7; color: #fff; border-color: #4e79a7; }}
-  #toolbar button:disabled {{ cursor: wait; color: #888; background: #f4f4f4; }}
-  /* A failed refresh: one line under the refresh button, cut off with … ; its tooltip has the whole message */
-  #refresh-error {{ display: flex; align-items: center; gap: 6px; margin: -6px 0 10px; font-size: 12px; color: #c33; }}
-  #refresh-error[hidden] {{ display: none; }}
-  #refresh-error-text {{ min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-  #refresh-error-close {{
-    flex: none; padding: 0 4px; border: none; background: none; color: #c33;
-    font-size: 16px; line-height: 1; cursor: pointer;
-  }}
-  #refresh-error-close:hover {{ color: #900; }}
-  /* Covers the page while a refresh from Jira runs; the page reloads when it is done */
-  #refresh-overlay {{
-    position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 14px;
-    background: rgba(255, 255, 255, 0.7); color: #333; font-size: 14px; cursor: wait;
-  }}
-  #refresh-overlay[hidden] {{ display: none; }}
-  #refresh-overlay .spinner {{
-    width: 44px; height: 44px; border: 4px solid #d5dfeb; border-top-color: #4e79a7;
-    border-radius: 50%; animation: refresh-spin 0.8s linear infinite;
-  }}
-  @keyframes refresh-spin {{ to {{ transform: rotate(360deg); }} }}
-  /* Marks a member the planner picked; the soft blue of the toolbar, quiet next to the grey label */
-  .auto-badge {{
-    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #c9d7e8; border-radius: 7px;
-    background: #eaf0f7; color: #3d6491; font-size: 9px; font-weight: 600; line-height: 12px;
-    letter-spacing: 0.3px; text-transform: uppercase; vertical-align: 1px; cursor: help;
-  }}
-  /* Days since a story was created; neutral grey so it reads as information, not as a warning */
-  .age-badge {{
-    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #d6d6d6; border-radius: 7px;
-    background: #f2f2f2; color: #555; font-size: 9px; font-weight: 600; line-height: 12px;
-    vertical-align: 1px; cursor: help;
-  }}
-  /* Days since a story started in the implementation status */
+  .today-marker {{ background: var(--today-color); }}
+  .today-marker .gantt_marker_content {{ background: var(--today-color); color: #fff; font-size: var(--small-size); padding: 2px 6px; }}
+  .tree-buttons {{ margin-left: 12px; }}
+  .type-icon {{ margin-right: 5px; }}
+  img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
   /* The text after a bar that the end of the timeline cuts, at that end over the bar */
   .gantt_side_content:has(.edge-label) {{ overflow: visible; }}
-  .edge-label {{
-    position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap;
-    font-size: 11px; color: #666; background: rgba(255, 255, 255, 0.92); padding: 0 4px; border-radius: 3px;
-  }}
-  .impl-badge {{
-    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #b9dcc4; border-radius: 7px;
-    background: #ebf6ee; color: #2f6b42; font-size: 9px; font-weight: 600; line-height: 12px;
-    vertical-align: 1px; cursor: help;
-  }}
-  /* Longer in implementation than the estimate */
-  .impl-badge.impl-over {{ border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }}
-  /* A [[badges]] pill on an epic row, in a light and a dark shade of the color of the badge */
-  .field-badge {{
-    display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 7px;
-    border: 1px solid color-mix(in srgb, var(--badge-color) 55%, #fff);
-    background: color-mix(in srgb, var(--badge-color) 15%, #fff);
-    color: color-mix(in srgb, var(--badge-color) 65%, #000);
-    font-size: 9px; font-weight: 600; line-height: 12px; letter-spacing: 0.3px;
-    text-transform: uppercase; vertical-align: 1px; cursor: help;
-  }}
-  /* Story points in the Points column; the green of the impl badge */
-  .points-badge {{
-    display: inline-block; min-width: 14px; padding: 0 6px; border: 1px solid #b9dcc4; border-radius: 8px;
-    background: #ebf6ee; color: #2f6b42; font-size: 11px; font-weight: 600; line-height: 16px;
-    text-align: center; vertical-align: middle;
-  }}
-  .points-badge.points-over {{ border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }}
-  .gantt_row.task-done-row .points-badge {{ opacity: 0.6; }}
+  .edge-label {{ position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap;
+    background: rgba(255, 255, 255, 0.92); padding: 0 4px; border-radius: 3px; }}
   /* Epic rows stand out from their stories */
   #gantt_here .gantt_row.epic-row, #gantt_here .gantt_task_row.epic-row {{ background: #eef2f7; }}
-  .gantt_row.epic-row {{ font-weight: 600; }}
-  /* A darker shade of the blue-grey epic row background */
-  .gantt_row.epic-row .points-badge {{ border-color: #52677f; background: #52677f; color: #fff; }}
-  /* A space row is a section heading above its epics, one shade darker than an epic row */
-  #gantt_here .gantt_row.space-row, #gantt_here .gantt_task_row.space-row {{ background: #dde4ec; }}
-  .gantt_row.space-row {{ font-weight: 700; color: #34495e; }}
-  .gantt_row.space-row .gantt_cell:first-child span {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }}
+  .gantt_row.epic-row {{ font-weight: var(--bold-weight); }}
+  .gantt_row.epic-row .points-badge {{ border-color: #52677f; background: #52677f; color: #fff; }}  /* a darker shade of the epic row */
+  /* A space row is a heading above its epics, one shade darker than an epic row; the trend table has the same rows */
+  #gantt_here .gantt_row.space-row, #gantt_here .gantt_task_row.space-row, #trend tr.space-row th {{ background: #dde4ec; }}
+  .gantt_row.space-row, #trend tr.space-row th {{ font-weight: var(--bold-weight); color: #34495e; }}
+  .gantt_row.space-row .gantt_cell:first-child span, #trend tr.space-row th {{ font-size: var(--small-size);
+    text-transform: uppercase; letter-spacing: 0.6px; }}
   .gantt_row.space-row .points-badge {{ border-color: #34495e; background: #34495e; color: #fff; }}
   img.type-icon.space-avatar {{ border-radius: 3px; }}
   /* In the timeline a space is a thin line under the bars of its epics, not a bar of its own */
@@ -3473,32 +3611,6 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
     border-radius: 2px; background: {SPACE_COLOR};
   }}
-  #show-done-wrap, #show-critical-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }}
-  #date-filter {{ display: flex; align-items: center; gap: 6px; font-size: 13px; }}
-  #date-filter[hidden] {{ display: none; }}
-  #date-filter input {{ padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }}
-  #date-filter.active input {{ border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }}
-  #today-button {{ margin-left: auto; }}
-  #search-wrap {{ position: relative; }}
-  #search-input {{
-    padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px;
-    font-size: 13px; min-width: 220px;
-  }}
-  #search-input:focus {{ outline: none; border-color: #4e79a7; }}
-  /* While the search box has text, it and the rows it found have a frame in the search color */
-  #search-input.searching {{ border-color: {search}; box-shadow: 0 0 0 1px {search}; }}
-  /* Under the search box, so a longer count does not move the box */
-  #search-count {{ position: absolute; top: 100%; right: 0; margin-top: 2px; font-size: 12px; color: #666; white-space: nowrap; }}
-  #member-filter {{ margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }}
-  #member-filter .filter-label {{ color: #666; margin-right: 4px; }}
-  .member-badge {{
-    padding: 3px 10px; border: 1px solid #ccc; border-radius: 12px;
-    background: #fff; cursor: pointer; font-size: 12px;
-  }}
-  .member-badge:hover {{ background: #e8e8e8; }}
-  .member-badge.active {{ background: #4e79a7; color: #fff; border-color: #4e79a7; }}
-  .member-badge .count {{ margin-left: 4px; opacity: 0.7; }}
-  #member-clear {{ border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }}
   .gantt_task_line.search-dim {{ opacity: 0.2; }}
   .gantt_row.search-dim-row {{ opacity: 0.45; }}
   .gantt_task_line.critical {{ outline: 3px solid {critical_color}; outline-offset: 1px; }}
@@ -3516,6 +3628,9 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   /* The row under the mouse darkens in the grid and in the timeline. The row colors above have the
      #gantt_here prefix, so they win over the grey hover of dhtmlx, and this layer darkens them. */
   #gantt_here {{ --dhx-gantt-base-colors-hover-color: var(--dhx-gantt-task-row-background); }}
+  #gantt_here .gantt_row.row-hover, #gantt_here .gantt_task_row.row-hover {{
+    background-image: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07)) !important;
+  }}
   /* The date row of the header has a line of marks under the date: holidays and days off. dhtmlx gives
      the rows of the header the same height, so the date row, the last one, takes what the row above leaves. */
   #gantt_here .gantt_task_scale {{ display: flex; flex-direction: column; }}
@@ -3524,71 +3639,72 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #gantt_here .gantt_task_scale .gantt_scale_line:last-child {{ line-height: normal !important; }}
   #gantt_here .gantt_scale_line:last-child .gantt_scale_cell {{ height: 100%; }}
   #gantt_here .gantt_scale_line:last-child .gantt_scale_cell > span {{ display: block; height: 100%; }}
+  /* The marks fit a line of 16px, so they have fixed sizes of their own */
   .marked-cell {{ position: relative; height: 100%; }}
   .marked-label {{ line-height: 16px; padding-top: 2px; }}
   .marked-marks {{ display: flex; justify-content: center; align-items: center; height: 16px; }}
   .holiday-flag {{ color: #c62828; }}
-  .holiday-count {{ font-size: 10px; color: #c62828; font-weight: 600; margin: 0 3px 0 1px; }}
-  .holiday-text {{ font-size: 9px; font-weight: 700; letter-spacing: 0.3px; line-height: 13px; }}
+  .holiday-count {{ font-size: 10px; color: #c62828; font-weight: var(--bold-weight); margin: 0 3px 0 1px; }}
+  .holiday-text {{ font-size: 9px; font-weight: var(--bold-weight); letter-spacing: 0.3px; line-height: 13px; }}
   .off-avatar {{ display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
     border-radius: 50%; border: 1px solid #fff; box-sizing: border-box; color: #fff; font-size: 8px;
-    font-weight: 700; letter-spacing: -0.2px; text-transform: none; line-height: 1; }}
+    font-weight: var(--bold-weight); letter-spacing: -0.2px; text-transform: none; line-height: 1; }}
   .off-avatar + .off-avatar, .holiday-flag + .off-avatar {{ margin-left: -4px; }}
   .holiday-flag + .off-avatar {{ margin-left: 2px; }}
   .off-avatar.off-more {{ background: #888; }}
   /* A long absence: a bar across its days, one lane for each absence at the same time */
-  .off-bar {{ position: absolute; left: -1px; right: -1px; height: 9px; color: #fff; font-size: 7px; font-weight: 700;
-    line-height: 9px; padding-left: 4px; text-align: left; text-transform: none; overflow: hidden; }}
+  .off-bar {{ position: absolute; left: -1px; right: -1px; height: 9px; color: #fff; font-size: 7px;
+    font-weight: var(--bold-weight); line-height: 9px; padding-left: 4px; text-align: left; text-transform: none; overflow: hidden; }}
   .off-bar.bar-first {{ left: 2px; border-radius: 5px 0 0 5px; }}
   .off-bar.bar-last {{ right: 2px; border-radius: 0 5px 5px 0; }}
   .off-bar.bar-first.bar-last {{ border-radius: 5px; }}
   /* The info popup has the look of the dhtmlx tooltip (class gantt_tooltip); the page places it */
   #task-popup {{ position: fixed; z-index: 10001; pointer-events: none; }}
   #task-popup:not(.shown) {{ display: none; }}
-  #gantt_here .gantt_row.row-hover, #gantt_here .gantt_task_row.row-hover {{
-    background-image: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07)) !important;
-  }}
-  .gantt_row.change-removed-row {{ color: #999; text-decoration: line-through; }}
+  .gantt_row.change-removed-row {{ color: var(--done-color); text-decoration: line-through; }}
   .gantt_task_line.change-removed {{ opacity: 0.5; }}
   .gantt_task_line.roadmap-epic {{ opacity: 0.75;
     background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.45) 0 6px, transparent 6px 12px); }}
   .gantt_task_line.no-bar {{ display: none; }}
 {behind_css}
 {past_due_css}
-  .delta-up {{ color: #c62828; font-weight: 600; }}
-  .delta-down {{ color: #2e7d32; font-weight: 600; }}
-  .group-end-marker {{ position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; pointer-events: auto; }}
+  .delta-up {{ color: #c62828; font-weight: var(--bold-weight); }}
+  .delta-down {{ color: #2e7d32; font-weight: var(--bold-weight); }}
+  /* The marks for the end of a bar and for a due date, from MARKER_TYPES; the script sets their place */
+  .bar-marker {{ position: absolute; z-index: 2; box-sizing: border-box; pointer-events: auto; }}
+  .bar-marker.black {{ color: #333; }}
+  .bar-marker.red {{ color: #d62728; }}
+  .bar-marker.green {{ color: #2ca02c; }}
+  .bar-marker.yellow {{ color: #f2c200; }}
+  .bar-marker.blue {{ color: #1f77b4; }}
+  .bar-marker.diamond, .bar-marker.dot {{ width: 12px; height: 12px; border: 1px solid #fff; background: currentColor; }}
+  .bar-marker.diamond {{ transform: rotate(45deg); }}
+  .bar-marker.dot {{ border-radius: 50%; }}
+  .bar-marker.triangle {{ width: 14px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }}
+  .bar-marker.flag {{ width: 14px; height: 14px; }}
+  .bar-marker.star {{ width: 16px; height: 16px; }}
+  .bar-marker svg {{ display: block; width: 100%; height: 100%; }}
+  .bar-marker.line {{ width: 3px; background: currentColor; }}
+  /* A dark edge keeps a yellow mark visible on a light or yellow row */
+  .bar-marker.yellow.diamond, .bar-marker.yellow.dot {{ border-color: rgba(0, 0, 0, 0.45); }}
+  .bar-marker.yellow.triangle, .bar-marker.yellow.line {{ filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.7)); }}
   /* External work: a dashed outline, as it takes no hours of the team */
   .gantt_task_line.external-task {{ border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }}
-  /* The workload section: a row per team member on the timeline of the chart, under it */
-  /* The sections that open and close: the workload, the budget and the trend */
-  #workload, #budget, #trend {{ margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }}
-  #workload summary, #budget summary, #trend summary {{ display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
-    background: #f8f8f8; border-radius: 6px; }}
-  #workload summary h3, #budget summary h3, #trend summary h3 {{ display: inline; margin: 0; }}
-  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker, #trend summary::-webkit-details-marker {{ display: none; }}
-  /* The flex layout hides the marker of the summary, so it gets its own arrow */
-  #workload summary::before, #budget summary::before, #trend summary::before {{ content: "\\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }}
-  #workload[open] summary::before, #budget[open] summary::before, #trend[open] summary::before {{ content: "\\25BE"; }}
-  #workload[open] summary, #budget[open] summary, #trend[open] summary {{ border-radius: 6px 6px 0 0; }}
-  #workload-body, #capacity-body {{ display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
-  #workload-names, #capacity-names {{ flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }}
-  .workload-name {{ height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
-    border-bottom: var(--dhx-gantt-task-row-border); box-sizing: border-box; }}
-  .workload-name[hidden] {{ display: none; }}
-  #workload-timeline, #capacity-timeline {{ flex: none; overflow: hidden; position: relative; }}
-  #workload-canvas, #capacity-canvas {{ position: relative; }}
-  .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 3; }}
+  /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
+  .baseline-bar {{ position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
+    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }}
+  #changes-summary[hidden] {{ display: none; }}
+  #changes-summary {{ margin-top: 20px; padding: 10px 16px; background: var(--panel-background); border-radius: 6px; }}
+  #changes-summary h3 {{ margin: 4px 0 8px; }}
+  #changes-summary ul {{ margin: 6px 0; }}
+  #changes-summary details {{ margin: 2px 0 6px; }}
+
+  /* The workload section: the bars of each team member, and the capacity table */
+  .workload-today {{ position: absolute; top: 0; bottom: 0; width: 1px; background: var(--today-color); z-index: 3; }}
   .workload-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }}
-  .workload-free-label {{ color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }}
-  .workload-legend {{ font-size: var(--small-font-size); margin-left: 10px; }}
-  #workload:not([open]) .workload-legend {{ display: none; }}  /* the legend shows only while the section is open */
-  .workload-legend .workload-swatch {{ display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle;
-    border-radius: 2px; }}
+  .workload-swatch {{ display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }}
   /* The rows have the lines of the rows of the chart, and the bars the shape of its bars */
-  .workload-row {{ position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--dhx-gantt-task-row-border);
-    z-index: 1; }}
+  .workload-row {{ position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--row-border); z-index: 1; }}
   .workload-piece {{ position: absolute; z-index: 2; box-sizing: border-box; border: var(--dhx-gantt-task-border);
     border-radius: var(--dhx-gantt-task-border-radius); }}
   #workload-canvas .workload-off {{ position: absolute; z-index: 0; }}
@@ -3596,30 +3712,15 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .workload-off {{ background: {off_color}; }}
   .workload-free {{ background: {available_color}; }}
   .workload-piece, .workload-off, .workload-swatch {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-  /* The capacity table under the workload bars has the rows of the workload, with a cell per column of the timeline */
   .capacity-cell {{ position: absolute; height: 32px; line-height: 32px; box-sizing: border-box; text-align: center;
-    overflow: hidden; white-space: nowrap;
-    border-right: var(--dhx-gantt-task-row-border); border-bottom: var(--dhx-gantt-task-row-border); }}
-  .capacity-header {{ color: var(--dhx-gantt-scale-color); background: #f8f8f8; }}  /* the background of the section title */
-  .capacity-total {{ font-weight: var(--dhx-gantt-heading-font-weight); }}
-  .due-marker {{ position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; }}
-  /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
-  .baseline-bar {{ position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
-    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }}
-  #compare-plan-wrap {{ display: flex; align-items: center; gap: 6px; font-size: 13px; }}
-  #compare-plan-wrap[hidden] {{ display: none; }}
-  #compare-plan {{ padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }}
-  #compare-plan.comparing {{ border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }}
-  #changes-summary[hidden] {{ display: none; }}
-  #changes-summary {{ margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }}
-  .trend-body {{ padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
-  #changes-summary h3 {{ margin: 4px 0 8px; }}
-  #changes-summary ul {{ margin: 6px 0; }}
-  #changes-summary details {{ margin: 2px 0 6px; }}
-  #trend-svg {{ width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }}
-  #trend-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
-  #trend-svg .axis {{ font-size: var(--small-font-size); fill: var(--dhx-gantt-scale-color); }}
+    overflow: hidden; white-space: nowrap; border-right: var(--row-border); border-bottom: var(--row-border); }}
+  .capacity-header {{ color: var(--muted-color); background: var(--panel-background); }}
+  .capacity-total {{ font-weight: var(--bold-weight); }}
+
+  /* The trend section */
+  #trend-svg {{ width: 900px; max-width: 100%; height: auto; display: block; background: #fff; }}
+  #trend-svg .grid, .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
+  .chart-svg .axis {{ font-size: var(--text-size); fill: var(--muted-color); }}  /* as the date header of the chart */
   #trend-svg .diagonal {{ stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }}
   #trend-svg polyline {{ fill: none; stroke-width: 2; }}
   #trend-svg .whole-plan polyline {{ stroke-width: 3; }}
@@ -3627,39 +3728,28 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   #trend-svg .trend-series {{ transition: opacity 0.15s; }}
   #trend-svg.highlighting .trend-series {{ opacity: 0.15; }}
   #trend-svg.highlighting .trend-series.active {{ opacity: 1; }}
-  #trend-legend {{ margin: 8px 0; font-size: var(--small-font-size); }}
-  .trend-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; cursor: default; }}
+  #trend-legend {{ margin: 8px 0; }}
+  .trend-legend-item {{ cursor: default; }}
   .trend-legend-item .swatch {{ display: inline-block; width: 14px; height: 3px; margin-right: 6px; }}
-  .trend-help {{ font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 0; }}
-  /* The table has the header and the row lines of the grid of the chart */
-  #trend table {{ border-collapse: collapse; margin-top: 6px; background: #fff; }}
-  #trend th, #trend td {{ height: 32px; padding: 0 10px; border-bottom: var(--dhx-gantt-task-row-border); text-align: left; }}
-  #trend tr:first-child th {{ background: var(--dhx-gantt-grid-scale-background); color: var(--dhx-gantt-grid-scale-color);
-    font-weight: var(--dhx-gantt-regular-font-weight); border-bottom: var(--dhx-gantt-scale-border-horizontal); }}
-  /* The colors of the space rows of the chart */
-  #trend tr.space-row th {{
-    background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
-  }}
-  #trend tr.whole-plan-row td {{ font-weight: 700; }}
-  #budget[hidden] {{ display: none; }}
-  #budget .budget-grid {{ padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }}
-  .budget-legend {{ margin-left: 10px; font-size: var(--small-font-size); }}
-  .budget-legend-item {{ display: inline-flex; align-items: center; margin-right: 16px; }}
+  .trend-help {{ margin: 0; }}
+  #trend table {{ margin-top: 6px; }}
+  #trend tr.whole-plan-row td {{ font-weight: var(--bold-weight); }}
+
+  /* The budget section */
+  /* A card is as wide as its chart, which is drawn at its own size; in a narrower window both get smaller */
+  .budget-grid {{ display: flex; flex-wrap: wrap; gap: 14px; }}
   .budget-legend .swatch {{ display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }}
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after {{ content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }}
   .budget-legend .swatch.circle::after {{ border-radius: 50%; }}
   .budget-legend .swatch.baseline {{ border-top: 2px dashed #52514e; }}
   .budget-legend .swatch.spent, .budget-legend .swatch.spent::after {{ border-color: #2a78d6; background: #2a78d6; }}
   .budget-legend .swatch.eac, .budget-legend .swatch.eac::after {{ border-color: #eb6834; background: #eb6834; }}
-  .budget-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }}
-  .budget-card {{ padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }}
+  .budget-card {{ flex: 0 1 562px; min-width: 0; box-sizing: border-box; padding: 8px 10px; background: #fff;
+    border: 1px solid var(--border-color); border-radius: 6px; }}
   .budget-card[hidden] {{ display: none; }}
-  .budget-title {{ font-weight: 700; }}
-  .budget-key {{ font-weight: 400; color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); }}
-  .budget-summary {{ font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 2px 0 4px; }}
-  .budget-svg {{ width: 100%; height: auto; display: block; }}
-  .budget-svg .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
-  .budget-svg .axis {{ font-size: 10px; fill: #666; }}
+  .budget-title {{ font-weight: var(--bold-weight); }}
+  .budget-summary {{ margin: 2px 0 4px; }}
+  .budget-svg {{ width: 540px; max-width: 100%; height: auto; display: block; }}
   .budget-svg polyline {{ fill: none; stroke-width: 2; }}
   .budget-svg .budget-baseline {{ stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }}
   .budget-svg .budget-now {{ stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }}
@@ -3669,44 +3759,36 @@ def write_gantt_html(scheduled_stories, status_map, dependencies=None, holidays=
   .budget-svg .budget-eac-dot {{ fill: #eb6834; }}
   .budget-svg .budget-hover {{ fill: transparent; }}
   .budget-svg .budget-hover:hover {{ fill: rgba(0, 0, 0, 0.05); }}
-  .type-icon {{ margin-right: 5px; }}
-  img.type-icon {{ width: 16px; height: 16px; vertical-align: -3px; }}
-  .tree-buttons {{ margin-left: 12px; }}
-  .tree-buttons button {{
-    padding: 1px 8px; margin-right: 4px; border: 1px solid #ccc; border-radius: 4px;
-    background: #fff; cursor: pointer; font-size: 11px;
-  }}
-  .tree-buttons button:hover {{ background: #e8e8e8; }}
 {status_css}
 </style>
 </head>
 <body>
-<h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
+<h2 class="page-title"><span>Gantt Chart — {date.today()}</span><a class="powered-by note" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
 <div id="toolbar">
-  <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
+  <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
   <div class="zoom-buttons">
-    <button onclick="chooseZoom('day')">Day</button>
-    <button onclick="chooseZoom('week')">Week</button>
-    <button onclick="chooseZoom('month')">Month</button>
-    <button onclick="chooseZoom('quarter')">Quarter</button>
-    <button onclick="chooseZoom(null)">Fit All</button>
+    <button class="button" onclick="chooseZoom('day')">Day</button>
+    <button class="button" onclick="chooseZoom('week')">Week</button>
+    <button class="button" onclick="chooseZoom('month')">Month</button>
+    <button class="button" onclick="chooseZoom('quarter')">Quarter</button>
+    <button class="button" onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
   <div id="date-filter"{date_filter_hidden} title="Show only the stories planned or done in these dates">
-    From <input type="date" id="date-from" onchange="onDateFilterChange()">
-    to <input type="date" id="date-to" onchange="onDateFilterChange()">
-    <button id="date-clear" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
+    From <input type="date" id="date-from" class="input" onchange="onDateFilterChange()">
+    to <input type="date" id="date-to" class="input" onchange="onDateFilterChange()">
+    <button id="date-clear" class="button" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
   </div>
   <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
-    <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
+    <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
-  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
-  <button id="pdf-button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
+  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
   <div id="search-wrap">
-    <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
-    <span id="search-count"></span>
+    <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){{this.value='';clearTimeout(searchTimer);onSearchInput();}}">
+    <span id="search-count" class="note"></span>
   </div>
 </div>
 <div id="refresh-error" hidden role="alert">
@@ -3766,7 +3848,7 @@ function refreshChart() {{
     }});
 }}
 </script>
-<div id="gantt_here"></div>
+<div id="gantt-frame"><div id="gantt_here"></div></div>
 {workload_section}
 <div id="changes-summary" hidden></div>
 {below_chart}
@@ -4030,7 +4112,7 @@ var columnDefs = {{
       if (!task.points) return "";
       // Orange like the impl badge when the story is longer in implementation than its estimate
       var over = task.implementation_days != null && task.implementation_days > task.estimate_days;
-      return "<span class='points-badge" + (over ? " points-over" : "") + "'>" + task.points + "</span>";
+      return "<span class='badge points-badge " + (over ? "badge-orange points-over" : "badge-green") + "'>" + task.points + "</span>";
     }} }},
   hours: {{name: "hours_estimate", align: "center", width: 70,
     template: function(task) {{ return task.hours_estimate || ""; }} }},
@@ -4054,8 +4136,8 @@ var columnDefs = {{
 gantt.config.columns = [
   {{name: "text", width: 400, tree: true, resize: true,
     label: columnTitles.story + " <span class='tree-buttons'>" +
-      "<button onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
-      "<button onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
+      "<button class='button small' onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
+      "<button class='button small' onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
     template: function(task) {{
       var image = typeIconImages[task.icon_url];
       var icon = image ? "<img class='type-icon" + (task.is_space ? " space-avatar" : "") + "' src='" + image + "' alt=''>" :
@@ -4076,7 +4158,7 @@ gantt.templates.tooltip_text = function(start, end, task) {{
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) {{ text += "<br/>Critical path: " + reason; }});
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.group_end) text += "<br/>Group: done when all its work is done";
+  if (task.is_group) text += "<br/>Group: done when all its work is done";
   if (task.external) {{
     text += "<br/>External work: " + task.processing_days +
       " weekdays of processing time (Monday to Friday), without hours of the team";
@@ -4534,12 +4616,12 @@ function buildMemberFilter() {{
   }});
   var bar = document.getElementById("member-filter");
   var label = document.createElement("span");
-  label.className = "filter-label";
+  label.className = "note";
   label.textContent = "Team member:";
   bar.appendChild(label);
   names.forEach(function(name) {{
     var badge = document.createElement("button");
-    badge.className = "member-badge";
+    badge.className = "button pill member-badge";
     badge.textContent = name;
     var count = document.createElement("span");
     count.className = "count";
@@ -4554,6 +4636,7 @@ function buildMemberFilter() {{
   }});
   var clear = document.createElement("button");
   clear.id = "member-clear";
+  clear.className = "link-button";
   clear.textContent = "Show all";
   clear.onclick = function() {{
     selectedMembers = {{}};
@@ -4845,7 +4928,7 @@ gantt.templates.rightside_text = function(start, end, task) {{
   if (task.assignee) {{
     var name = task.assignee;
     if (task.auto_assigned) {{
-      name += " <span class='auto-badge' title='Not assigned in Jira: the planner picked the team member who is free first'>auto</span>";
+      name += " <span class='badge badge-blue auto-badge' title='Not assigned in Jira: the planner picked the team member who is free first'>auto</span>";
     }}
     parts.push(name);
   }}
@@ -4853,7 +4936,7 @@ gantt.templates.rightside_text = function(start, end, task) {{
     var created = gantt.date.date_to_str("%d %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(task.created));
     var days = task.age_days === 1 ? "1 day" : task.age_days + " days";
     parts[parts.length - 1] = (parts[parts.length - 1] || "") +
-      " <span class='age-badge' title='Created " + created + ", " + days + " ago'>" + task.age_days + "d</span>";
+      " <span class='badge badge-grey age-badge' title='Created " + created + ", " + days + " ago'>" + task.age_days + "d</span>";
   }}
   if (task.implementation_days !== null && task.implementation_days !== undefined) {{
     var moved = gantt.date.date_to_str("%d %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(task.implementation_date));
@@ -4867,7 +4950,7 @@ gantt.templates.rightside_text = function(start, end, task) {{
       ". Estimate: " + plural(task.estimate_days) +
       (task.points ? " (" + task.points + " SP)" : "") + ", so " + verdict + ".";
     parts[parts.length - 1] = (parts[parts.length - 1] || "") +
-      " <span class='impl-badge" + (diff > 0 ? " impl-over" : "") + "' title='" + title + "'>impl " +
+      " <span class='badge impl-badge " + (diff > 0 ? "badge-orange impl-over" : "badge-green") + "' title='" + title + "'>impl " +
       task.implementation_days + "/" + task.estimate_days + "d</span>";
   }}
   // end is the day after the last day of the bar, as in the info popup
@@ -4920,7 +5003,33 @@ function drawBaselineBars() {{
   }});
 }}
 gantt.attachEvent("onDataRender", drawBaselineBars);
-// A red diamond at the end of the due day of each story with a due date in Jira.
+var DUE_MARKER = {due_marker_json};  // the mark of a due date, from MARKER_TYPES
+var MARKER_SVG = {{
+  // A thin dark outline keeps a yellow flag or star visible on a light row
+  flag: "<svg viewBox='0 0 12 14' aria-hidden='true'><path d='M1.5 1v12' stroke='#333' stroke-width='1.5' " +
+    "stroke-linecap='round'/><path d='M2.5 1.5h8l-2 3 2 3h-8z' fill='currentColor' stroke='rgba(0,0,0,0.45)' " +
+    "stroke-width='0.8' stroke-linejoin='round'/></svg>",
+  star: "<svg viewBox='0 0 14 14' aria-hidden='true'><path d='M7 1l1.8 3.9 4.2.5-3.1 2.9.8 4.2L7 10.4l-3.7 " +
+    "2.1.8-4.2L1 5.4l4.2-.5z' fill='currentColor' stroke='rgba(0,0,0,0.45)' stroke-width='0.8' " +
+    "stroke-linejoin='round'/></svg>"
+}};
+// Adds a mark of the given type, a color and a shape such as "red_flag", to layer, centered on the moment pos.left
+// in the row of pos. A line is as tall as the row.
+function addMarker(layer, type, pos, title) {{
+  if (!type || type === "none") return;
+  var parts = type.split("_"), shape = parts[1];
+  var marker = document.createElement("div");
+  marker.className = "bar-marker " + parts[0] + " " + shape;
+  marker.title = title;
+  marker.innerHTML = MARKER_SVG[shape] || "";
+  layer.appendChild(marker);
+  var line = shape === "line";
+  var width = marker.offsetWidth, height = line ? pos.rowHeight : marker.offsetHeight;
+  if (line) marker.style.height = height + "px";
+  marker.style.left = Math.round(pos.left - width / 2) + "px";
+  marker.style.top = Math.round(pos.top + (pos.rowHeight - height) / 2) + "px";
+}}
+// The mark of a due date at the end of the due day of each issue with a due date in Jira.
 function drawDueMarkers() {{
   var area = gantt.$task_data;
   if (!area) return;
@@ -4935,27 +5044,14 @@ function drawDueMarkers() {{
   gantt.eachTask(function(task) {{
     if (!task.due_date || !gantt.isTaskVisible(task.id)) return;
     var dayAfter = gantt.date.add(parse(task.due_date), 1, "day");
-    var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
-    var marker = document.createElement("div");
-    marker.className = "due-marker";
-    marker.title = "Due " + task.due_date;
-    // The marker is 12px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 6) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
-    layer.appendChild(marker);
+    addMarker(layer, DUE_MARKER, gantt.getTaskPosition(task, dayAfter, dayAfter), "Due " + task.due_date);
   }});
-  // A dark diamond at the end of the bar of a group: the moment all its work is done
+  // The mark at the end of a bar; for a group it is the moment all its work is done
   var fmt = gantt.date.date_to_str("%d %M %Y");
   gantt.eachTask(function(task) {{
-    if (!task.group_end || task.roadmap || !gantt.isTaskVisible(task.id)) return;
-    var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
-    var marker = document.createElement("div");
-    marker.className = "group-end-marker";
-    marker.title = "All work done " + fmt(lastDayOf(task.end_date));
-    // The marker is 14px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 7) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
-    layer.appendChild(marker);
+    if (!task.end_marker || task.end_marker === "none" || !gantt.isTaskVisible(task.id)) return;
+    var title = (task.is_group ? "All work done " : "Planned end ") + fmt(lastDayOf(task.end_date));
+    addMarker(layer, task.end_marker, gantt.getTaskPosition(task, task.end_date, task.end_date), title);
   }});
 }}
 gantt.attachEvent("onDataRender", drawDueMarkers);
@@ -4985,8 +5081,7 @@ function drawWorkload() {{
   var names = document.getElementById("workload-names");
   var view = document.getElementById("workload-timeline");
   var canvas = document.getElementById("workload-canvas");
-  names.style.width = gantt.$grid.offsetWidth + "px";
-  view.style.width = gantt.$task.offsetWidth + "px";
+  names.style.width = gantt.$grid.getBoundingClientRect().width + "px";
   canvas.innerHTML = "";
   canvas.style.width = gantt.getScale().full_width + "px";
   var rowHeight = 32;
@@ -4998,7 +5093,7 @@ function drawWorkload() {{
   var shortDay = gantt.date.date_to_str("%d %M");
   var kindNames = {{ work: "work", off: "time off", available: "available" }};
   var row = 0;
-  names.querySelectorAll(".workload-name").forEach(function(label) {{
+  names.querySelectorAll(".row-label").forEach(function(label) {{
     var member = label.getAttribute("data-member");
     label.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
     if (label.hidden) return;
@@ -5042,8 +5137,7 @@ function drawCapacity() {{
   if (!canvas) return;
   var names = document.getElementById("capacity-names");
   var view = document.getElementById("capacity-timeline");
-  names.style.width = gantt.$grid.offsetWidth + "px";
-  view.style.width = gantt.$task.offsetWidth + "px";
+  names.style.width = gantt.$grid.getBoundingClientRect().width + "px";
   canvas.innerHTML = "";
   canvas.style.width = gantt.getScale().full_width + "px";
   var scale = gantt.getScale();
@@ -5052,7 +5146,7 @@ function drawCapacity() {{
   var short = scale.unit === "day" && gantt.config.min_column_width < 80;
   var label = gantt.date.date_to_str(short ? "%j %D" : CAPACITY_LABELS[scale.unit] || "%d %M");
   var members = [];
-  names.querySelectorAll(".workload-name[data-member]").forEach(function(name) {{
+  names.querySelectorAll(".row-label[data-member]").forEach(function(name) {{
     var member = name.getAttribute("data-member");
     name.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
     if (!name.hidden) members.push(member);
@@ -5069,7 +5163,8 @@ function drawCapacity() {{
   }}
   scale.trace_x.forEach(function(start, i) {{
     var end = scale.trace_x[i + 1] || gantt.date.add(start, scale.step, scale.unit);
-    var left = gantt.posFromDate(start), width = gantt.posFromDate(end) - left;
+    // Whole pixels, so the line between two cells is sharp
+    var left = Math.round(gantt.posFromDate(start)), width = Math.round(gantt.posFromDate(end)) - left;
     cell(left, width, 0, label(start), "capacity-header");
     var total = null;
     members.forEach(function(member, row) {{
@@ -5183,6 +5278,8 @@ function exportPdf() {{
   window.print();
 }}
 gantt.init("gantt_here");
+// The frame of the chart cuts off the strips that dhtmlx keeps for its scrollbars, which are this wide
+document.documentElement.style.setProperty("--gantt-scroll-size", (gantt.config.scroll_size || 0) + "px");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({{ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) }});
 // The mouse ruler: a vertical line under the mouse over the timeline, and at the same date over the
@@ -6001,7 +6098,7 @@ def run_gantt(config_path, history_dir=None, since=None):
                                if config.visuals["show_workload"] else None),
                      workload_segments=(workload_segments(scheduled, config.team, now, workload_until)
                                         if config.visuals["show_workload"] else None),
-                     workload_until=workload_until)
+                     workload_until=workload_until, end_markers=config.end_markers)
 
 
 def run_velocity(config_path, weeks):
@@ -6162,19 +6259,16 @@ def write_html(rows, columns, status_colors=None, titles=None):
     titles = titles or COLUMN_TITLES
     status_colors = status_colors or {}
     status_classes = {name: f"status-color-{i}" for i, name in enumerate(status_colors)}
-    print("<html><head>")
+    print('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">')
+    print(f"<title>Stories of {html.escape(JIRA_PROJECT)} — {date.today()}</title>")
     print("<style>")
-    print("  table { border-collapse: collapse; font-family: sans-serif; }")
-    print("  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }")
-    print("  th { background: #f4f4f4; }")
-    print("  tr:hover { background: #f9f9f9; }")
+    print(PAGE_CSS)
+    print("  .table tr:has(td):hover { background: var(--hover-background); }")
     for name, cls in status_classes.items():
-        print(f"  tr.{cls} {{ background: {status_colors[name]}; }}")
-    print("  a { color: #0052cc; text-decoration: none; }")
-    print("  a:hover { text-decoration: underline; }")
+        print(f"  .table tr.{cls} {{ background: {status_colors[name]}; }}")
     print("</style>")
     print("</head><body>")
-    print("<table>")
+    print('<table class="table">')
     print("<tr>" + "".join(f"<th>{html.escape(titles[c])}</th>" for c in columns) + "</tr>")
     for row in rows:
         cls = status_classes.get(str(row.get("status", "")).lower())
@@ -6216,7 +6310,12 @@ def build_gantt_page(config_path, history_dir=None, since=None):
     except (Exception, SystemExit) as e:
         # Errors in the configuration print a message and exit; Jira errors raise an exception
         lines = [line for line in log.getvalue().splitlines() if line.strip()]
-        message = lines[-1] if isinstance(e, SystemExit) and lines else f"{type(e).__name__}: {e}"
+        if isinstance(e, (requests.ConnectionError, requests.Timeout)):
+            message = network_error_message(e)
+        elif isinstance(e, SystemExit) and lines:
+            message = lines[-1]
+        else:
+            message = f"{type(e).__name__}: {e}"
         print(f"Refresh failed: {message}", file=sys.stderr)
         return None, message
     return page.getvalue(), None
@@ -6411,4 +6510,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (requests.ConnectionError, requests.Timeout) as e:
+        print(network_error_message(e), file=sys.stderr)
+        sys.exit(1)

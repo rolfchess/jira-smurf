@@ -5,19 +5,115 @@
 <title>Gantt Chart — 2026-11-13</title>
 <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.css">
 <style>
-  /* The page has the font, sizes and colors of the chart, from the variables of its style sheet */
-  :root { --small-font-size: calc(var(--dhx-gantt-font-size) - 2px); }
-  body { font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
-    color: var(--dhx-gantt-container-color); margin: 20px; }
-  h2, h3 { font-weight: var(--dhx-gantt-heading-font-weight); }
-  /* The link to the project is on the title line, at the right, so the header does not grow */
-  .page-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .powered-by { font-size: var(--small-font-size); font-weight: var(--dhx-gantt-regular-font-weight);
-    color: var(--dhx-gantt-scale-color); text-decoration: none; white-space: nowrap; }
-  .powered-by:hover { text-decoration: underline; }
-  h3 { font-size: var(--dhx-gantt-heading-font-size); }
-  button, input, select { font-family: inherit; }
-  /* Keep bar colours and row backgrounds when printing / saving as PDF */
+  /* The pages have the look of the Gantt chart: the font, sizes and colors come from the variables of the chart's
+     style sheet, or from the same values on a page without the chart. A new part of a page uses the variables and
+     classes below, not sizes or colors of its own.
+
+     Variables: --text-size, --small-size (notes, legends), --heading-size, --badge-size (badges);
+       --regular-weight, --bold-weight; --text-color, --muted-color (grey text), --done-color (done rows);
+       --border-color, --row-border (the line under a row), --panel-background (title bars),
+       --hover-background, --accent (active buttons and focus), --today-color, --radius.
+     Classes:
+       .button, .button.active, .button.small (in the grid header), .button.pill (the name buttons),
+       .link-button: buttons. .input: a text, date or select field.
+       .badge with .badge-blue, .badge-grey, .badge-green or .badge-orange: a small label on a row.
+       .note: a grey line of small text, such as a help text or the hours next to a name.
+       .section, a <details> with <summary><h3>: a part under the chart that opens and closes;
+         .section-body is its content, .padded adds space around it.
+       .section-rows with .row-labels, .row-label, .row-timeline and .row-canvas: rows on the timeline
+         of the chart, with their names in a column as wide as the grid.
+       .legend with .legend-item: the legend in the title of a section or above a chart.
+       .chart-svg: an SVG chart, drawn at its own size; its .axis text looks like the date header of the chart.
+       .table: a table with the header and the row lines of the grid of the chart. */
+  :root {
+    --text-size: var(--dhx-gantt-font-size, 14px);
+    --small-size: var(--dhx-gantt-caption-font-size, 12px);
+    --heading-size: var(--dhx-gantt-heading-font-size, 16px);
+    --badge-size: 10px;
+    --regular-weight: var(--dhx-gantt-regular-font-weight, 400);
+    --bold-weight: var(--dhx-gantt-heading-font-weight, 600);
+    --text-color: var(--dhx-gantt-container-color, #23272A);
+    --muted-color: var(--dhx-gantt-base-colors-text-light, #555D63);
+    --done-color: #999;
+    --border-color: var(--dhx-gantt-base-colors-border, #DFE0E1);
+    --row-border: var(--dhx-gantt-task-row-border, 1px solid #DFE0E1);
+    --panel-background: #f8f8f8;
+    --hover-background: #e8e8e8;
+    --accent: #4e79a7;
+    --today-color: #e33;
+    --radius: var(--dhx-gantt-border-radius, 4px);
+  }
+  body { font-family: var(--dhx-gantt-font-family, Inter, Helvetica, Arial, sans-serif); font-size: var(--text-size); color: var(--text-color); margin: 20px; }
+  h2, h3 { font-weight: var(--bold-weight); }
+  h3 { font-size: var(--heading-size); }
+  button, input, select { font-family: inherit; color: inherit; }
+  .note { font-size: var(--small-size); font-weight: var(--regular-weight); color: var(--muted-color); }
+
+  /* Buttons and fields */
+  .button { padding: 5px 14px; border: 1px solid var(--border-color); border-radius: var(--radius);
+    background: #fff; cursor: pointer; font-size: var(--text-size); white-space: nowrap; }
+  .button:hover { background: var(--hover-background); }
+  .button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .button:disabled { cursor: wait; color: var(--done-color); background: var(--panel-background); }
+  .button.small { padding: 1px 8px; margin-right: 4px; font-size: var(--small-size); }
+  .button.pill { padding: 3px 10px; border-radius: 12px; font-size: var(--small-size); }
+  .link-button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: var(--small-size);
+    text-decoration: underline; }
+  .input { padding: 4px 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: #fff;
+    font-size: var(--text-size); }
+  .input:focus { outline: none; border-color: var(--accent); }
+
+  /* Badges: a small label after the title of a row, in a light and a dark shade of one color */
+  .badge { display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid; border-radius: 7px;
+    font-size: var(--badge-size); font-weight: var(--bold-weight); line-height: 12px; vertical-align: 1px; cursor: help; }
+  .badge-blue { border-color: #c9d7e8; background: #eaf0f7; color: #3d6491; }
+  .badge-grey { border-color: #d6d6d6; background: #f2f2f2; color: #555; }
+  .badge-green { border-color: #b9dcc4; background: #ebf6ee; color: #2f6b42; }
+  .badge-orange { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  .auto-badge, .field-badge { letter-spacing: 0.3px; text-transform: uppercase; }
+  /* A [[badges]] badge on an epic row has the color of its setting */
+  .field-badge { margin: 0 4px 0 0; border-color: color-mix(in srgb, var(--badge-color) 55%, #fff);
+    background: color-mix(in srgb, var(--badge-color) 15%, #fff); color: color-mix(in srgb, var(--badge-color) 65%, #000); }
+  /* Story points in the Points column: a badge as tall as a line, with the number in the middle */
+  .points-badge { min-width: 14px; margin: 0; padding: 0 6px; border-radius: 8px; line-height: 16px;
+    text-align: center; vertical-align: middle; cursor: default; }
+
+  /* Sections under the chart, such as the workload, the budget and the trend, open and close */
+  .section { margin-top: 12px; border: 1px solid var(--border-color); border-radius: 6px; background: #fff; overflow: hidden; }
+  .section[hidden] { display: none; }
+  .section > summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: var(--panel-background); border-radius: 6px; }
+  .section[open] > summary { border-radius: 6px 6px 0 0; }
+  .section > summary h3 { display: inline; margin: 0; }
+  .section > summary::-webkit-details-marker { display: none; }
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  .section > summary::before { content: "\25B8"; width: 14px; color: var(--muted-color); }
+  .section[open] > summary::before { content: "\25BE"; }
+  .section-body { border-top: 1px solid var(--border-color); }
+  .section-body.padded { padding: 10px 12px; }
+  .legend { margin-left: 10px; font-size: var(--small-size); }
+  .section:not([open]) > summary .legend { display: none; }  /* a legend in the title shows only while the section is open */
+  .legend-item { display: inline-flex; align-items: center; margin-right: 16px; }
+  /* Rows on the timeline of the chart: the names column is as wide as the grid, the timeline as the chart's */
+  .section-rows { display: flex; }
+  /* The line under the last row falls on the border of the section, which hides it, so the two do not make a double line */
+  .section-rows:last-child { margin-bottom: -1px; }
+  .row-labels { flex: none; box-sizing: border-box; border-right: 1px solid var(--border-color); }
+  .row-label { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: var(--row-border); box-sizing: border-box; }
+  .row-label[hidden] { display: none; }
+  .row-label .note { margin-left: 6px; }
+  .row-timeline { flex: 1 1 auto; min-width: 0; overflow: hidden; position: relative; }  /* up to the border of the section */
+  .row-canvas { position: relative; }
+
+  /* Tables have the header and the row lines of the grid of the chart */
+  .table { border-collapse: collapse; background: #fff; }
+  .table th, .table td { height: 32px; padding: 0 10px; border-bottom: var(--row-border); text-align: left; }
+  .table tr:first-child th { color: var(--muted-color); font-weight: var(--regular-weight); }
+  .table a { color: var(--accent); text-decoration: none; }
+  .table a:hover { text-decoration: underline; }
+
+  /* Printing keeps the colors of the bars and rows */
   @media print {
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     html, body { background: #fff; }
@@ -26,97 +122,83 @@
      paper. The name buttons stay, to show which members are selected. */
   .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler, .printing #workload-ruler,
   .printing .tree-buttons { display: none !important; }
+
+  /* The title line has the link to the project at the right, so the header does not grow */
+  .page-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .powered-by { text-decoration: none; white-space: nowrap; }
+  .powered-by:hover { text-decoration: underline; }
+
+  /* The toolbar goes on to a second line when the window is too narrow for it */
+  #toolbar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  #toolbar label, #date-filter { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #toolbar label { cursor: pointer; }
+  #toolbar .zoom-buttons { display: flex; gap: 4px; }
+  #date-filter[hidden], #compare-plan-wrap[hidden] { display: none; }
+  #date-filter.active .input, #compare-plan.comparing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #today-button { margin-left: auto; }
+  #search-wrap { position: relative; margin-left: auto; }  /* at the right, also on a second line */
+  #search-input { min-width: 280px; }
+  /* While the search box has text, it and the rows it found have a frame in the search color */
+  #search-input.searching { border-color: #9c27b0; box-shadow: 0 0 0 1px #9c27b0; }
+  /* Under the search box, so a longer count does not move the box */
+  #search-count { position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; }
+  /* A failed refresh: one line under the refresh button, cut off with … ; its tooltip has the whole message */
+  #refresh-error { display: flex; align-items: center; gap: 6px; margin: -6px 0 10px; font-size: var(--small-size); color: #c33; }
+  #refresh-error[hidden] { display: none; }
+  #refresh-error-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #refresh-error-close { flex: none; padding: 0 4px; border: none; background: none; color: #c33;
+    font-size: var(--heading-size); line-height: 1; cursor: pointer; }
+  #refresh-error-close:hover { color: #900; }
+  /* Covers the page while a refresh from Jira runs; the page reloads when it is done */
+  #refresh-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; background: rgba(255, 255, 255, 0.7); cursor: wait; }
+  #refresh-overlay[hidden] { display: none; }
+  #refresh-overlay .spinner { width: 44px; height: 44px; border: 4px solid #d5dfeb; border-top-color: var(--accent);
+    border-radius: 50%; animation: refresh-spin 0.8s linear infinite; }
+  @keyframes refresh-spin { to { transform: rotate(360deg); } }
+  #member-filter { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  #member-filter .note { margin-right: 4px; }
+  .member-badge .count { margin-left: 4px; opacity: 0.7; }
+
+  /* The chart */
   #gantt_here { width: 100%; height: calc(100vh - 150px); }
+  /* The chart reaches the border of its frame, as the sections below it do. dhtmlx keeps a strip at the right and
+     at the bottom for its scrollbars; the frame cuts those off, with the border of dhtmlx, and has its own border. */
+  #gantt-frame { --cut: calc(var(--gantt-scroll-size, 0px) + 1px); overflow: hidden;
+    border-right: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }
+  #gantt-frame #gantt_here { width: calc(100% + var(--cut)); margin-bottom: calc(-1 * var(--cut)); }
+  /* The scrollbars show over the right and bottom edge of the chart */
+  #gantt_here .scrollVer_cell { position: relative; z-index: 5; transform: translateX(calc(-1 * var(--gantt-scroll-size, 0px))); }
+  #gantt_here .scrollHor_cell { position: relative; z-index: 5; transform: translateY(calc(-1 * var(--gantt-scroll-size, 0px))); }
+  #gantt_here .gantt_task_vscroll, #gantt_here .gantt_ver_scroll, #gantt_here .gantt_hor_scroll { background: transparent; }
+  /* On paper the chart has no scrollbars, so nothing is cut off */
+  .printing #gantt-frame { overflow: visible; border: none; }
+  .printing #gantt-frame #gantt_here { margin: 0; }
   .gantt_task_line.task-done { opacity: 0.45; filter: grayscale(60%); }
   .gantt_task_line.task-done .gantt_task_content { text-decoration: line-through; }
-  .gantt_row.task-done-row { color: #999; }
+  .gantt_row.task-done-row { color: var(--done-color); }
+  .gantt_row.task-done-row .points-badge { opacity: 0.6; }
   .gantt_task_line .gantt_task_progress { background: rgba(0, 0, 0, 0.3); }
   #mouse-ruler, #workload-ruler { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }
   .weekend { background: #f0f0f0; }
-  .today-marker .gantt_marker_content { background: #e33; color: #fff; font-size: 11px; padding: 2px 6px; }
-  .today-marker { background: #e33; }
-  #toolbar { margin-bottom: 12px; display: flex; align-items: center; gap: 16px; }
-  #toolbar .zoom-buttons { display: flex; gap: 4px; }
-  #toolbar button {
-    padding: 5px 14px; border: 1px solid #ccc; border-radius: 4px;
-    background: #fff; cursor: pointer; font-size: 13px;
-  }
-  #toolbar button:hover { background: #e8e8e8; }
-  #toolbar button.active { background: #4e79a7; color: #fff; border-color: #4e79a7; }
-  #toolbar button:disabled { cursor: wait; color: #888; background: #f4f4f4; }
-  /* A failed refresh: one line under the refresh button, cut off with … ; its tooltip has the whole message */
-  #refresh-error { display: flex; align-items: center; gap: 6px; margin: -6px 0 10px; font-size: 12px; color: #c33; }
-  #refresh-error[hidden] { display: none; }
-  #refresh-error-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #refresh-error-close {
-    flex: none; padding: 0 4px; border: none; background: none; color: #c33;
-    font-size: 16px; line-height: 1; cursor: pointer;
-  }
-  #refresh-error-close:hover { color: #900; }
-  /* Covers the page while a refresh from Jira runs; the page reloads when it is done */
-  #refresh-overlay {
-    position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 14px;
-    background: rgba(255, 255, 255, 0.7); color: #333; font-size: 14px; cursor: wait;
-  }
-  #refresh-overlay[hidden] { display: none; }
-  #refresh-overlay .spinner {
-    width: 44px; height: 44px; border: 4px solid #d5dfeb; border-top-color: #4e79a7;
-    border-radius: 50%; animation: refresh-spin 0.8s linear infinite;
-  }
-  @keyframes refresh-spin { to { transform: rotate(360deg); } }
-  /* Marks a member the planner picked; the soft blue of the toolbar, quiet next to the grey label */
-  .auto-badge {
-    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #c9d7e8; border-radius: 7px;
-    background: #eaf0f7; color: #3d6491; font-size: 9px; font-weight: 600; line-height: 12px;
-    letter-spacing: 0.3px; text-transform: uppercase; vertical-align: 1px; cursor: help;
-  }
-  /* Days since a story was created; neutral grey so it reads as information, not as a warning */
-  .age-badge {
-    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #d6d6d6; border-radius: 7px;
-    background: #f2f2f2; color: #555; font-size: 9px; font-weight: 600; line-height: 12px;
-    vertical-align: 1px; cursor: help;
-  }
-  /* Days since a story started in the implementation status */
+  .today-marker { background: var(--today-color); }
+  .today-marker .gantt_marker_content { background: var(--today-color); color: #fff; font-size: var(--small-size); padding: 2px 6px; }
+  .tree-buttons { margin-left: 12px; }
+  .type-icon { margin-right: 5px; }
+  img.type-icon { width: 16px; height: 16px; vertical-align: -3px; }
   /* The text after a bar that the end of the timeline cuts, at that end over the bar */
   .gantt_side_content:has(.edge-label) { overflow: visible; }
-  .edge-label {
-    position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap;
-    font-size: 11px; color: #666; background: rgba(255, 255, 255, 0.92); padding: 0 4px; border-radius: 3px;
-  }
-  .impl-badge {
-    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #b9dcc4; border-radius: 7px;
-    background: #ebf6ee; color: #2f6b42; font-size: 9px; font-weight: 600; line-height: 12px;
-    vertical-align: 1px; cursor: help;
-  }
-  /* Longer in implementation than the estimate */
-  .impl-badge.impl-over { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
-  /* A [[badges]] pill on an epic row, in a light and a dark shade of the color of the badge */
-  .field-badge {
-    display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 7px;
-    border: 1px solid color-mix(in srgb, var(--badge-color) 55%, #fff);
-    background: color-mix(in srgb, var(--badge-color) 15%, #fff);
-    color: color-mix(in srgb, var(--badge-color) 65%, #000);
-    font-size: 9px; font-weight: 600; line-height: 12px; letter-spacing: 0.3px;
-    text-transform: uppercase; vertical-align: 1px; cursor: help;
-  }
-  /* Story points in the Points column; the green of the impl badge */
-  .points-badge {
-    display: inline-block; min-width: 14px; padding: 0 6px; border: 1px solid #b9dcc4; border-radius: 8px;
-    background: #ebf6ee; color: #2f6b42; font-size: 11px; font-weight: 600; line-height: 16px;
-    text-align: center; vertical-align: middle;
-  }
-  .points-badge.points-over { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
-  .gantt_row.task-done-row .points-badge { opacity: 0.6; }
+  .edge-label { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap;
+    background: rgba(255, 255, 255, 0.92); padding: 0 4px; border-radius: 3px; }
   /* Epic rows stand out from their stories */
   #gantt_here .gantt_row.epic-row, #gantt_here .gantt_task_row.epic-row { background: #eef2f7; }
-  .gantt_row.epic-row { font-weight: 600; }
-  /* A darker shade of the blue-grey epic row background */
-  .gantt_row.epic-row .points-badge { border-color: #52677f; background: #52677f; color: #fff; }
-  /* A space row is a section heading above its epics, one shade darker than an epic row */
-  #gantt_here .gantt_row.space-row, #gantt_here .gantt_task_row.space-row { background: #dde4ec; }
-  .gantt_row.space-row { font-weight: 700; color: #34495e; }
-  .gantt_row.space-row .gantt_cell:first-child span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+  .gantt_row.epic-row { font-weight: var(--bold-weight); }
+  .gantt_row.epic-row .points-badge { border-color: #52677f; background: #52677f; color: #fff; }  /* a darker shade of the epic row */
+  /* A space row is a heading above its epics, one shade darker than an epic row; the trend table has the same rows */
+  #gantt_here .gantt_row.space-row, #gantt_here .gantt_task_row.space-row, #trend tr.space-row th { background: #dde4ec; }
+  .gantt_row.space-row, #trend tr.space-row th { font-weight: var(--bold-weight); color: #34495e; }
+  .gantt_row.space-row .gantt_cell:first-child span, #trend tr.space-row th { font-size: var(--small-size);
+    text-transform: uppercase; letter-spacing: 0.6px; }
   .gantt_row.space-row .points-badge { border-color: #34495e; background: #34495e; color: #fff; }
   img.type-icon.space-avatar { border-radius: 3px; }
   /* In the timeline a space is a thin line under the bars of its epics, not a bar of its own */
@@ -127,32 +209,6 @@
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
     border-radius: 2px; background: #8a9bb0;
   }
-  #show-done-wrap, #show-critical-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-  #date-filter { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-  #date-filter[hidden] { display: none; }
-  #date-filter input { padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
-  #date-filter.active input { border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }
-  #today-button { margin-left: auto; }
-  #search-wrap { position: relative; }
-  #search-input {
-    padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px;
-    font-size: 13px; min-width: 220px;
-  }
-  #search-input:focus { outline: none; border-color: #4e79a7; }
-  /* While the search box has text, it and the rows it found have a frame in the search color */
-  #search-input.searching { border-color: #9c27b0; box-shadow: 0 0 0 1px #9c27b0; }
-  /* Under the search box, so a longer count does not move the box */
-  #search-count { position: absolute; top: 100%; right: 0; margin-top: 2px; font-size: 12px; color: #666; white-space: nowrap; }
-  #member-filter { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
-  #member-filter .filter-label { color: #666; margin-right: 4px; }
-  .member-badge {
-    padding: 3px 10px; border: 1px solid #ccc; border-radius: 12px;
-    background: #fff; cursor: pointer; font-size: 12px;
-  }
-  .member-badge:hover { background: #e8e8e8; }
-  .member-badge.active { background: #4e79a7; color: #fff; border-color: #4e79a7; }
-  .member-badge .count { margin-left: 4px; opacity: 0.7; }
-  #member-clear { border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }
   .gantt_task_line.search-dim { opacity: 0.2; }
   .gantt_row.search-dim-row { opacity: 0.45; }
   .gantt_task_line.critical { outline: 3px solid #1a1a1a; outline-offset: 1px; }
@@ -170,6 +226,9 @@
   /* The row under the mouse darkens in the grid and in the timeline. The row colors above have the
      #gantt_here prefix, so they win over the grey hover of dhtmlx, and this layer darkens them. */
   #gantt_here { --dhx-gantt-base-colors-hover-color: var(--dhx-gantt-task-row-background); }
+  #gantt_here .gantt_row.row-hover, #gantt_here .gantt_task_row.row-hover {
+    background-image: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07)) !important;
+  }
   /* The date row of the header has a line of marks under the date: holidays and days off. dhtmlx gives
      the rows of the header the same height, so the date row, the last one, takes what the row above leaves. */
   #gantt_here .gantt_task_scale { display: flex; flex-direction: column; }
@@ -178,31 +237,29 @@
   #gantt_here .gantt_task_scale .gantt_scale_line:last-child { line-height: normal !important; }
   #gantt_here .gantt_scale_line:last-child .gantt_scale_cell { height: 100%; }
   #gantt_here .gantt_scale_line:last-child .gantt_scale_cell > span { display: block; height: 100%; }
+  /* The marks fit a line of 16px, so they have fixed sizes of their own */
   .marked-cell { position: relative; height: 100%; }
   .marked-label { line-height: 16px; padding-top: 2px; }
   .marked-marks { display: flex; justify-content: center; align-items: center; height: 16px; }
   .holiday-flag { color: #c62828; }
-  .holiday-count { font-size: 10px; color: #c62828; font-weight: 600; margin: 0 3px 0 1px; }
-  .holiday-text { font-size: 9px; font-weight: 700; letter-spacing: 0.3px; line-height: 13px; }
+  .holiday-count { font-size: 10px; color: #c62828; font-weight: var(--bold-weight); margin: 0 3px 0 1px; }
+  .holiday-text { font-size: 9px; font-weight: var(--bold-weight); letter-spacing: 0.3px; line-height: 13px; }
   .off-avatar { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
     border-radius: 50%; border: 1px solid #fff; box-sizing: border-box; color: #fff; font-size: 8px;
-    font-weight: 700; letter-spacing: -0.2px; text-transform: none; line-height: 1; }
+    font-weight: var(--bold-weight); letter-spacing: -0.2px; text-transform: none; line-height: 1; }
   .off-avatar + .off-avatar, .holiday-flag + .off-avatar { margin-left: -4px; }
   .holiday-flag + .off-avatar { margin-left: 2px; }
   .off-avatar.off-more { background: #888; }
   /* A long absence: a bar across its days, one lane for each absence at the same time */
-  .off-bar { position: absolute; left: -1px; right: -1px; height: 9px; color: #fff; font-size: 7px; font-weight: 700;
-    line-height: 9px; padding-left: 4px; text-align: left; text-transform: none; overflow: hidden; }
+  .off-bar { position: absolute; left: -1px; right: -1px; height: 9px; color: #fff; font-size: 7px;
+    font-weight: var(--bold-weight); line-height: 9px; padding-left: 4px; text-align: left; text-transform: none; overflow: hidden; }
   .off-bar.bar-first { left: 2px; border-radius: 5px 0 0 5px; }
   .off-bar.bar-last { right: 2px; border-radius: 0 5px 5px 0; }
   .off-bar.bar-first.bar-last { border-radius: 5px; }
   /* The info popup has the look of the dhtmlx tooltip (class gantt_tooltip); the page places it */
   #task-popup { position: fixed; z-index: 10001; pointer-events: none; }
   #task-popup:not(.shown) { display: none; }
-  #gantt_here .gantt_row.row-hover, #gantt_here .gantt_task_row.row-hover {
-    background-image: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07)) !important;
-  }
-  .gantt_row.change-removed-row { color: #999; text-decoration: line-through; }
+  .gantt_row.change-removed-row { color: var(--done-color); text-decoration: line-through; }
   .gantt_task_line.change-removed { opacity: 0.5; }
   .gantt_task_line.roadmap-epic { opacity: 0.75;
     background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.45) 0 6px, transparent 6px 12px); }
@@ -216,40 +273,43 @@
   @media (prefers-reduced-motion: reduce) {
     .gantt_task_line.due-late { animation: none; }
   }
-  .delta-up { color: #c62828; font-weight: 600; }
-  .delta-down { color: #2e7d32; font-weight: 600; }
-  .group-end-marker { position: absolute; width: 12px; height: 12px; background: #333; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; pointer-events: auto; }
+  .delta-up { color: #c62828; font-weight: var(--bold-weight); }
+  .delta-down { color: #2e7d32; font-weight: var(--bold-weight); }
+  /* The marks for the end of a bar and for a due date, from MARKER_TYPES; the script sets their place */
+  .bar-marker { position: absolute; z-index: 2; box-sizing: border-box; pointer-events: auto; }
+  .bar-marker.black { color: #333; }
+  .bar-marker.red { color: #d62728; }
+  .bar-marker.green { color: #2ca02c; }
+  .bar-marker.yellow { color: #f2c200; }
+  .bar-marker.blue { color: #1f77b4; }
+  .bar-marker.diamond, .bar-marker.dot { width: 12px; height: 12px; border: 1px solid #fff; background: currentColor; }
+  .bar-marker.diamond { transform: rotate(45deg); }
+  .bar-marker.dot { border-radius: 50%; }
+  .bar-marker.triangle { width: 14px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .bar-marker.flag { width: 14px; height: 14px; }
+  .bar-marker.star { width: 16px; height: 16px; }
+  .bar-marker svg { display: block; width: 100%; height: 100%; }
+  .bar-marker.line { width: 3px; background: currentColor; }
+  /* A dark edge keeps a yellow mark visible on a light or yellow row */
+  .bar-marker.yellow.diamond, .bar-marker.yellow.dot { border-color: rgba(0, 0, 0, 0.45); }
+  .bar-marker.yellow.triangle, .bar-marker.yellow.line { filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.7)); }
   /* External work: a dashed outline, as it takes no hours of the team */
   .gantt_task_line.external-task { border: 2px dashed rgba(0, 0, 0, 0.55); box-sizing: border-box; }
-  /* The workload section: a row per team member on the timeline of the chart, under it */
-  /* The sections that open and close: the workload, the budget and the trend */
-  #workload, #budget, #trend { margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }
-  #workload summary, #budget summary, #trend summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
-    background: #f8f8f8; border-radius: 6px; }
-  #workload summary h3, #budget summary h3, #trend summary h3 { display: inline; margin: 0; }
-  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker, #trend summary::-webkit-details-marker { display: none; }
-  /* The flex layout hides the marker of the summary, so it gets its own arrow */
-  #workload summary::before, #budget summary::before, #trend summary::before { content: "\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }
-  #workload[open] summary::before, #budget[open] summary::before, #trend[open] summary::before { content: "\25BE"; }
-  #workload[open] summary, #budget[open] summary, #trend[open] summary { border-radius: 6px 6px 0 0; }
-  #workload-body, #capacity-body { display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
-  #workload-names, #capacity-names { flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }
-  .workload-name { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
-    border-bottom: var(--dhx-gantt-task-row-border); box-sizing: border-box; }
-  .workload-name[hidden] { display: none; }
-  #workload-timeline, #capacity-timeline { flex: none; overflow: hidden; position: relative; }
-  #workload-canvas, #capacity-canvas { position: relative; }
-  .workload-today { position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 3; }
+  /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
+  .baseline-bar { position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
+    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }
+  #changes-summary[hidden] { display: none; }
+  #changes-summary { margin-top: 20px; padding: 10px 16px; background: var(--panel-background); border-radius: 6px; }
+  #changes-summary h3 { margin: 4px 0 8px; }
+  #changes-summary ul { margin: 6px 0; }
+  #changes-summary details { margin: 2px 0 6px; }
+
+  /* The workload section: the bars of each team member, and the capacity table */
+  .workload-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--today-color); z-index: 3; }
   .workload-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-  .workload-free-label { color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }
-  .workload-legend { font-size: var(--small-font-size); margin-left: 10px; }
-  #workload:not([open]) .workload-legend { display: none; }  /* the legend shows only while the section is open */
-  .workload-legend .workload-swatch { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle;
-    border-radius: 2px; }
+  .workload-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
   /* The rows have the lines of the rows of the chart, and the bars the shape of its bars */
-  .workload-row { position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--dhx-gantt-task-row-border);
-    z-index: 1; }
+  .workload-row { position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--row-border); z-index: 1; }
   .workload-piece { position: absolute; z-index: 2; box-sizing: border-box; border: var(--dhx-gantt-task-border);
     border-radius: var(--dhx-gantt-task-border-radius); }
   #workload-canvas .workload-off { position: absolute; z-index: 0; }
@@ -257,30 +317,15 @@
   .workload-off { background: #f0f0f0; }
   .workload-free { background: #e15759; }
   .workload-piece, .workload-off, .workload-swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  /* The capacity table under the workload bars has the rows of the workload, with a cell per column of the timeline */
   .capacity-cell { position: absolute; height: 32px; line-height: 32px; box-sizing: border-box; text-align: center;
-    overflow: hidden; white-space: nowrap;
-    border-right: var(--dhx-gantt-task-row-border); border-bottom: var(--dhx-gantt-task-row-border); }
-  .capacity-header { color: var(--dhx-gantt-scale-color); background: #f8f8f8; }  /* the background of the section title */
-  .capacity-total { font-weight: var(--dhx-gantt-heading-font-weight); }
-  .due-marker { position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
-    transform: rotate(45deg); z-index: 2; }
-  /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
-  .baseline-bar { position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
-    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }
-  #compare-plan-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-  #compare-plan-wrap[hidden] { display: none; }
-  #compare-plan { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }
-  #compare-plan.comparing { border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }
-  #changes-summary[hidden] { display: none; }
-  #changes-summary { margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }
-  .trend-body { padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
-  #changes-summary h3 { margin: 4px 0 8px; }
-  #changes-summary ul { margin: 6px 0; }
-  #changes-summary details { margin: 2px 0 6px; }
-  #trend-svg { width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }
-  #trend-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
-  #trend-svg .axis { font-size: var(--small-font-size); fill: var(--dhx-gantt-scale-color); }
+    overflow: hidden; white-space: nowrap; border-right: var(--row-border); border-bottom: var(--row-border); }
+  .capacity-header { color: var(--muted-color); background: var(--panel-background); }
+  .capacity-total { font-weight: var(--bold-weight); }
+
+  /* The trend section */
+  #trend-svg { width: 900px; max-width: 100%; height: auto; display: block; background: #fff; }
+  #trend-svg .grid, .budget-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
+  .chart-svg .axis { font-size: var(--text-size); fill: var(--muted-color); }  /* as the date header of the chart */
   #trend-svg .diagonal { stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }
   #trend-svg polyline { fill: none; stroke-width: 2; }
   #trend-svg .whole-plan polyline { stroke-width: 3; }
@@ -288,39 +333,28 @@
   #trend-svg .trend-series { transition: opacity 0.15s; }
   #trend-svg.highlighting .trend-series { opacity: 0.15; }
   #trend-svg.highlighting .trend-series.active { opacity: 1; }
-  #trend-legend { margin: 8px 0; font-size: var(--small-font-size); }
-  .trend-legend-item { display: inline-flex; align-items: center; margin-right: 16px; cursor: default; }
+  #trend-legend { margin: 8px 0; }
+  .trend-legend-item { cursor: default; }
   .trend-legend-item .swatch { display: inline-block; width: 14px; height: 3px; margin-right: 6px; }
-  .trend-help { font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 0; }
-  /* The table has the header and the row lines of the grid of the chart */
-  #trend table { border-collapse: collapse; margin-top: 6px; background: #fff; }
-  #trend th, #trend td { height: 32px; padding: 0 10px; border-bottom: var(--dhx-gantt-task-row-border); text-align: left; }
-  #trend tr:first-child th { background: var(--dhx-gantt-grid-scale-background); color: var(--dhx-gantt-grid-scale-color);
-    font-weight: var(--dhx-gantt-regular-font-weight); border-bottom: var(--dhx-gantt-scale-border-horizontal); }
-  /* The colors of the space rows of the chart */
-  #trend tr.space-row th {
-    background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
-  }
-  #trend tr.whole-plan-row td { font-weight: 700; }
-  #budget[hidden] { display: none; }
-  #budget .budget-grid { padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
-  .budget-legend { margin-left: 10px; font-size: var(--small-font-size); }
-  .budget-legend-item { display: inline-flex; align-items: center; margin-right: 16px; }
+  .trend-help { margin: 0; }
+  #trend table { margin-top: 6px; }
+  #trend tr.whole-plan-row td { font-weight: var(--bold-weight); }
+
+  /* The budget section */
+  /* A card is as wide as its chart, which is drawn at its own size; in a narrower window both get smaller */
+  .budget-grid { display: flex; flex-wrap: wrap; gap: 14px; }
   .budget-legend .swatch { display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }
   .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after { content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }
   .budget-legend .swatch.circle::after { border-radius: 50%; }
   .budget-legend .swatch.baseline { border-top: 2px dashed #52514e; }
   .budget-legend .swatch.spent, .budget-legend .swatch.spent::after { border-color: #2a78d6; background: #2a78d6; }
   .budget-legend .swatch.eac, .budget-legend .swatch.eac::after { border-color: #eb6834; background: #eb6834; }
-  .budget-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }
-  .budget-card { padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .budget-card { flex: 0 1 562px; min-width: 0; box-sizing: border-box; padding: 8px 10px; background: #fff;
+    border: 1px solid var(--border-color); border-radius: 6px; }
   .budget-card[hidden] { display: none; }
-  .budget-title { font-weight: 700; }
-  .budget-key { font-weight: 400; color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); }
-  .budget-summary { font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 2px 0 4px; }
-  .budget-svg { width: 100%; height: auto; display: block; }
-  .budget-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
-  .budget-svg .axis { font-size: 10px; fill: #666; }
+  .budget-title { font-weight: var(--bold-weight); }
+  .budget-summary { margin: 2px 0 4px; }
+  .budget-svg { width: 540px; max-width: 100%; height: auto; display: block; }
   .budget-svg polyline { fill: none; stroke-width: 2; }
   .budget-svg .budget-baseline { stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }
   .budget-svg .budget-now { stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }
@@ -330,45 +364,37 @@
   .budget-svg .budget-eac-dot { fill: #eb6834; }
   .budget-svg .budget-hover { fill: transparent; }
   .budget-svg .budget-hover:hover { fill: rgba(0, 0, 0, 0.05); }
-  .type-icon { margin-right: 5px; }
-  img.type-icon { width: 16px; height: 16px; vertical-align: -3px; }
-  .tree-buttons { margin-left: 12px; }
-  .tree-buttons button {
-    padding: 1px 8px; margin-right: 4px; border: 1px solid #ccc; border-radius: 4px;
-    background: #fff; cursor: pointer; font-size: 11px;
-  }
-  .tree-buttons button:hover { background: #e8e8e8; }
   #gantt_here .gantt_row.status-color-0, #gantt_here .gantt_task_row.status-color-0 { background: #ffcccc; }
   .gantt_row.badge-stripe-0 .gantt_cell:first-child { padding-left: 6px; box-shadow: inset 4px 0 0 #d9a520; }
 </style>
 </head>
 <body>
-<h2 class="page-title"><span>Gantt Chart — 2026-11-13</span><a class="powered-by" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
+<h2 class="page-title"><span>Gantt Chart — 2026-11-13</span><a class="powered-by note" href="https://rolfchess.github.io/jira-smurf/" target="_blank" rel="noopener">powered by jira-smurf</a></h2>
 <div id="toolbar">
-  <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
+  <button id="refresh-button" class="button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
   <div class="zoom-buttons">
-    <button onclick="chooseZoom('day')">Day</button>
-    <button onclick="chooseZoom('week')">Week</button>
-    <button onclick="chooseZoom('month')">Month</button>
-    <button onclick="chooseZoom('quarter')">Quarter</button>
-    <button onclick="chooseZoom(null)">Fit All</button>
+    <button class="button" onclick="chooseZoom('day')">Day</button>
+    <button class="button" onclick="chooseZoom('week')">Week</button>
+    <button class="button" onclick="chooseZoom('month')">Month</button>
+    <button class="button" onclick="chooseZoom('quarter')">Quarter</button>
+    <button class="button" onclick="chooseZoom(null)">Fit All</button>
   </div>
   <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
   <div id="date-filter" hidden title="Show only the stories planned or done in these dates">
-    From <input type="date" id="date-from" onchange="onDateFilterChange()">
-    to <input type="date" id="date-to" onchange="onDateFilterChange()">
-    <button id="date-clear" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
+    From <input type="date" id="date-from" class="input" onchange="onDateFilterChange()">
+    to <input type="date" id="date-to" class="input" onchange="onDateFilterChange()">
+    <button id="date-clear" class="button" hidden onclick="clearDateFilter()" title="Clear the dates">&times;</button>
   </div>
   <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
   <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
     Compare with plan
-    <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
+    <select id="compare-plan" class="input" onchange="onComparePlanChange()"><option value="">none</option></select>
   </label>
-  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
-  <button id="pdf-button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
+  <button id="today-button" class="button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="pdf-button" class="button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
   <div id="search-wrap">
-    <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
-    <span id="search-count"></span>
+    <input id="search-input" class="input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
+    <span id="search-count" class="note"></span>
   </div>
 </div>
 <div id="refresh-error" hidden role="alert">
@@ -428,15 +454,15 @@ function refreshChart() {
     });
 }
 </script>
-<div id="gantt_here"></div>
-<details id="workload"><summary><h3>Workload per developer</h3><span class="workload-legend"><span class="workload-swatch workload-work"></span>work<span class="workload-swatch workload-off"></span>time off<span class="workload-swatch workload-free"></span>available</span></summary><div id="workload-body"><div id="workload-names"><div class="workload-name" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span><span class="workload-free-label">788 h available until 12 May 2027</span></div><div class="workload-name" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span><span class="workload-free-label">634 h available until 12 May 2027</span></div><div class="workload-name" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span><span class="workload-free-label">736 h available until 12 May 2027</span></div><div class="workload-name" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span><span class="workload-free-label">401 h available until 12 May 2027</span></div></div><div id="workload-timeline"><div id="workload-canvas"></div></div></div><div id="capacity-body"><div id="capacity-names"><div class="workload-name capacity-header">Available hours</div><div class="workload-name" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span></div><div class="workload-name" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span></div><div class="workload-name" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span></div><div class="workload-name" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span></div><div class="workload-name capacity-total">Total</div></div><div id="capacity-timeline"><div id="capacity-canvas"></div></div></div></details>
+<div id="gantt-frame"><div id="gantt_here"></div></div>
+<details id="workload" class="section"><summary><h3>Workload per developer</h3><span class="legend"><span class="legend-item"><span class="workload-swatch workload-work"></span>work</span><span class="legend-item"><span class="workload-swatch workload-off"></span>time off</span><span class="legend-item"><span class="workload-swatch workload-free"></span>available</span></span></summary><div id="workload-body" class="section-body section-rows"><div id="workload-names" class="row-labels"><div class="row-label" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span><span class="note">788 h available until 12 May 2027</span></div><div class="row-label" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span><span class="note">634 h available until 12 May 2027</span></div><div class="row-label" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span><span class="note">736 h available until 12 May 2027</span></div><div class="row-label" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span><span class="note">401 h available until 12 May 2027</span></div></div><div id="workload-timeline" class="row-timeline"><div id="workload-canvas" class="row-canvas"></div></div></div><div id="capacity-body" class="section-rows"><div id="capacity-names" class="row-labels"><div class="row-label capacity-header">Available hours</div><div class="row-label" data-member="Alice Baker"><span class="workload-dot" style="background:#e15759"></span><span>Alice Baker</span></div><div class="row-label" data-member="Bob Carter"><span class="workload-dot" style="background:#4e79a7"></span><span>Bob Carter</span></div><div class="row-label" data-member="Carol Dixon"><span class="workload-dot" style="background:#59a14f"></span><span>Carol Dixon</span></div><div class="row-label" data-member="Dave Evans"><span class="workload-dot" style="background:#b07aa1"></span><span>Dave Evans</span></div><div class="row-label capacity-total">Total</div></div><div id="capacity-timeline" class="row-timeline"><div id="capacity-canvas" class="row-canvas"></div></div></div></details>
 <div id="changes-summary" hidden></div>
-<details id="trend"><summary><h3>Planned end date per run</h3></summary>
-<div class="trend-body">
-<p class="trend-help">Each line is an epic. A flat line means its planned end did not move.
+<details id="trend" class="section"><summary><h3>Planned end date per run</h3></summary>
+<div class="section-body padded">
+<p class="trend-help note">Each line is an epic. A flat line means its planned end did not move.
 A rising line means it moved later. The gray diagonal shows where the planned end equals the run date.</p>
-<div id="trend-legend"><span class="trend-legend-item" data-epic="(No Epic)"><span class="swatch" style="background:#4e79a7"></span>(No Epic)</span><span class="trend-legend-item" data-epic="Invoice export"><span class="swatch" style="background:#f28e2b"></span>Invoice export</span><span class="trend-legend-item" data-epic="Mobile layout"><span class="swatch" style="background:#e15759"></span>Mobile layout</span><span class="trend-legend-item" data-epic="Customer sign-up"><span class="swatch" style="background:#76b7b2"></span>Customer sign-up</span><span class="trend-legend-item" data-epic="Shopping cart"><span class="swatch" style="background:#59a14f"></span>Shopping cart</span><span class="trend-legend-item" data-epic="Loyalty programme"><span class="swatch" style="background:#edc948"></span>Loyalty programme</span><span class="trend-legend-item" data-epic="Product search"><span class="swatch" style="background:#b07aa1"></span>Product search</span><span class="trend-legend-item" data-epic="Whole plan"><span class="swatch" style="background:#333"></span>Whole plan</span></div>
-<svg id="trend-svg" viewBox="0 0 900 420" role="img" aria-label="Planned end date of each epic at each run"><line class="grid" x1="90" x2="880" y1="280.3" y2="280.3"/><text class="axis" x="82" y="284.3" text-anchor="end">2026-11</text><line class="grid" x1="90" x2="880" y1="190.5" y2="190.5"/><text class="axis" x="82" y="194.5" text-anchor="end">2026-12</text><line class="grid" x1="90" x2="880" y1="97.8" y2="97.8"/><text class="axis" x="82" y="101.8" text-anchor="end">2027-01</text><line class="grid" x1="654.3" x2="654.3" y1="20" y2="370"/><text class="axis" x="654.3" y="388" text-anchor="middle">2026-11</text><text class="axis" x="485" y="414" text-anchor="middle">Run date</text><line class="diagonal" x1="90.0" y1="370.0" x2="880.0" y2="244.4"/><g class="trend-series " data-epic="(No Epic)"><polyline points="90.0,256.3 353.3,103.8 616.7,61.9 823.6,43.9 880.0,46.9" stroke="#4e79a7"><title>(No Epic)</title></polyline><circle cx="90.0" cy="256.3" r="4" fill="#4e79a7"><title>(No Epic)
+<div id="trend-legend" class="legend"><span class="legend-item trend-legend-item" data-epic="(No Epic)"><span class="swatch" style="background:#4e79a7"></span>(No Epic)</span><span class="legend-item trend-legend-item" data-epic="Invoice export"><span class="swatch" style="background:#f28e2b"></span>Invoice export</span><span class="legend-item trend-legend-item" data-epic="Mobile layout"><span class="swatch" style="background:#e15759"></span>Mobile layout</span><span class="legend-item trend-legend-item" data-epic="Customer sign-up"><span class="swatch" style="background:#76b7b2"></span>Customer sign-up</span><span class="legend-item trend-legend-item" data-epic="Shopping cart"><span class="swatch" style="background:#59a14f"></span>Shopping cart</span><span class="legend-item trend-legend-item" data-epic="Loyalty programme"><span class="swatch" style="background:#edc948"></span>Loyalty programme</span><span class="legend-item trend-legend-item" data-epic="Product search"><span class="swatch" style="background:#b07aa1"></span>Product search</span><span class="legend-item trend-legend-item" data-epic="Whole plan"><span class="swatch" style="background:#333"></span>Whole plan</span></div>
+<svg id="trend-svg" class="chart-svg" viewBox="0 0 900 420" role="img" aria-label="Planned end date of each epic at each run"><line class="grid" x1="90" x2="880" y1="280.3" y2="280.3"/><text class="axis" x="82" y="284.3" text-anchor="end">2026-11</text><line class="grid" x1="90" x2="880" y1="190.5" y2="190.5"/><text class="axis" x="82" y="194.5" text-anchor="end">2026-12</text><line class="grid" x1="90" x2="880" y1="97.8" y2="97.8"/><text class="axis" x="82" y="101.8" text-anchor="end">2027-01</text><line class="grid" x1="654.3" x2="654.3" y1="20" y2="370"/><text class="axis" x="654.3" y="388" text-anchor="middle">2026-11</text><text class="axis" x="485" y="414" text-anchor="middle">Run date</text><line class="diagonal" x1="90.0" y1="370.0" x2="880.0" y2="244.4"/><g class="trend-series " data-epic="(No Epic)"><polyline points="90.0,256.3 353.3,103.8 616.7,61.9 823.6,43.9 880.0,46.9" stroke="#4e79a7"><title>(No Epic)</title></polyline><circle cx="90.0" cy="256.3" r="4" fill="#4e79a7"><title>(No Epic)
 Run 2026-10-02: planned end 2026-11-09</title></circle><circle cx="353.3" cy="103.8" r="4" fill="#4e79a7"><title>(No Epic)
 Run 2026-10-16: planned end 2026-12-30</title></circle><circle cx="616.7" cy="61.9" r="4" fill="#4e79a7"><title>(No Epic)
 Run 2026-10-30: planned end 2027-01-13</title></circle><circle cx="823.6" cy="43.9" r="4" fill="#4e79a7"><title>(No Epic)
@@ -476,8 +502,8 @@ Run 2026-10-16: planned end 2027-01-27</title></circle><circle cx="616.7" cy="20
 Run 2026-10-30: planned end 2027-01-27</title></circle><circle cx="823.6" cy="20.0" r="4" fill="#333"><title>Whole plan
 Run 2026-11-10: planned end 2027-01-27</title></circle><circle cx="880.0" cy="20.0" r="4" fill="#333"><title>Whole plan
 Run 2026-11-13: planned end 2027-01-27</title></circle></g></svg>
-<table><tr><th>Epic</th><th>Planned end 2026-11-10</th><th>Latest planned end</th><th>Moved</th></tr><tr><td>(No Epic)</td><td>2027-01-19</td><td>2027-01-18</td><td>−1 working days</td></tr><tr class="space-row"><th colspan="4">Billing</th></tr><tr><td>Invoice export</td><td>2026-12-08</td><td>2026-12-10</td><td>+2 working days</td></tr><tr><td>Mobile layout</td><td>2026-12-11</td><td>2026-12-16</td><td>+3 working days</td></tr><tr class="space-row"><th colspan="4">Webshop</th></tr><tr><td>Customer sign-up</td><td>2026-11-17</td><td>2026-11-18</td><td>+1 working days</td></tr><tr><td>Shopping cart</td><td>2026-12-01</td><td>2026-12-10</td><td>+7 working days</td></tr><tr><td>Loyalty programme</td><td>2027-01-27</td><td>2027-01-27</td><td>no change</td></tr><tr><td>Product search</td><td>2027-01-18</td><td>2027-01-11</td><td>−5 working days</td></tr><tr class="whole-plan-row"><td>Whole plan</td><td>2027-01-27</td><td>2027-01-27</td><td>no change</td></tr></table>
-</div></details><details id="budget" open><summary><h3>Budget per epic</h3><span class="budget-legend"><span class="budget-legend-item"><span class="swatch baseline"></span>Baseline</span><span class="budget-legend-item"><span class="swatch spent circle"></span>Spent</span><span class="budget-legend-item"><span class="swatch eac square"></span>EAC</span></span></summary><div class="budget-grid"><div class="budget-card" data-active="0"><div class="budget-title">Customer sign-up <span class="budget-key">SHOP-1</span></div><div class="budget-summary">Baseline 200 h · Spent 128 h · EAC 208 h</div><svg class="budget-svg" viewBox="0 0 300 170" role="img" aria-label="Budget of Customer sign-up"><line class="grid" x1="38" y1="146.0" x2="292" y2="146.0"/><text class="axis" x="34" y="149.0" text-anchor="end">0</text><line class="grid" x1="38" y1="111.5" x2="292" y2="111.5"/><text class="axis" x="34" y="114.5" text-anchor="end">100</text><line class="grid" x1="38" y1="77.0" x2="292" y2="77.0"/><text class="axis" x="34" y="80.0" text-anchor="end">200</text><line class="grid" x1="38" y1="42.5" x2="292" y2="42.5"/><text class="axis" x="34" y="45.5" text-anchor="end">300</text><line class="grid" x1="38" y1="8.0" x2="292" y2="8.0"/><text class="axis" x="34" y="11.0" text-anchor="end">400</text><text class="axis" x="52.1" y="162" text-anchor="middle">W37</text><text class="axis" x="108.6" y="162" text-anchor="middle">W39</text><text class="axis" x="165.0" y="162" text-anchor="middle">W41</text><text class="axis" x="221.4" y="162" text-anchor="middle">W43</text><text class="axis" x="277.9" y="162" text-anchor="middle">W45</text><line class="budget-baseline" x1="38" y1="77.0" x2="292" y2="77.0"/><line class="budget-now" x1="277.9" y1="8" x2="277.9" y2="146"/><polyline class="budget-spent" points="52.1,135.7 80.3,121.8 108.6,112.9 136.8,110.8 165.0,110.8 193.2,110.8 221.4,110.8 249.7,109.4 277.9,101.8"/><polyline class="budget-eac" points="52.1,102.5 80.3,102.5 108.6,107.4 136.8,105.3 165.0,105.3 193.2,105.3 221.4,83.2 249.7,81.8 277.9,74.2"/><circle class="budget-spent-dot" cx="52.1" cy="135.7" r="3"/><circle class="budget-spent-dot" cx="80.3" cy="121.8" r="3"/><circle class="budget-spent-dot" cx="108.6" cy="112.9" r="3"/><circle class="budget-spent-dot" cx="136.8" cy="110.8" r="3"/><circle class="budget-spent-dot" cx="165.0" cy="110.8" r="3"/><circle class="budget-spent-dot" cx="193.2" cy="110.8" r="3"/><circle class="budget-spent-dot" cx="221.4" cy="110.8" r="3"/><circle class="budget-spent-dot" cx="249.7" cy="109.4" r="3"/><circle class="budget-spent-dot" cx="277.9" cy="101.8" r="3"/><rect class="budget-eac-dot" x="49.1" y="99.5" width="6" height="6"/><rect class="budget-eac-dot" x="77.3" y="99.5" width="6" height="6"/><rect class="budget-eac-dot" x="105.6" y="104.4" width="6" height="6"/><rect class="budget-eac-dot" x="133.8" y="102.3" width="6" height="6"/><rect class="budget-eac-dot" x="162.0" y="102.3" width="6" height="6"/><rect class="budget-eac-dot" x="190.2" y="102.3" width="6" height="6"/><rect class="budget-eac-dot" x="218.4" y="80.2" width="6" height="6"/><rect class="budget-eac-dot" x="246.7" y="78.8" width="6" height="6"/><rect class="budget-eac-dot" x="274.9" y="71.2" width="6" height="6"/><rect class="budget-hover" x="38.0" y="8" width="28.2" height="138"><title>W37-2026: Baseline 200 h, Spent 30 h, EAC 126 h</title></rect><rect class="budget-hover" x="66.2" y="8" width="28.2" height="138"><title>W38-2026: Baseline 200 h, Spent 70 h, EAC 126 h</title></rect><rect class="budget-hover" x="94.4" y="8" width="28.2" height="138"><title>W39-2026: Baseline 200 h, Spent 96 h, EAC 112 h</title></rect><rect class="budget-hover" x="122.7" y="8" width="28.2" height="138"><title>W40-2026: Baseline 200 h, Spent 102 h, EAC 118 h</title></rect><rect class="budget-hover" x="150.9" y="8" width="28.2" height="138"><title>W41-2026: Baseline 200 h, Spent 102 h, EAC 118 h</title></rect><rect class="budget-hover" x="179.1" y="8" width="28.2" height="138"><title>W42-2026: Baseline 200 h, Spent 102 h, EAC 118 h</title></rect><rect class="budget-hover" x="207.3" y="8" width="28.2" height="138"><title>W43-2026: Baseline 200 h, Spent 102 h, EAC 182 h</title></rect><rect class="budget-hover" x="235.6" y="8" width="28.2" height="138"><title>W44-2026: Baseline 200 h, Spent 106 h, EAC 186 h</title></rect><rect class="budget-hover" x="263.8" y="8" width="28.2" height="138"><title>W45-2026: Baseline 200 h, Spent 128 h, EAC 208 h</title></rect></svg></div><div class="budget-card" data-active="1"><div class="budget-title">Shopping cart <span class="budget-key">SHOP-2</span></div><div class="budget-summary">Baseline 150 h · Spent 218 h · EAC 394 h</div><svg class="budget-svg" viewBox="0 0 300 170" role="img" aria-label="Budget of Shopping cart"><line class="grid" x1="38" y1="146.0" x2="292" y2="146.0"/><text class="axis" x="34" y="149.0" text-anchor="end">0</text><line class="grid" x1="38" y1="111.5" x2="292" y2="111.5"/><text class="axis" x="34" y="114.5" text-anchor="end">200</text><line class="grid" x1="38" y1="77.0" x2="292" y2="77.0"/><text class="axis" x="34" y="80.0" text-anchor="end">400</text><line class="grid" x1="38" y1="42.5" x2="292" y2="42.5"/><text class="axis" x="34" y="45.5" text-anchor="end">600</text><line class="grid" x1="38" y1="8.0" x2="292" y2="8.0"/><text class="axis" x="34" y="11.0" text-anchor="end">800</text><text class="axis" x="52.1" y="162" text-anchor="middle">W37</text><text class="axis" x="108.6" y="162" text-anchor="middle">W39</text><text class="axis" x="165.0" y="162" text-anchor="middle">W41</text><text class="axis" x="221.4" y="162" text-anchor="middle">W43</text><text class="axis" x="277.9" y="162" text-anchor="middle">W45</text><line class="budget-baseline" x1="38" y1="120.1" x2="292" y2="120.1"/><line class="budget-now" x1="277.9" y1="8" x2="277.9" y2="146"/><polyline class="budget-spent" points="52.1,142.9 80.3,138.4 108.6,132.9 136.8,128.8 165.0,125.3 193.2,122.5 221.4,117.7 249.7,113.6 277.9,108.4"/><polyline class="budget-eac" points="52.1,101.5 80.3,97.0 108.6,91.5 136.8,87.3 165.0,90.8 193.2,92.2 221.4,87.3 249.7,83.2 277.9,78.0"/><circle class="budget-spent-dot" cx="52.1" cy="142.9" r="3"/><circle class="budget-spent-dot" cx="80.3" cy="138.4" r="3"/><circle class="budget-spent-dot" cx="108.6" cy="132.9" r="3"/><circle class="budget-spent-dot" cx="136.8" cy="128.8" r="3"/><circle class="budget-spent-dot" cx="165.0" cy="125.3" r="3"/><circle class="budget-spent-dot" cx="193.2" cy="122.5" r="3"/><circle class="budget-spent-dot" cx="221.4" cy="117.7" r="3"/><circle class="budget-spent-dot" cx="249.7" cy="113.6" r="3"/><circle class="budget-spent-dot" cx="277.9" cy="108.4" r="3"/><rect class="budget-eac-dot" x="49.1" y="98.5" width="6" height="6"/><rect class="budget-eac-dot" x="77.3" y="94.0" width="6" height="6"/><rect class="budget-eac-dot" x="105.6" y="88.5" width="6" height="6"/><rect class="budget-eac-dot" x="133.8" y="84.3" width="6" height="6"/><rect class="budget-eac-dot" x="162.0" y="87.8" width="6" height="6"/><rect class="budget-eac-dot" x="190.2" y="89.2" width="6" height="6"/><rect class="budget-eac-dot" x="218.4" y="84.3" width="6" height="6"/><rect class="budget-eac-dot" x="246.7" y="80.2" width="6" height="6"/><rect class="budget-eac-dot" x="274.9" y="75.0" width="6" height="6"/><rect class="budget-hover" x="38.0" y="8" width="28.2" height="138"><title>W37-2026: Baseline 150 h, Spent 18 h, EAC 258 h</title></rect><rect class="budget-hover" x="66.2" y="8" width="28.2" height="138"><title>W38-2026: Baseline 150 h, Spent 44 h, EAC 284 h</title></rect><rect class="budget-hover" x="94.4" y="8" width="28.2" height="138"><title>W39-2026: Baseline 150 h, Spent 76 h, EAC 316 h</title></rect><rect class="budget-hover" x="122.7" y="8" width="28.2" height="138"><title>W40-2026: Baseline 150 h, Spent 100 h, EAC 340 h</title></rect><rect class="budget-hover" x="150.9" y="8" width="28.2" height="138"><title>W41-2026: Baseline 150 h, Spent 120 h, EAC 320 h</title></rect><rect class="budget-hover" x="179.1" y="8" width="28.2" height="138"><title>W42-2026: Baseline 150 h, Spent 136 h, EAC 312 h</title></rect><rect class="budget-hover" x="207.3" y="8" width="28.2" height="138"><title>W43-2026: Baseline 150 h, Spent 164 h, EAC 340 h</title></rect><rect class="budget-hover" x="235.6" y="8" width="28.2" height="138"><title>W44-2026: Baseline 150 h, Spent 188 h, EAC 364 h</title></rect><rect class="budget-hover" x="263.8" y="8" width="28.2" height="138"><title>W45-2026: Baseline 150 h, Spent 218 h, EAC 394 h</title></rect></svg></div><div class="budget-card" data-active="0"><div class="budget-title">Invoice export <span class="budget-key">SHOP-3</span></div><div class="budget-summary">Baseline 170 h · Spent 46 h · EAC 186 h</div><svg class="budget-svg" viewBox="0 0 300 170" role="img" aria-label="Budget of Invoice export"><line class="grid" x1="38" y1="146.0" x2="292" y2="146.0"/><text class="axis" x="34" y="149.0" text-anchor="end">0</text><line class="grid" x1="38" y1="111.5" x2="292" y2="111.5"/><text class="axis" x="34" y="114.5" text-anchor="end">100</text><line class="grid" x1="38" y1="77.0" x2="292" y2="77.0"/><text class="axis" x="34" y="80.0" text-anchor="end">200</text><line class="grid" x1="38" y1="42.5" x2="292" y2="42.5"/><text class="axis" x="34" y="45.5" text-anchor="end">300</text><line class="grid" x1="38" y1="8.0" x2="292" y2="8.0"/><text class="axis" x="34" y="11.0" text-anchor="end">400</text><text class="axis" x="53.9" y="162" text-anchor="middle">W38</text><text class="axis" x="85.6" y="162" text-anchor="middle">W39</text><text class="axis" x="117.4" y="162" text-anchor="middle">W40</text><text class="axis" x="149.1" y="162" text-anchor="middle">W41</text><text class="axis" x="180.9" y="162" text-anchor="middle">W42</text><text class="axis" x="212.6" y="162" text-anchor="middle">W43</text><text class="axis" x="244.4" y="162" text-anchor="middle">W44</text><text class="axis" x="276.1" y="162" text-anchor="middle">W45</text><line class="budget-baseline" x1="38" y1="87.3" x2="292" y2="87.3"/><line class="budget-now" x1="276.1" y1="8" x2="276.1" y2="146"/><polyline class="budget-spent" points="53.9,141.9 85.6,136.3 117.4,136.3 149.1,136.3 180.9,132.9 212.6,132.9 244.4,132.9 276.1,130.1"/><polyline class="budget-eac" points="53.9,97.7 85.6,92.2 117.4,92.2 149.1,92.2 180.9,88.7 212.6,84.6 244.4,98.4 276.1,81.8"/><circle class="budget-spent-dot" cx="53.9" cy="141.9" r="3"/><circle class="budget-spent-dot" cx="85.6" cy="136.3" r="3"/><circle class="budget-spent-dot" cx="117.4" cy="136.3" r="3"/><circle class="budget-spent-dot" cx="149.1" cy="136.3" r="3"/><circle class="budget-spent-dot" cx="180.9" cy="132.9" r="3"/><circle class="budget-spent-dot" cx="212.6" cy="132.9" r="3"/><circle class="budget-spent-dot" cx="244.4" cy="132.9" r="3"/><circle class="budget-spent-dot" cx="276.1" cy="130.1" r="3"/><rect class="budget-eac-dot" x="50.9" y="94.7" width="6" height="6"/><rect class="budget-eac-dot" x="82.6" y="89.2" width="6" height="6"/><rect class="budget-eac-dot" x="114.4" y="89.2" width="6" height="6"/><rect class="budget-eac-dot" x="146.1" y="89.2" width="6" height="6"/><rect class="budget-eac-dot" x="177.9" y="85.7" width="6" height="6"/><rect class="budget-eac-dot" x="209.6" y="81.6" width="6" height="6"/><rect class="budget-eac-dot" x="241.4" y="95.4" width="6" height="6"/><rect class="budget-eac-dot" x="273.1" y="78.8" width="6" height="6"/><rect class="budget-hover" x="38.0" y="8" width="31.8" height="138"><title>W38-2026: Baseline 170 h, Spent 12 h, EAC 140 h</title></rect><rect class="budget-hover" x="69.8" y="8" width="31.8" height="138"><title>W39-2026: Baseline 170 h, Spent 28 h, EAC 156 h</title></rect><rect class="budget-hover" x="101.5" y="8" width="31.8" height="138"><title>W40-2026: Baseline 170 h, Spent 28 h, EAC 156 h</title></rect><rect class="budget-hover" x="133.2" y="8" width="31.8" height="138"><title>W41-2026: Baseline 170 h, Spent 28 h, EAC 156 h</title></rect><rect class="budget-hover" x="165.0" y="8" width="31.8" height="138"><title>W42-2026: Baseline 170 h, Spent 38 h, EAC 166 h</title></rect><rect class="budget-hover" x="196.8" y="8" width="31.8" height="138"><title>W43-2026: Baseline 170 h, Spent 38 h, EAC 178 h</title></rect><rect class="budget-hover" x="228.5" y="8" width="31.8" height="138"><title>W44-2026: Baseline 170 h, Spent 38 h, EAC 138 h</title></rect><rect class="budget-hover" x="260.2" y="8" width="31.8" height="138"><title>W45-2026: Baseline 170 h, Spent 46 h, EAC 186 h</title></rect></svg></div><div class="budget-card" data-active="1"><div class="budget-title">Mobile layout <span class="budget-key">SHOP-4</span></div><div class="budget-summary">Baseline 100 h · Spent 30 h · EAC 118 h</div><svg class="budget-svg" viewBox="0 0 300 170" role="img" aria-label="Budget of Mobile layout"><line class="grid" x1="38" y1="146.0" x2="292" y2="146.0"/><text class="axis" x="34" y="149.0" text-anchor="end">0</text><line class="grid" x1="38" y1="111.5" x2="292" y2="111.5"/><text class="axis" x="34" y="114.5" text-anchor="end">50</text><line class="grid" x1="38" y1="77.0" x2="292" y2="77.0"/><text class="axis" x="34" y="80.0" text-anchor="end">100</text><line class="grid" x1="38" y1="42.5" x2="292" y2="42.5"/><text class="axis" x="34" y="45.5" text-anchor="end">150</text><line class="grid" x1="38" y1="8.0" x2="292" y2="8.0"/><text class="axis" x="34" y="11.0" text-anchor="end">200</text><text class="axis" x="53.9" y="162" text-anchor="middle">W38</text><text class="axis" x="85.6" y="162" text-anchor="middle">W39</text><text class="axis" x="117.4" y="162" text-anchor="middle">W40</text><text class="axis" x="149.1" y="162" text-anchor="middle">W41</text><text class="axis" x="180.9" y="162" text-anchor="middle">W42</text><text class="axis" x="212.6" y="162" text-anchor="middle">W43</text><text class="axis" x="244.4" y="162" text-anchor="middle">W44</text><text class="axis" x="276.1" y="162" text-anchor="middle">W45</text><line class="budget-baseline" x1="38" y1="77.0" x2="292" y2="77.0"/><line class="budget-now" x1="276.1" y1="8" x2="276.1" y2="146"/><polyline class="budget-spent" points="53.9,139.1 85.6,129.4 117.4,125.3 149.1,125.3 180.9,125.3 212.6,125.3 244.4,125.3 276.1,125.3"/><polyline class="budget-eac" points="53.9,67.3 85.6,57.7 117.4,53.5 149.1,64.6 180.9,64.6 212.6,64.6 244.4,64.6 276.1,64.6"/><circle class="budget-spent-dot" cx="53.9" cy="139.1" r="3"/><circle class="budget-spent-dot" cx="85.6" cy="129.4" r="3"/><circle class="budget-spent-dot" cx="117.4" cy="125.3" r="3"/><circle class="budget-spent-dot" cx="149.1" cy="125.3" r="3"/><circle class="budget-spent-dot" cx="180.9" cy="125.3" r="3"/><circle class="budget-spent-dot" cx="212.6" cy="125.3" r="3"/><circle class="budget-spent-dot" cx="244.4" cy="125.3" r="3"/><circle class="budget-spent-dot" cx="276.1" cy="125.3" r="3"/><rect class="budget-eac-dot" x="50.9" y="64.3" width="6" height="6"/><rect class="budget-eac-dot" x="82.6" y="54.7" width="6" height="6"/><rect class="budget-eac-dot" x="114.4" y="50.5" width="6" height="6"/><rect class="budget-eac-dot" x="146.1" y="61.6" width="6" height="6"/><rect class="budget-eac-dot" x="177.9" y="61.6" width="6" height="6"/><rect class="budget-eac-dot" x="209.6" y="61.6" width="6" height="6"/><rect class="budget-eac-dot" x="241.4" y="61.6" width="6" height="6"/><rect class="budget-eac-dot" x="273.1" y="61.6" width="6" height="6"/><rect class="budget-hover" x="38.0" y="8" width="31.8" height="138"><title>W38-2026: Baseline 100 h, Spent 10 h, EAC 114 h</title></rect><rect class="budget-hover" x="69.8" y="8" width="31.8" height="138"><title>W39-2026: Baseline 100 h, Spent 24 h, EAC 128 h</title></rect><rect class="budget-hover" x="101.5" y="8" width="31.8" height="138"><title>W40-2026: Baseline 100 h, Spent 30 h, EAC 134 h</title></rect><rect class="budget-hover" x="133.2" y="8" width="31.8" height="138"><title>W41-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="165.0" y="8" width="31.8" height="138"><title>W42-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="196.8" y="8" width="31.8" height="138"><title>W43-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="228.5" y="8" width="31.8" height="138"><title>W44-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="260.2" y="8" width="31.8" height="138"><title>W45-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect></svg></div></div></details>
+<table class="table"><tr><th>Epic</th><th>Planned end 2026-11-10</th><th>Latest planned end</th><th>Moved</th></tr><tr><td>(No Epic)</td><td>2027-01-19</td><td>2027-01-18</td><td>−1 working days</td></tr><tr class="space-row"><th colspan="4">Billing</th></tr><tr><td>Invoice export</td><td>2026-12-08</td><td>2026-12-10</td><td>+2 working days</td></tr><tr><td>Mobile layout</td><td>2026-12-11</td><td>2026-12-16</td><td>+3 working days</td></tr><tr class="space-row"><th colspan="4">Webshop</th></tr><tr><td>Customer sign-up</td><td>2026-11-17</td><td>2026-11-18</td><td>+1 working days</td></tr><tr><td>Shopping cart</td><td>2026-12-01</td><td>2026-12-10</td><td>+7 working days</td></tr><tr><td>Loyalty programme</td><td>2027-01-27</td><td>2027-01-27</td><td>no change</td></tr><tr><td>Product search</td><td>2027-01-18</td><td>2027-01-11</td><td>−5 working days</td></tr><tr class="whole-plan-row"><td>Whole plan</td><td>2027-01-27</td><td>2027-01-27</td><td>no change</td></tr></table>
+</div></details><details id="budget" class="section" open><summary><h3>Budget per epic</h3><span class="legend budget-legend"><span class="legend-item"><span class="swatch baseline"></span>Baseline</span><span class="legend-item"><span class="swatch spent circle"></span>Spent</span><span class="legend-item"><span class="swatch eac square"></span>EAC</span></span></summary><div class="budget-grid section-body padded"><div class="budget-card" data-active="0"><div class="budget-title">Customer sign-up <span class="budget-key note">SHOP-1</span></div><div class="budget-summary note">Baseline 200 h · Spent 128 h · EAC 208 h</div><svg class="budget-svg chart-svg" viewBox="0 0 540 220" role="img" aria-label="Budget of Customer sign-up"><line class="grid" x1="48" y1="192.0" x2="528" y2="192.0"/><text class="axis" x="42" y="197.0" text-anchor="end">0</text><line class="grid" x1="48" y1="147.0" x2="528" y2="147.0"/><text class="axis" x="42" y="152.0" text-anchor="end">100</text><line class="grid" x1="48" y1="102.0" x2="528" y2="102.0"/><text class="axis" x="42" y="107.0" text-anchor="end">200</text><line class="grid" x1="48" y1="57.0" x2="528" y2="57.0"/><text class="axis" x="42" y="62.0" text-anchor="end">300</text><line class="grid" x1="48" y1="12.0" x2="528" y2="12.0"/><text class="axis" x="42" y="17.0" text-anchor="end">400</text><text class="axis" x="74.7" y="212" text-anchor="middle">W37</text><text class="axis" x="128.0" y="212" text-anchor="middle">W38</text><text class="axis" x="181.3" y="212" text-anchor="middle">W39</text><text class="axis" x="234.7" y="212" text-anchor="middle">W40</text><text class="axis" x="288.0" y="212" text-anchor="middle">W41</text><text class="axis" x="341.3" y="212" text-anchor="middle">W42</text><text class="axis" x="394.7" y="212" text-anchor="middle">W43</text><text class="axis" x="448.0" y="212" text-anchor="middle">W44</text><text class="axis" x="501.3" y="212" text-anchor="middle">W45</text><line class="budget-baseline" x1="48" y1="102.0" x2="528" y2="102.0"/><line class="budget-now" x1="501.3" y1="12" x2="501.3" y2="192"/><polyline class="budget-spent" points="74.7,178.5 128.0,160.5 181.3,148.8 234.7,146.1 288.0,146.1 341.3,146.1 394.7,146.1 448.0,144.3 501.3,134.4"/><polyline class="budget-eac" points="74.7,135.3 128.0,135.3 181.3,141.6 234.7,138.9 288.0,138.9 341.3,138.9 394.7,110.1 448.0,108.3 501.3,98.4"/><circle class="budget-spent-dot" cx="74.7" cy="178.5" r="3"/><circle class="budget-spent-dot" cx="128.0" cy="160.5" r="3"/><circle class="budget-spent-dot" cx="181.3" cy="148.8" r="3"/><circle class="budget-spent-dot" cx="234.7" cy="146.1" r="3"/><circle class="budget-spent-dot" cx="288.0" cy="146.1" r="3"/><circle class="budget-spent-dot" cx="341.3" cy="146.1" r="3"/><circle class="budget-spent-dot" cx="394.7" cy="146.1" r="3"/><circle class="budget-spent-dot" cx="448.0" cy="144.3" r="3"/><circle class="budget-spent-dot" cx="501.3" cy="134.4" r="3"/><rect class="budget-eac-dot" x="71.7" y="132.3" width="6" height="6"/><rect class="budget-eac-dot" x="125.0" y="132.3" width="6" height="6"/><rect class="budget-eac-dot" x="178.3" y="138.6" width="6" height="6"/><rect class="budget-eac-dot" x="231.7" y="135.9" width="6" height="6"/><rect class="budget-eac-dot" x="285.0" y="135.9" width="6" height="6"/><rect class="budget-eac-dot" x="338.3" y="135.9" width="6" height="6"/><rect class="budget-eac-dot" x="391.7" y="107.1" width="6" height="6"/><rect class="budget-eac-dot" x="445.0" y="105.3" width="6" height="6"/><rect class="budget-eac-dot" x="498.3" y="95.4" width="6" height="6"/><rect class="budget-hover" x="48.0" y="12" width="53.3" height="180"><title>W37-2026: Baseline 200 h, Spent 30 h, EAC 126 h</title></rect><rect class="budget-hover" x="101.3" y="12" width="53.3" height="180"><title>W38-2026: Baseline 200 h, Spent 70 h, EAC 126 h</title></rect><rect class="budget-hover" x="154.7" y="12" width="53.3" height="180"><title>W39-2026: Baseline 200 h, Spent 96 h, EAC 112 h</title></rect><rect class="budget-hover" x="208.0" y="12" width="53.3" height="180"><title>W40-2026: Baseline 200 h, Spent 102 h, EAC 118 h</title></rect><rect class="budget-hover" x="261.3" y="12" width="53.3" height="180"><title>W41-2026: Baseline 200 h, Spent 102 h, EAC 118 h</title></rect><rect class="budget-hover" x="314.7" y="12" width="53.3" height="180"><title>W42-2026: Baseline 200 h, Spent 102 h, EAC 118 h</title></rect><rect class="budget-hover" x="368.0" y="12" width="53.3" height="180"><title>W43-2026: Baseline 200 h, Spent 102 h, EAC 182 h</title></rect><rect class="budget-hover" x="421.3" y="12" width="53.3" height="180"><title>W44-2026: Baseline 200 h, Spent 106 h, EAC 186 h</title></rect><rect class="budget-hover" x="474.7" y="12" width="53.3" height="180"><title>W45-2026: Baseline 200 h, Spent 128 h, EAC 208 h</title></rect></svg></div><div class="budget-card" data-active="1"><div class="budget-title">Shopping cart <span class="budget-key note">SHOP-2</span></div><div class="budget-summary note">Baseline 150 h · Spent 218 h · EAC 394 h</div><svg class="budget-svg chart-svg" viewBox="0 0 540 220" role="img" aria-label="Budget of Shopping cart"><line class="grid" x1="48" y1="192.0" x2="528" y2="192.0"/><text class="axis" x="42" y="197.0" text-anchor="end">0</text><line class="grid" x1="48" y1="147.0" x2="528" y2="147.0"/><text class="axis" x="42" y="152.0" text-anchor="end">200</text><line class="grid" x1="48" y1="102.0" x2="528" y2="102.0"/><text class="axis" x="42" y="107.0" text-anchor="end">400</text><line class="grid" x1="48" y1="57.0" x2="528" y2="57.0"/><text class="axis" x="42" y="62.0" text-anchor="end">600</text><line class="grid" x1="48" y1="12.0" x2="528" y2="12.0"/><text class="axis" x="42" y="17.0" text-anchor="end">800</text><text class="axis" x="74.7" y="212" text-anchor="middle">W37</text><text class="axis" x="128.0" y="212" text-anchor="middle">W38</text><text class="axis" x="181.3" y="212" text-anchor="middle">W39</text><text class="axis" x="234.7" y="212" text-anchor="middle">W40</text><text class="axis" x="288.0" y="212" text-anchor="middle">W41</text><text class="axis" x="341.3" y="212" text-anchor="middle">W42</text><text class="axis" x="394.7" y="212" text-anchor="middle">W43</text><text class="axis" x="448.0" y="212" text-anchor="middle">W44</text><text class="axis" x="501.3" y="212" text-anchor="middle">W45</text><line class="budget-baseline" x1="48" y1="158.2" x2="528" y2="158.2"/><line class="budget-now" x1="501.3" y1="12" x2="501.3" y2="192"/><polyline class="budget-spent" points="74.7,188.0 128.0,182.1 181.3,174.9 234.7,169.5 288.0,165.0 341.3,161.4 394.7,155.1 448.0,149.7 501.3,143.0"/><polyline class="budget-eac" points="74.7,133.9 128.0,128.1 181.3,120.9 234.7,115.5 288.0,120.0 341.3,121.8 394.7,115.5 448.0,110.1 501.3,103.4"/><circle class="budget-spent-dot" cx="74.7" cy="188.0" r="3"/><circle class="budget-spent-dot" cx="128.0" cy="182.1" r="3"/><circle class="budget-spent-dot" cx="181.3" cy="174.9" r="3"/><circle class="budget-spent-dot" cx="234.7" cy="169.5" r="3"/><circle class="budget-spent-dot" cx="288.0" cy="165.0" r="3"/><circle class="budget-spent-dot" cx="341.3" cy="161.4" r="3"/><circle class="budget-spent-dot" cx="394.7" cy="155.1" r="3"/><circle class="budget-spent-dot" cx="448.0" cy="149.7" r="3"/><circle class="budget-spent-dot" cx="501.3" cy="143.0" r="3"/><rect class="budget-eac-dot" x="71.7" y="130.9" width="6" height="6"/><rect class="budget-eac-dot" x="125.0" y="125.1" width="6" height="6"/><rect class="budget-eac-dot" x="178.3" y="117.9" width="6" height="6"/><rect class="budget-eac-dot" x="231.7" y="112.5" width="6" height="6"/><rect class="budget-eac-dot" x="285.0" y="117.0" width="6" height="6"/><rect class="budget-eac-dot" x="338.3" y="118.8" width="6" height="6"/><rect class="budget-eac-dot" x="391.7" y="112.5" width="6" height="6"/><rect class="budget-eac-dot" x="445.0" y="107.1" width="6" height="6"/><rect class="budget-eac-dot" x="498.3" y="100.4" width="6" height="6"/><rect class="budget-hover" x="48.0" y="12" width="53.3" height="180"><title>W37-2026: Baseline 150 h, Spent 18 h, EAC 258 h</title></rect><rect class="budget-hover" x="101.3" y="12" width="53.3" height="180"><title>W38-2026: Baseline 150 h, Spent 44 h, EAC 284 h</title></rect><rect class="budget-hover" x="154.7" y="12" width="53.3" height="180"><title>W39-2026: Baseline 150 h, Spent 76 h, EAC 316 h</title></rect><rect class="budget-hover" x="208.0" y="12" width="53.3" height="180"><title>W40-2026: Baseline 150 h, Spent 100 h, EAC 340 h</title></rect><rect class="budget-hover" x="261.3" y="12" width="53.3" height="180"><title>W41-2026: Baseline 150 h, Spent 120 h, EAC 320 h</title></rect><rect class="budget-hover" x="314.7" y="12" width="53.3" height="180"><title>W42-2026: Baseline 150 h, Spent 136 h, EAC 312 h</title></rect><rect class="budget-hover" x="368.0" y="12" width="53.3" height="180"><title>W43-2026: Baseline 150 h, Spent 164 h, EAC 340 h</title></rect><rect class="budget-hover" x="421.3" y="12" width="53.3" height="180"><title>W44-2026: Baseline 150 h, Spent 188 h, EAC 364 h</title></rect><rect class="budget-hover" x="474.7" y="12" width="53.3" height="180"><title>W45-2026: Baseline 150 h, Spent 218 h, EAC 394 h</title></rect></svg></div><div class="budget-card" data-active="0"><div class="budget-title">Invoice export <span class="budget-key note">SHOP-3</span></div><div class="budget-summary note">Baseline 170 h · Spent 46 h · EAC 186 h</div><svg class="budget-svg chart-svg" viewBox="0 0 540 220" role="img" aria-label="Budget of Invoice export"><line class="grid" x1="48" y1="192.0" x2="528" y2="192.0"/><text class="axis" x="42" y="197.0" text-anchor="end">0</text><line class="grid" x1="48" y1="147.0" x2="528" y2="147.0"/><text class="axis" x="42" y="152.0" text-anchor="end">100</text><line class="grid" x1="48" y1="102.0" x2="528" y2="102.0"/><text class="axis" x="42" y="107.0" text-anchor="end">200</text><line class="grid" x1="48" y1="57.0" x2="528" y2="57.0"/><text class="axis" x="42" y="62.0" text-anchor="end">300</text><line class="grid" x1="48" y1="12.0" x2="528" y2="12.0"/><text class="axis" x="42" y="17.0" text-anchor="end">400</text><text class="axis" x="78.0" y="212" text-anchor="middle">W38</text><text class="axis" x="138.0" y="212" text-anchor="middle">W39</text><text class="axis" x="198.0" y="212" text-anchor="middle">W40</text><text class="axis" x="258.0" y="212" text-anchor="middle">W41</text><text class="axis" x="318.0" y="212" text-anchor="middle">W42</text><text class="axis" x="378.0" y="212" text-anchor="middle">W43</text><text class="axis" x="438.0" y="212" text-anchor="middle">W44</text><text class="axis" x="498.0" y="212" text-anchor="middle">W45</text><line class="budget-baseline" x1="48" y1="115.5" x2="528" y2="115.5"/><line class="budget-now" x1="498.0" y1="12" x2="498.0" y2="192"/><polyline class="budget-spent" points="78.0,186.6 138.0,179.4 198.0,179.4 258.0,179.4 318.0,174.9 378.0,174.9 438.0,174.9 498.0,171.3"/><polyline class="budget-eac" points="78.0,129.0 138.0,121.8 198.0,121.8 258.0,121.8 318.0,117.3 378.0,111.9 438.0,129.9 498.0,108.3"/><circle class="budget-spent-dot" cx="78.0" cy="186.6" r="3"/><circle class="budget-spent-dot" cx="138.0" cy="179.4" r="3"/><circle class="budget-spent-dot" cx="198.0" cy="179.4" r="3"/><circle class="budget-spent-dot" cx="258.0" cy="179.4" r="3"/><circle class="budget-spent-dot" cx="318.0" cy="174.9" r="3"/><circle class="budget-spent-dot" cx="378.0" cy="174.9" r="3"/><circle class="budget-spent-dot" cx="438.0" cy="174.9" r="3"/><circle class="budget-spent-dot" cx="498.0" cy="171.3" r="3"/><rect class="budget-eac-dot" x="75.0" y="126.0" width="6" height="6"/><rect class="budget-eac-dot" x="135.0" y="118.8" width="6" height="6"/><rect class="budget-eac-dot" x="195.0" y="118.8" width="6" height="6"/><rect class="budget-eac-dot" x="255.0" y="118.8" width="6" height="6"/><rect class="budget-eac-dot" x="315.0" y="114.3" width="6" height="6"/><rect class="budget-eac-dot" x="375.0" y="108.9" width="6" height="6"/><rect class="budget-eac-dot" x="435.0" y="126.9" width="6" height="6"/><rect class="budget-eac-dot" x="495.0" y="105.3" width="6" height="6"/><rect class="budget-hover" x="48.0" y="12" width="60.0" height="180"><title>W38-2026: Baseline 170 h, Spent 12 h, EAC 140 h</title></rect><rect class="budget-hover" x="108.0" y="12" width="60.0" height="180"><title>W39-2026: Baseline 170 h, Spent 28 h, EAC 156 h</title></rect><rect class="budget-hover" x="168.0" y="12" width="60.0" height="180"><title>W40-2026: Baseline 170 h, Spent 28 h, EAC 156 h</title></rect><rect class="budget-hover" x="228.0" y="12" width="60.0" height="180"><title>W41-2026: Baseline 170 h, Spent 28 h, EAC 156 h</title></rect><rect class="budget-hover" x="288.0" y="12" width="60.0" height="180"><title>W42-2026: Baseline 170 h, Spent 38 h, EAC 166 h</title></rect><rect class="budget-hover" x="348.0" y="12" width="60.0" height="180"><title>W43-2026: Baseline 170 h, Spent 38 h, EAC 178 h</title></rect><rect class="budget-hover" x="408.0" y="12" width="60.0" height="180"><title>W44-2026: Baseline 170 h, Spent 38 h, EAC 138 h</title></rect><rect class="budget-hover" x="468.0" y="12" width="60.0" height="180"><title>W45-2026: Baseline 170 h, Spent 46 h, EAC 186 h</title></rect></svg></div><div class="budget-card" data-active="1"><div class="budget-title">Mobile layout <span class="budget-key note">SHOP-4</span></div><div class="budget-summary note">Baseline 100 h · Spent 30 h · EAC 118 h</div><svg class="budget-svg chart-svg" viewBox="0 0 540 220" role="img" aria-label="Budget of Mobile layout"><line class="grid" x1="48" y1="192.0" x2="528" y2="192.0"/><text class="axis" x="42" y="197.0" text-anchor="end">0</text><line class="grid" x1="48" y1="147.0" x2="528" y2="147.0"/><text class="axis" x="42" y="152.0" text-anchor="end">50</text><line class="grid" x1="48" y1="102.0" x2="528" y2="102.0"/><text class="axis" x="42" y="107.0" text-anchor="end">100</text><line class="grid" x1="48" y1="57.0" x2="528" y2="57.0"/><text class="axis" x="42" y="62.0" text-anchor="end">150</text><line class="grid" x1="48" y1="12.0" x2="528" y2="12.0"/><text class="axis" x="42" y="17.0" text-anchor="end">200</text><text class="axis" x="78.0" y="212" text-anchor="middle">W38</text><text class="axis" x="138.0" y="212" text-anchor="middle">W39</text><text class="axis" x="198.0" y="212" text-anchor="middle">W40</text><text class="axis" x="258.0" y="212" text-anchor="middle">W41</text><text class="axis" x="318.0" y="212" text-anchor="middle">W42</text><text class="axis" x="378.0" y="212" text-anchor="middle">W43</text><text class="axis" x="438.0" y="212" text-anchor="middle">W44</text><text class="axis" x="498.0" y="212" text-anchor="middle">W45</text><line class="budget-baseline" x1="48" y1="102.0" x2="528" y2="102.0"/><line class="budget-now" x1="498.0" y1="12" x2="498.0" y2="192"/><polyline class="budget-spent" points="78.0,183.0 138.0,170.4 198.0,165.0 258.0,165.0 318.0,165.0 378.0,165.0 438.0,165.0 498.0,165.0"/><polyline class="budget-eac" points="78.0,89.4 138.0,76.8 198.0,71.4 258.0,85.8 318.0,85.8 378.0,85.8 438.0,85.8 498.0,85.8"/><circle class="budget-spent-dot" cx="78.0" cy="183.0" r="3"/><circle class="budget-spent-dot" cx="138.0" cy="170.4" r="3"/><circle class="budget-spent-dot" cx="198.0" cy="165.0" r="3"/><circle class="budget-spent-dot" cx="258.0" cy="165.0" r="3"/><circle class="budget-spent-dot" cx="318.0" cy="165.0" r="3"/><circle class="budget-spent-dot" cx="378.0" cy="165.0" r="3"/><circle class="budget-spent-dot" cx="438.0" cy="165.0" r="3"/><circle class="budget-spent-dot" cx="498.0" cy="165.0" r="3"/><rect class="budget-eac-dot" x="75.0" y="86.4" width="6" height="6"/><rect class="budget-eac-dot" x="135.0" y="73.8" width="6" height="6"/><rect class="budget-eac-dot" x="195.0" y="68.4" width="6" height="6"/><rect class="budget-eac-dot" x="255.0" y="82.8" width="6" height="6"/><rect class="budget-eac-dot" x="315.0" y="82.8" width="6" height="6"/><rect class="budget-eac-dot" x="375.0" y="82.8" width="6" height="6"/><rect class="budget-eac-dot" x="435.0" y="82.8" width="6" height="6"/><rect class="budget-eac-dot" x="495.0" y="82.8" width="6" height="6"/><rect class="budget-hover" x="48.0" y="12" width="60.0" height="180"><title>W38-2026: Baseline 100 h, Spent 10 h, EAC 114 h</title></rect><rect class="budget-hover" x="108.0" y="12" width="60.0" height="180"><title>W39-2026: Baseline 100 h, Spent 24 h, EAC 128 h</title></rect><rect class="budget-hover" x="168.0" y="12" width="60.0" height="180"><title>W40-2026: Baseline 100 h, Spent 30 h, EAC 134 h</title></rect><rect class="budget-hover" x="228.0" y="12" width="60.0" height="180"><title>W41-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="288.0" y="12" width="60.0" height="180"><title>W42-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="348.0" y="12" width="60.0" height="180"><title>W43-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="408.0" y="12" width="60.0" height="180"><title>W44-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect><rect class="budget-hover" x="468.0" y="12" width="60.0" height="180"><title>W45-2026: Baseline 100 h, Spent 30 h, EAC 118 h</title></rect></svg></div></div></details>
 <script src="https://cdn.dhtmlx.com/gantt/9.0/dhtmlxgantt.js"></script>
 <script>
 gantt.plugins({ marker: true });
@@ -738,7 +764,7 @@ var columnDefs = {
       if (!task.points) return "";
       // Orange like the impl badge when the story is longer in implementation than its estimate
       var over = task.implementation_days != null && task.implementation_days > task.estimate_days;
-      return "<span class='points-badge" + (over ? " points-over" : "") + "'>" + task.points + "</span>";
+      return "<span class='badge points-badge " + (over ? "badge-orange points-over" : "badge-green") + "'>" + task.points + "</span>";
     } },
   hours: {name: "hours_estimate", align: "center", width: 70,
     template: function(task) { return task.hours_estimate || ""; } },
@@ -762,8 +788,8 @@ var columnDefs = {
 gantt.config.columns = [
   {name: "text", width: 400, tree: true, resize: true,
     label: columnTitles.story + " <span class='tree-buttons'>" +
-      "<button onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
-      "<button onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
+      "<button class='button small' onclick='setAllOpen(false); event.stopPropagation();'>Collapse all</button>" +
+      "<button class='button small' onclick='setAllOpen(true); event.stopPropagation();'>Expand all</button></span>",
     template: function(task) {
       var image = typeIconImages[task.icon_url];
       var icon = image ? "<img class='type-icon" + (task.is_space ? " space-avatar" : "") + "' src='" + image + "' alt=''>" :
@@ -784,7 +810,7 @@ gantt.templates.tooltip_text = function(start, end, task) {
   var text = "<b>" + task.text + "</b><br/>" + fmt(start) + " – " + fmt(lastDayOf(end));
   if (task.critical) task.critical_reasons.forEach(function(reason) { text += "<br/>Critical path: " + reason; });
   if (task.roadmap) text += "<br/>No stories yet. The bar shows the start and due date of the epic in Jira.";
-  if (task.group_end) text += "<br/>Group: done when all its work is done";
+  if (task.is_group) text += "<br/>Group: done when all its work is done";
   if (task.external) {
     text += "<br/>External work: " + task.processing_days +
       " weekdays of processing time (Monday to Friday), without hours of the team";
@@ -1242,12 +1268,12 @@ function buildMemberFilter() {
   });
   var bar = document.getElementById("member-filter");
   var label = document.createElement("span");
-  label.className = "filter-label";
+  label.className = "note";
   label.textContent = "Team member:";
   bar.appendChild(label);
   names.forEach(function(name) {
     var badge = document.createElement("button");
-    badge.className = "member-badge";
+    badge.className = "button pill member-badge";
     badge.textContent = name;
     var count = document.createElement("span");
     count.className = "count";
@@ -1262,6 +1288,7 @@ function buildMemberFilter() {
   });
   var clear = document.createElement("button");
   clear.id = "member-clear";
+  clear.className = "link-button";
   clear.textContent = "Show all";
   clear.onclick = function() {
     selectedMembers = {};
@@ -1553,7 +1580,7 @@ gantt.templates.rightside_text = function(start, end, task) {
   if (task.assignee) {
     var name = task.assignee;
     if (task.auto_assigned) {
-      name += " <span class='auto-badge' title='Not assigned in Jira: the planner picked the team member who is free first'>auto</span>";
+      name += " <span class='badge badge-blue auto-badge' title='Not assigned in Jira: the planner picked the team member who is free first'>auto</span>";
     }
     parts.push(name);
   }
@@ -1561,7 +1588,7 @@ gantt.templates.rightside_text = function(start, end, task) {
     var created = gantt.date.date_to_str("%d %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(task.created));
     var days = task.age_days === 1 ? "1 day" : task.age_days + " days";
     parts[parts.length - 1] = (parts[parts.length - 1] || "") +
-      " <span class='age-badge' title='Created " + created + ", " + days + " ago'>" + task.age_days + "d</span>";
+      " <span class='badge badge-grey age-badge' title='Created " + created + ", " + days + " ago'>" + task.age_days + "d</span>";
   }
   if (task.implementation_days !== null && task.implementation_days !== undefined) {
     var moved = gantt.date.date_to_str("%d %M %Y")(gantt.date.str_to_date("%Y-%m-%d")(task.implementation_date));
@@ -1575,7 +1602,7 @@ gantt.templates.rightside_text = function(start, end, task) {
       ". Estimate: " + plural(task.estimate_days) +
       (task.points ? " (" + task.points + " SP)" : "") + ", so " + verdict + ".";
     parts[parts.length - 1] = (parts[parts.length - 1] || "") +
-      " <span class='impl-badge" + (diff > 0 ? " impl-over" : "") + "' title='" + title + "'>impl " +
+      " <span class='badge impl-badge " + (diff > 0 ? "badge-orange impl-over" : "badge-green") + "' title='" + title + "'>impl " +
       task.implementation_days + "/" + task.estimate_days + "d</span>";
   }
   // end is the day after the last day of the bar, as in the info popup
@@ -1628,7 +1655,33 @@ function drawBaselineBars() {
   });
 }
 gantt.attachEvent("onDataRender", drawBaselineBars);
-// A red diamond at the end of the due day of each story with a due date in Jira.
+var DUE_MARKER = "red_diamond";  // the mark of a due date, from MARKER_TYPES
+var MARKER_SVG = {
+  // A thin dark outline keeps a yellow flag or star visible on a light row
+  flag: "<svg viewBox='0 0 12 14' aria-hidden='true'><path d='M1.5 1v12' stroke='#333' stroke-width='1.5' " +
+    "stroke-linecap='round'/><path d='M2.5 1.5h8l-2 3 2 3h-8z' fill='currentColor' stroke='rgba(0,0,0,0.45)' " +
+    "stroke-width='0.8' stroke-linejoin='round'/></svg>",
+  star: "<svg viewBox='0 0 14 14' aria-hidden='true'><path d='M7 1l1.8 3.9 4.2.5-3.1 2.9.8 4.2L7 10.4l-3.7 " +
+    "2.1.8-4.2L1 5.4l4.2-.5z' fill='currentColor' stroke='rgba(0,0,0,0.45)' stroke-width='0.8' " +
+    "stroke-linejoin='round'/></svg>"
+};
+// Adds a mark of the given type, a color and a shape such as "red_flag", to layer, centered on the moment pos.left
+// in the row of pos. A line is as tall as the row.
+function addMarker(layer, type, pos, title) {
+  if (!type || type === "none") return;
+  var parts = type.split("_"), shape = parts[1];
+  var marker = document.createElement("div");
+  marker.className = "bar-marker " + parts[0] + " " + shape;
+  marker.title = title;
+  marker.innerHTML = MARKER_SVG[shape] || "";
+  layer.appendChild(marker);
+  var line = shape === "line";
+  var width = marker.offsetWidth, height = line ? pos.rowHeight : marker.offsetHeight;
+  if (line) marker.style.height = height + "px";
+  marker.style.left = Math.round(pos.left - width / 2) + "px";
+  marker.style.top = Math.round(pos.top + (pos.rowHeight - height) / 2) + "px";
+}
+// The mark of a due date at the end of the due day of each issue with a due date in Jira.
 function drawDueMarkers() {
   var area = gantt.$task_data;
   if (!area) return;
@@ -1643,27 +1696,14 @@ function drawDueMarkers() {
   gantt.eachTask(function(task) {
     if (!task.due_date || !gantt.isTaskVisible(task.id)) return;
     var dayAfter = gantt.date.add(parse(task.due_date), 1, "day");
-    var pos = gantt.getTaskPosition(task, dayAfter, dayAfter);
-    var marker = document.createElement("div");
-    marker.className = "due-marker";
-    marker.title = "Due " + task.due_date;
-    // The marker is 12px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 6) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 6) + "px";
-    layer.appendChild(marker);
+    addMarker(layer, DUE_MARKER, gantt.getTaskPosition(task, dayAfter, dayAfter), "Due " + task.due_date);
   });
-  // A dark diamond at the end of the bar of a group: the moment all its work is done
+  // The mark at the end of a bar; for a group it is the moment all its work is done
   var fmt = gantt.date.date_to_str("%d %M %Y");
   gantt.eachTask(function(task) {
-    if (!task.group_end || task.roadmap || !gantt.isTaskVisible(task.id)) return;
-    var pos = gantt.getTaskPosition(task, task.end_date, task.end_date);
-    var marker = document.createElement("div");
-    marker.className = "group-end-marker";
-    marker.title = "All work done " + fmt(lastDayOf(task.end_date));
-    // The marker is 14px wide with its border, so move it back by half of that
-    marker.style.left = Math.round(pos.left - 7) + "px";
-    marker.style.top = Math.round(pos.top + pos.rowHeight / 2 - 7) + "px";
-    layer.appendChild(marker);
+    if (!task.end_marker || task.end_marker === "none" || !gantt.isTaskVisible(task.id)) return;
+    var title = (task.is_group ? "All work done " : "Planned end ") + fmt(lastDayOf(task.end_date));
+    addMarker(layer, task.end_marker, gantt.getTaskPosition(task, task.end_date, task.end_date), title);
   });
 }
 gantt.attachEvent("onDataRender", drawDueMarkers);
@@ -1693,8 +1733,7 @@ function drawWorkload() {
   var names = document.getElementById("workload-names");
   var view = document.getElementById("workload-timeline");
   var canvas = document.getElementById("workload-canvas");
-  names.style.width = gantt.$grid.offsetWidth + "px";
-  view.style.width = gantt.$task.offsetWidth + "px";
+  names.style.width = gantt.$grid.getBoundingClientRect().width + "px";
   canvas.innerHTML = "";
   canvas.style.width = gantt.getScale().full_width + "px";
   var rowHeight = 32;
@@ -1706,7 +1745,7 @@ function drawWorkload() {
   var shortDay = gantt.date.date_to_str("%d %M");
   var kindNames = { work: "work", off: "time off", available: "available" };
   var row = 0;
-  names.querySelectorAll(".workload-name").forEach(function(label) {
+  names.querySelectorAll(".row-label").forEach(function(label) {
     var member = label.getAttribute("data-member");
     label.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
     if (label.hidden) return;
@@ -1750,8 +1789,7 @@ function drawCapacity() {
   if (!canvas) return;
   var names = document.getElementById("capacity-names");
   var view = document.getElementById("capacity-timeline");
-  names.style.width = gantt.$grid.offsetWidth + "px";
-  view.style.width = gantt.$task.offsetWidth + "px";
+  names.style.width = gantt.$grid.getBoundingClientRect().width + "px";
   canvas.innerHTML = "";
   canvas.style.width = gantt.getScale().full_width + "px";
   var scale = gantt.getScale();
@@ -1760,7 +1798,7 @@ function drawCapacity() {
   var short = scale.unit === "day" && gantt.config.min_column_width < 80;
   var label = gantt.date.date_to_str(short ? "%j %D" : CAPACITY_LABELS[scale.unit] || "%d %M");
   var members = [];
-  names.querySelectorAll(".workload-name[data-member]").forEach(function(name) {
+  names.querySelectorAll(".row-label[data-member]").forEach(function(name) {
     var member = name.getAttribute("data-member");
     name.hidden = Object.keys(selectedMembers).length > 0 && !selectedMembers[member];
     if (!name.hidden) members.push(member);
@@ -1777,7 +1815,8 @@ function drawCapacity() {
   }
   scale.trace_x.forEach(function(start, i) {
     var end = scale.trace_x[i + 1] || gantt.date.add(start, scale.step, scale.unit);
-    var left = gantt.posFromDate(start), width = gantt.posFromDate(end) - left;
+    // Whole pixels, so the line between two cells is sharp
+    var left = Math.round(gantt.posFromDate(start)), width = Math.round(gantt.posFromDate(end)) - left;
     cell(left, width, 0, label(start), "capacity-header");
     var total = null;
     members.forEach(function(member, row) {
@@ -1891,6 +1930,8 @@ function exportPdf() {
   window.print();
 }
 gantt.init("gantt_here");
+// The frame of the chart cuts off the strips that dhtmlx keeps for its scrollbars, which are this wide
+document.documentElement.style.setProperty("--gantt-scroll-size", (gantt.config.scroll_size || 0) + "px");
 // The plan starts open work at the moment the chart was made, so the marker is there too
 gantt.addMarker({ start_date: nowMoment, css: "today-marker", text: gantt.date.date_to_str("%M-%d")(nowMoment) });
 // The mouse ruler: a vertical line under the mouse over the timeline, and at the same date over the
@@ -2032,7 +2073,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "none",
     "story_key": "",
     "due_date": "",
     "jira_start_date": "",
@@ -2078,7 +2120,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "red_line",
     "story_key": "SHOP-3",
     "due_date": "2026-12-18",
     "jira_start_date": "",
@@ -2086,7 +2129,7 @@ gantt.parse({ data: [
     "parent": 2,
     "hours": 138.8,
     "points_value": 21.0,
-    "badges_html": "<span class='field-badge' style='--badge-color: #d9a520' title='Paid Feature: Yes'>Paid</span>",
+    "badges_html": "<span class='badge field-badge' style='--badge-color: #d9a520' title='Paid Feature: Yes'>Paid</span>",
     "badges_text": "Paid Yes",
     "stripe_class": "badge-stripe-0"
   },
@@ -2108,7 +2151,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "blue_flag",
     "story_key": "SHOP-4",
     "due_date": "",
     "jira_start_date": "",
@@ -2155,7 +2199,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "red_star",
     "story_key": "SHOP-1",
     "due_date": "2026-12-04",
     "jira_start_date": "",
@@ -2163,7 +2208,7 @@ gantt.parse({ data: [
     "parent": 5,
     "hours": 44.266666666666666,
     "points_value": 20.0,
-    "badges_html": "<span class='field-badge' style='--badge-color: #d9a520' title='Paid Feature: Yes'>Paid</span>",
+    "badges_html": "<span class='badge field-badge' style='--badge-color: #d9a520' title='Paid Feature: Yes'>Paid</span>",
     "badges_text": "Paid Yes",
     "stripe_class": "badge-stripe-0"
   },
@@ -2185,7 +2230,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "black_diamond",
     "story_key": "SHOP-2",
     "due_date": "",
     "jira_start_date": "",
@@ -2215,7 +2261,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "green_triangle",
     "story_key": "SHOP-5",
     "due_date": "2027-02-26",
     "jira_start_date": "2027-01-11",
@@ -2245,7 +2292,8 @@ gantt.parse({ data: [
     "icon": "\ud83d\udcd6",
     "unestimated": false,
     "icon_url": "https://example.atlassian.net/icons/epic.svg",
-    "group_end": false,
+    "is_group": false,
+    "end_marker": "yellow_star",
     "story_key": "SHOP-6",
     "due_date": "",
     "jira_start_date": "",
@@ -2279,6 +2327,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-11",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-20",
@@ -2318,6 +2367,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-12",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-20",
@@ -2357,6 +2407,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-13",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-25",
@@ -2396,6 +2447,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-14",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2435,6 +2487,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-15",
+    "end_marker": "none",
     "due_date": "2026-12-02",
     "jira_start_date": "",
     "created": "2026-10-20",
@@ -2474,6 +2527,7 @@ gantt.parse({ data: [
     "color": "#76b7b2",
     "parent": 6,
     "story_key": "SHOP-16",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-12",
@@ -2513,6 +2567,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-21",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-28",
@@ -2552,6 +2607,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-22",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-08-28",
@@ -2591,6 +2647,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-23",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-10",
@@ -2630,6 +2687,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-24",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-10",
@@ -2669,6 +2727,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-25",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-12",
@@ -2708,6 +2767,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-26",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-12",
@@ -2747,6 +2807,7 @@ gantt.parse({ data: [
     "color": "#59a14f",
     "parent": 7,
     "story_key": "SHOP-27",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-12",
@@ -2786,6 +2847,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-31",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2825,6 +2887,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-32",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2864,6 +2927,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-33",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-01",
@@ -2903,6 +2967,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-34",
+    "end_marker": "none",
     "due_date": "2026-11-20",
     "jira_start_date": "",
     "created": "2026-10-21",
@@ -2942,6 +3007,7 @@ gantt.parse({ data: [
     "color": "#f28e2b",
     "parent": 3,
     "story_key": "SHOP-36",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-06",
@@ -2981,6 +3047,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-41",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3020,6 +3087,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-42",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3059,6 +3127,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-43",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3098,6 +3167,7 @@ gantt.parse({ data: [
     "color": "#e15759",
     "parent": 4,
     "story_key": "SHOP-44",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-05",
@@ -3139,6 +3209,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-51",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3178,6 +3249,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-52",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3220,6 +3292,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-53",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3259,6 +3332,7 @@ gantt.parse({ data: [
     "color": "#edc948",
     "parent": 8,
     "story_key": "SHOP-54",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "2027-01-11",
     "created": "2026-10-15",
@@ -3298,6 +3372,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-61",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3337,6 +3412,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-62",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3376,6 +3452,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-63",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3415,6 +3492,7 @@ gantt.parse({ data: [
     "color": "#b07aa1",
     "parent": 9,
     "story_key": "SHOP-64",
+    "end_marker": "none",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-09-20",
@@ -3454,6 +3532,7 @@ gantt.parse({ data: [
     "color": "#4e79a7",
     "parent": 1,
     "story_key": "SHOP-90",
+    "end_marker": "black_dot",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-11",
@@ -3493,6 +3572,7 @@ gantt.parse({ data: [
     "color": "#4e79a7",
     "parent": 1,
     "story_key": "SHOP-91",
+    "end_marker": "green_line",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-10-02",
@@ -3532,6 +3612,7 @@ gantt.parse({ data: [
     "color": "#4e79a7",
     "parent": 1,
     "story_key": "SHOP-92",
+    "end_marker": "blue_line",
     "due_date": "",
     "jira_start_date": "",
     "created": "2026-11-12",

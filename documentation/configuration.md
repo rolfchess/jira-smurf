@@ -195,7 +195,8 @@ show_budget = true
 show_workload = true
 show_capacity_table = false
 show_date_filter = false
-show_group_end_marker = false
+group_end_marker = "none"
+due_marker = "red_diamond"
 workload_work_color = "#59a14f"
 workload_off_color = "#f0f0f0"
 workload_available_color = "#e15759"
@@ -225,9 +226,27 @@ chart on or off: both are `true` by default. `show_workload = false` leaves out 
 `show_capacity_table = true` adds a table of the available hours per day, week or month to that
 section. It is `false` by default, so the section has no table.
 `show_date_filter = true` adds the [From and to date filter](gantt-chart.md) to the toolbar of the
-chart: `false` by default, so the toolbar has no date filter. `show_group_end_marker = true` draws a
-dark diamond at the end of the bar of each [group](#groups-and-external-work), on the day its last
-work item is done: `false` by default.
+chart: `false` by default, so the toolbar has no date filter. `due_marker` sets the mark of a due
+date in the timeline: `"red_diamond"` by default. `group_end_marker` sets a mark at the end of the
+bar of each [group](#groups-and-external-work), on the day its last work item is done: `"none"` by
+default, so groups have no mark. Both take a mark that is a color and a shape, such as
+`"red_diamond"` or `"blue_flag"`, or `"none"` for no mark.
+
+| Shape      | What it looks like                                             |
+| ---------- | -------------------------------------------------------------- |
+| `diamond`  | A diamond with a white edge, the mark of due dates by default  |
+| `flag`     | A flag on a dark pole                                          |
+| `star`     | A star                                                         |
+| `dot`      | A round dot with a white edge                                  |
+| `triangle` | A triangle that points down at the day                         |
+| `line`     | A line across the row, like a finish line                      |
+
+Each shape comes in `black` (dark grey), `red`, `green`, `yellow` and `blue`, so `"green_star"` and
+`"black_line"` are marks too. A thin dark edge keeps the yellow marks visible on a light row.
+
+An entry under `[epics]` or `[stories]` can set its own mark at the end of its bar with
+`end_marker`, as in [Work to include](#work-to-include). The setting `show_group_end_marker` of an
+earlier version is ignored.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
 work, time off and available parts of its bars: by default the green and red of the bars in the
 chart, and grey. The grey of time off
@@ -309,9 +328,12 @@ List whole epics and individual stories by key:
 [stories.APP-310]
 [stories.APP-320]
 depends_on = ["APP-310"]
+end_marker = "green_line"
 ```
 
-`depends_on` makes a story wait for the listed stories. Jira issue links named in `dependency_links`
+`end_marker` puts a mark at the end of the bar of that epic, group or story, with the marks of
+`due_marker` in [`[visuals]`](#statuses-colors-and-visuals). For a group it replaces
+`group_end_marker`, and `"none"` leaves the group without a mark. `depends_on` makes a story wait for the listed stories. Jira issue links named in `dependency_links`
 work the same way. An open issue that blocks a planned story through such a link is planned too,
 even when it is not in `[epics]`, `[stories]` or a sprint, or has another component. List its key or
 project in `exclude` to leave it out.
@@ -344,9 +366,8 @@ An issue that is not an epic, such as a spike, a documentation issue or an issue
 type that your Jira site has, can group work
 too. Add it to `[epics]`: every entry that is not an epic is a group. Its work items are its sub-tasks,
 whatever `issue_types` says, and the issues linked to it with a link type in `group_links`, in either
-direction. A group gets a row as an epic does, with the icon of its issue type. With
-`show_group_end_marker = true` in `[visuals]`, its bar also ends in a dark diamond on the day its
-last item is done. To make only some issue types groups, list
+direction. A group gets a row as an epic does, with the icon of its issue type. With `group_end_marker` in
+`[visuals]`, such as `"black_diamond"`, its bar also ends in a mark on the day its last item is done. To make only some issue types groups, list
 them in `group_types`, such as `group_types = ["Spike"]`.
 
 Work outside the team, such as a supplier onboarding a customer, is external work. Any issue with a

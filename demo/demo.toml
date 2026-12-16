@@ -69,13 +69,24 @@ show_capacity_table = true  # the workload section has a table of the available 
 gantt = ["status", "points", "hours"]
 export = ["epic", "story_id", "title", "points", "hours", "status", "assignee"]
 
+# Due dates show as red diamonds, the default due_marker. Some bars end in a mark of their own,
+# so the demo shows each kind of end_marker.
 [epics.SHOP-1]
+end_marker = "red_star"
 [epics.SHOP-2]
+end_marker = "black_diamond"
 [epics.SHOP-3]
+end_marker = "red_line"
 [epics.SHOP-4]
+end_marker = "blue_flag"
 [epics.SHOP-5]
+end_marker = "green_triangle"
 [epics.SHOP-6]
+end_marker = "yellow_star"
 
 [stories.SHOP-90]
+end_marker = "black_dot"
 [stories.SHOP-91]
+end_marker = "green_line"
 [stories.SHOP-92]
+end_marker = "blue_line"

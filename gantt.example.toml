@@ -119,7 +119,8 @@ show_budget = true                 # show a budget chart per epic below the Gant
 show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
 show_capacity_table = false        # show the available hours per day, week or month in the workload section; defaults to false
 show_date_filter = false           # show the From and to date filter in the toolbar of the Gantt chart; defaults to false
-show_group_end_marker = false      # show a dark diamond at the end of the bar of each group; defaults to false
+group_end_marker = "none"          # the mark at the end of the bar of each group, from the marks below; defaults to "none"
+due_marker = "red_diamond"         # the mark of a due date: a color (black, red, green, yellow, blue) and a shape (diamond, flag, star, dot, triangle, line), or "none"
 workload_work_color = "#59a14f"    # CSS color of the planned work in the workload bars; defaults to green
 workload_off_color = "#f0f0f0"     # CSS color of the time off in the workload bars; defaults to the grey of the weekends
 workload_available_color = "#e15759"  # CSS color of the available hours in the workload bars; defaults to red
@@ -147,6 +148,7 @@ values = ["Yes"]             # optional matching values; by default, any value e
 # Include every story in these epics, in this order.
 [epics.ACME-100] # Customer sign-up
 [epics.ACME-200] # Invoice export
+end_marker = "blue_flag"    # a mark at the end of its bar, one of the marks of due_marker
 
 [stories]
 # Include individual stories outside the epics above.
