@@ -12,7 +12,8 @@
 [HTML export](https://rolfchess.github.io/jira-smurf/demo/plannings/stories.html) ·
 [CSV export](demo/plannings/stories.csv) · [Velocity report](demo/plannings/velocity.txt)
 
-`jira-smurf` supports Jira Cloud. Jira Data Center is currently unsupported.
+`jira-smurf` supports Jira Cloud, and also Jira Data Center and Jira Server, which a company runs on its
+own servers. See [Jira Data Center](documentation/getting-started.md#jira-data-center) for the settings.
 
 ## Compared with Jira apps
 
@@ -30,7 +31,7 @@ time, and the budget for each epic.
 | Free                                                          |     ![yes][yes]     |      ![no][no]      |     ![partly][partly]     |    ![partly][partly]     |          ![no][no]           |   ![partly][partly]    |          ![partly][partly]          |
 | Open source                                                   |     ![yes][yes]     |      ![no][no]      |         ![no][no]         |        ![no][no]         |          ![no][no]           |       ![no][no]        |              ![no][no]              |
 | Jira Cloud                                                    |     ![yes][yes]     |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
-| Jira Data Center (on-premise)                                 |      ![no][no]      |     ![yes][yes]     |     ![partly][partly]     |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Jira Data Center (on-premise)                                 |     ![yes][yes]     |     ![yes][yes]     |     ![partly][partly]     |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Runs inside Jira                                              |      ![no][no]      |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Change dates by dragging bars                                 |      ![no][no]      |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Plans stories across the team automatically                   |     ![yes][yes]     |  ![partly][partly]  |    ![unknown][unknown]    |   ![unknown][unknown]    |      ![partly][partly]       |  ![unknown][unknown]   |              ![no][no]              |
