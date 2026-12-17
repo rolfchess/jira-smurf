@@ -343,17 +343,18 @@ def search_all_issues(jql, fields, limit=None):
     """Return the issues that match the JQL query, with the given comma-separated fields, all or at most limit.
 
     Jira Cloud pages through search/jql with a nextPageToken. Data Center has no search/jql, so it pages
-    through search with startAt. That is a POST, so a long list of keys does not make the address too long.
+    through search with startAt. Both are a POST, so a long list of keys does not make the address too long
+    (HTTP 414).
     """
     issues = []
     next_page_token = None
     while True:
         size = min(PAGE_SIZE, limit - len(issues)) if limit else PAGE_SIZE
         if is_cloud():
-            params = {"jql": jql, "fields": fields, "maxResults": size}
+            body = {"jql": jql, "fields": [name for name in fields.split(",") if name], "maxResults": size}
             if next_page_token:
-                params["nextPageToken"] = next_page_token
-            data = jira_get("search/jql", params=params)
+                body["nextPageToken"] = next_page_token
+            data = jira_post("search/jql", body)
         else:
             data = cloud_answer(jira_post("search", {"jql": jql, "fields": dc_field_list(fields).split(","),
                                                      "startAt": len(issues), "maxResults": size}))
