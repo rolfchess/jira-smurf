@@ -27,6 +27,7 @@ The tool has no version numbers yet. This file lists what changed each week, new
 - **Changes since the plan of** is a section that opens and closes, like the other sections below the chart.
 - The browser remembers which sections below the chart are open.
 - The workload section is called **Workload per team member**.
+- The table of **Planned end date per run** compares with the plan chosen in **Compare with plan**.
 - **Collapse all** and **Expand all** are icon buttons at the left of the Story header, above the arrows of the rows.
 - The date filter is the **Filtered** zoom button, with a list of saved date ranges. The PDF and its file name show the date range.
 - The zoom buttons form one control. **Today** sits left of them, and **Export PDF** right of the search box.
