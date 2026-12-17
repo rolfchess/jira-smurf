@@ -33,6 +33,10 @@ Review these entries before using the generated configuration:
   use `python jira_smurf.py fields` to find it.
 - A second comment names the sprint field of Jira Software, or a field named “Sprint”. Set
   `JIRA_SPRINT_FIELD` in `.env` to that ID. On many sites it is the default, `customfield_10020`.
+- A commented-out `components` line lists the components of the project. Remove the `#` and keep
+  the components whose stories you want to plan. When a custom field has “component” in its name, a
+  comment names it, so you can set `JIRA_COMPONENTS_FIELD` in `.env` to its ID if your project uses
+  that field and not the Components field of Jira.
 
 The plan starts on the day you generate the file, with the default `velocity` of 8. Measure the real
 value with the [`velocity` command](velocity.md). The generated file contains the basic settings.
@@ -56,14 +60,23 @@ The table below and `gantt.example.toml` show the other options.
 | `implementation_status`    | Optional status used for implementation-time badges                                      |
 | `progress_from_time_spent` | Use the hours logged in Jira as the progress of an open story; defaults to `false`       |
 | `dependency_links`         | Jira link types treated as dependencies; defaults to `["Blocks"]`; use `[]` to disable   |
-| `group_types`              | Non-epic issue types in `[epics]` that group their sub-tasks and linked issues; defaults to `["Milestone"]` |
+| `group_types`              | Non-epic issue types in `[epics]` that are groups; defaults to `[]`, every non-epic type |
 | `group_links`              | Jira link types that make an issue part of a group; defaults to `[]` (sub-tasks only)    |
 | `processing_time_field`    | Number field that marks external work and holds its weekdays, such as `customfield_10444` |
 | `auto_assign`              | Assign unowned stories to the earliest available member; `false` uses “Unassigned”       |
 | `show_age`                 | Show the age of open stories in days in a badge; defaults to `true`                      |
 | `budget_statuses`          | Jira statuses of the epics that get a budget chart; defaults to `["In Development"]`     |
 | `exclude`                  | Project or issue keys omitted from the plan, such as `["ARCH", "APP-123"]`               |
+| `components`               | Jira components whose stories are planned; defaults to `[]`, which plans every component |
 | `holidays`                 | Dates on which the whole team is unavailable                                             |
+| `workload_until`           | Last day of the available hours in the workload section, such as `"6 months"`            |
+
+`workload_until` sets the last day of the available hours in the
+[workload section](gantt-chart.md#workload-per-team-member), so those hours do not depend on how far the
+plan runs. It is a date such as `"2027-06-30"`, or a period from the day the chart is made: a number of
+`days`, `weeks`, `months` or `years`, such as `"6 months"` or `"12 weeks"`. A period ends the day before
+the same date one period later, so `"1 year"` from 16 December 2026 ends on 15 December 2027. Without
+the setting, the available hours run to the end of the plan.
 
 `workdays` lists the working days of a normal week, with the keys `mon` to `sun`. A `start_date`
 that is not a workday moves to the next workday. Stories under “Unassigned” and stories of assignees
@@ -180,6 +193,10 @@ moved_rounding = 1
 show_trend = true
 show_budget = true
 show_workload = true
+show_capacity_table = false
+show_date_filter = false
+group_end_marker = "none"
+due_marker = "red_diamond"
 workload_work_color = "#59a14f"
 workload_off_color = "#f0f0f0"
 workload_available_color = "#e15759"
@@ -205,7 +222,31 @@ no markers to display. `moved_rounding` is the step in working days to which the
 rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
 chart on or off: both are `true` by default. `show_workload = false` leaves out the
-[workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+[workload section](gantt-chart.md#workload-per-team-member) under the chart: `true` by default.
+`show_capacity_table = true` adds a table of the available hours per day, week or month to that
+section. It is `false` by default, so the section has no table.
+`show_date_filter = true` adds the [Filtered](gantt-chart.md) button to the zoom buttons of the
+chart, which shows the stories of a date range. The default is `false`, so the chart has no date filter. `due_marker` sets the mark of a due
+date in the timeline: `"red_diamond"` by default. `group_end_marker` sets a mark at the end of the
+bar of each [group](#groups-and-external-work), on the day its last work item is done: `"none"` by
+default, so groups have no mark. Both take a mark that is a color and a shape, such as
+`"red_diamond"` or `"blue_flag"`, or `"none"` for no mark.
+
+| Shape      | What it looks like                                             |
+| ---------- | -------------------------------------------------------------- |
+| `diamond`  | A diamond with a white edge, the mark of due dates by default  |
+| `flag`     | A flag on a dark pole                                          |
+| `star`     | A star                                                         |
+| `dot`      | A round dot with a white edge                                  |
+| `triangle` | A triangle that points down at the day                         |
+| `line`     | A line across the row, like a finish line                      |
+
+Each shape comes in `black` (dark grey), `red`, `green`, `yellow` and `blue`, so `"green_star"` and
+`"black_line"` are marks too. A thin dark edge keeps the yellow marks visible on a light row.
+
+An entry under `[epics]` or `[stories]` can set its own mark at the end of its bar with
+`end_marker`, as in [Work to include](#work-to-include). The setting `show_group_end_marker` of an
+earlier version is ignored.
 `workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
 work, time off and available parts of its bars: by default the green and red of the bars in the
 chart, and grey. The grey of time off
@@ -254,9 +295,11 @@ Earlier versions set titles with `status`, `points` and `sprint` in `[columns]`,
 with `false`. Those settings still work, and the run prints the `gantt` and `titles` lines that
 replace them.
 
-## Epic badges
+## Badges
 
-Each `[[badges]]` table marks epics whose Jira field has a value.
+Each `[[badges]]` table marks the rows whose Jira field has a value, with a small label before the
+name. You can add as many tables as you need, one for each field. A row that matches several badges
+shows all of them.
 
 ```toml
 [[badges]]
@@ -265,16 +308,25 @@ label = "Paid"
 color = "#d9a520"
 stripe = true
 values = ["Yes", "Partly"]
+
+[[badges]]
+field = "customfield_10520"
+label = "Legal"
+color = "#4e79a7"
+issue_types = ["Epic", "Story"]
 ```
 
 Only `field` is required. Without `label`, the badge displays the field value. `color` is a CSS
 color, amber by default, and `stripe = true` also draws a stripe in that color on the left of the
-epic row. Without `values`, any value except “No”, “False”, or zero matches. With `values`, matching
+row. When several badges of a row have a stripe, the stripes are drawn side by side.
+`issue_types` limits the badge to rows of those Jira issue types, case-insensitive; without it,
+every row can get the badge: epics, groups, stories, tasks, bugs and the other issue types.
+Without `values`, any value except “No”, “False”, or zero matches. With `values`, matching
 is case-insensitive. Cascading select fields appear as `Parent > Child` and can also match on the
 parent value alone.
 
 Find a custom field ID in its Jira settings URL (`id=10410` means `customfield_10410`) or through
-Jira's `/rest/api/3/field` endpoint.
+Jira's `/rest/api/2/field` endpoint.
 
 ## Work to include
 
@@ -287,18 +339,47 @@ List whole epics and individual stories by key:
 [stories.APP-310]
 [stories.APP-320]
 depends_on = ["APP-310"]
+end_marker = "green_line"
 ```
 
-`depends_on` makes a story wait for the listed stories. Jira issue links named in `dependency_links`
-work the same way.
+`end_marker` puts a mark at the end of the bar of that epic, group or story, with the marks of
+`due_marker` in [`[visuals]`](#statuses-colors-and-visuals). For a group it replaces
+`group_end_marker`, and `"none"` leaves the group without a mark. `depends_on` makes a story wait for the listed stories. Jira issue links named in `dependency_links`
+work the same way. An open issue that blocks a planned story through such a link is planned too,
+even when it is not in `[epics]`, `[stories]` or a sprint, or has another component. List its key or
+project in `exclude` to leave it out.
+
+## Components
+
+A Jira component is a part of a project, such as a feature area or a module. To make a chart of
+only some components of a project, list them in `components`, such as
+`components = ["Checkout", "Warehouse"]`. The stories from `[epics]`, the work items of groups, and
+the stories from sprints and earlier plans are then only planned when they have at least one of
+these components. An epic without stories only shows when the epic itself has one of them.
+Component names are not case-sensitive, and a name that no story has gives a warning. Without
+`components`, or with an empty list, every story is planned.
+
+Some stories are always planned, whatever their component. These are the stories under `[stories]`,
+the stories in `depends_on`, and the issues that block an open story through a link type in
+`dependency_links`. So when a story waits for an issue of another component, that issue shows in
+the chart, and you can see whether it fits.
+
+With `components`, the chart has no **Budget per epic** charts, because the hours logged on an
+epic also cover its stories in the other components.
+
+By default the filter uses the Components field of Jira. When your components are in a custom
+field, set `JIRA_COMPONENTS_FIELD` in `.env` to the ID of that field, such as `customfield_10050`.
+A select list, a list of options and a text field all work.
 
 ## Groups and external work
 
-An issue that is not an epic, such as a milestone, a spike or a documentation issue, can group work
-too. Add it to `[epics]` when its issue type is in `group_types`. Its work items are its sub-tasks,
+An issue that is not an epic, such as a spike, a documentation issue or an issue of a custom group
+type that your Jira site has, can group work
+too. Add it to `[epics]`: every entry that is not an epic is a group. Its work items are its sub-tasks,
 whatever `issue_types` says, and the issues linked to it with a link type in `group_links`, in either
-direction. It gets a row as an epic does, with the
-icon of its issue type. A Milestone row also ends in a dark diamond on the day its last item is done.
+direction. A group gets a row as an epic does, with the icon of its issue type. With `group_end_marker` in
+`[visuals]`, such as `"black_diamond"`, its bar also ends in a mark on the day its last item is done. To make only some issue types groups, list
+them in `group_types`, such as `group_types = ["Spike"]`.
 
 Work outside the team, such as a supplier onboarding a customer, is external work. Any issue with a
 value in `processing_time_field` is external: it takes that number of weekdays, Monday to Friday.
@@ -306,11 +387,10 @@ Weekends are skipped, but holidays and the days off of the team are not, as the 
 others. Without a value, an issue is team work, also in a group.
 
 ```toml
-group_types = ["Milestone", "Spike"]
 group_links = ["Polaris datapoint work item link"]
 processing_time_field = "customfield_10444"  # "Processing time (days)"
 
-[epics.APP-400]  # a Milestone issue with three linked work items
+[epics.APP-400]  # an issue of a custom group type with three linked work items
 ```
 
 The planner shows external work with the assignee “External”. It takes no hours of the team and is

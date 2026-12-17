@@ -10,14 +10,32 @@ The chart supports zooming, searching, and filtering by team member. Select seve
 “Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
 earlier plans stay in the chart, as [plan history](history.md) explains.
 
-Pick a **From** and **to** date in the toolbar to show only the stories with time in those dates:
-the stories planned in them and, with **Show done stories** on, the stories done in them. Either
-date can stay empty for a range without a start or an end. The timeline then runs from the From
-date to the To date, also in Day, Week, Month and Quarter scale, and fills the width of the chart;
-bars that run past the dates are cut at them. The text after such a bar, with the assignee, the age
-and implementation badges and the end date, then shows at the end of the timeline, over the bar. The epic and space rows, their totals and
-the counts on the team member buttons follow the dates, and the dates combine with the team member
-filter. Click × next to the dates to clear them.
+Four toolbar buttons show an icon instead of a name; point at one to see its name. **Today** is a
+red line with an arrow on each side, **Show done stories** a checkmark, **Critical path** a line
+between two points, and **Export PDF** a download arrow. Show done stories and Critical path turn
+on and off with a click, and they are blue while they are on.
+
+With `show_date_filter = true` in `[visuals]`, the zoom buttons have a **Filtered** button between
+Quarter and Fit All. It shows only the stories with time in a date range: the stories planned in it
+and, with **Show done stories** on, the stories done in it. Click **Filtered** to open the list of
+your date ranges, and click a range to show it. At the bottom of the list, pick a From date, a to
+date or both, and click **Add** or press Enter to save a new range and show it. A range without a
+From or a to date has no start or no end, and dates in the wrong order are swapped. Click × next to
+a range to delete it. Escape or a click outside the list closes it and leaves the chart as it was.
+The tooltip of the Filtered button names the range that is shown.
+
+While a range is shown, the timeline runs from its From date to its To date and fills the width of
+the chart, at the scale that fits; bars that run past the dates are cut at them. The text after such a bar, with the assignee, the age and implementation badges and the end
+date, then shows at the end of the timeline, over the bar. The epic and space rows, their totals
+and the counts on the team member buttons follow the dates, and the dates combine with the team
+member filter. Click another zoom button to show all dates again at that scale.
+
+The browser remembers the scale, **Show done stories**, the date ranges and the one shown, **Critical path**,
+the plan to compare with, the selected team members, and which sections below the chart are open, and sets them again when you open the chart
+next time. It saves them in its local storage, separately for each Jira project, so they also work
+for a chart opened as a file. A `?compare=` in the address goes before the saved plan, and a saved
+plan or team member that is no longer in the chart is ignored. The search text is not saved.
+
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
@@ -31,8 +49,8 @@ All keeps that room in view.
 The row under the mouse is darker across the whole chart, and a thin vertical line follows the mouse
 over the timeline, so you can read off the date. The same line shows at that date over the workload
 bars, and moving the mouse over those bars moves both lines. A red line, labelled with its date such
-as `Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button left
-of the search box scrolls the timeline back to it and puts it at a quarter of the view from the
+as `Dec-01`, marks the moment the chart was made, where open work starts. The **Today** button, the red line with arrows left
+of the zoom buttons, scrolls the timeline back to it and puts it at a quarter of the view from the
 left, so most of the view shows the work ahead. Point at a bar, or at a title in the Story column,
 to see the dates and changes of that story under its row. Click a bar to open its Jira issue. Issue
 icons are embedded in the page so they work without a Jira login; an emoji is used when an icon
@@ -49,9 +67,17 @@ cannot be downloaded.
 - Open stories show their age in days, unless `show_age = false`.
 - With `implementation_status`, an `impl 3/2d` badge means three working days spent against a
   two-day estimate. Hover for dates and the difference.
-- Due dates appear as red diamonds. Point at a diamond to see its date. Unfinished work ending after
-  its due date gets the overdue outline set by `past_due_color` and `past_due_blink` in `[visuals]`.
+- Due dates appear as red diamonds, or as the mark set by `due_marker` in `[visuals]`. Point at the
+  mark to see its date. Unfinished work ending after its due date gets the overdue outline set by
+  `past_due_color` and `past_due_blink` in `[visuals]`.
 - Epic rows show the total points of their visible stories.
+- A [group](configuration.md#groups-and-external-work) has a row as an epic does, with the icon of
+  its Jira issue type. With `group_end_marker` in `[visuals]`, its bar ends in a mark, such as a dark
+  diamond, on the day its last work item is done.
+- An epic, group or story with `end_marker` in its entry of the configuration has that mark at the
+  end of its bar. Point at the mark to see the day.
+- External work, planned in weekdays from `processing_time_field`, has a bar with a dashed outline
+  under the assignee “External”.
 - With `use_backlog_order` and `group_by_space`, the default, and epics in more than one Jira space,
   each space has a header row with its name and avatar above its epics. The row shows the total
   points of its visible stories, and a thin grey line in the timeline from the first start to the
@@ -70,16 +96,18 @@ cannot be downloaded.
   no work planned on that day. Choose another mark for holidays, or none, with `holiday_icon`, and
   turn off the marks and bars of days off with `enable_vacation_banners = false`, both in
   `[visuals]`.
-- **Export PDF**, at the right of the toolbar, saves the whole chart as one PDF page: all the rows
+- **Export PDF**, the download arrow at the right of the toolbar, saves the whole chart as one PDF page: all the rows
   that are shown and the whole timeline, in the current view (day, week, month or quarter), with the
   sections below the chart, such as the budget charts. Filters, selected team members and open or
   closed epics are kept. The browser opens its print dialog: pick **Save as PDF** as the printer and
   save. The proposed file name has the view in it, such as `Gantt Chart — 2026-12-07 (week view)`.
-  The toolbar is left out, and colors are kept. Printing the page in another way, such as with
+  The toolbar is left out, and colors are kept. While a date range is shown with **Filtered**, a
+  line under the title names it, such as "Filtered for the period 1 Dec 2026 to 31 Dec 2026", and the
+  proposed file name ends in the range, such as `(Filtered 1 Dec 2026 to 31 Dec 2026)`. Printing the page in another way, such as with
   Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
   scaled down to fit, because PDF readers may not open larger pages.
 
-Check **Critical path** to outline the stories that set the end of the plan, and the epics they
+Turn on **Critical path** to outline the stories that set the end of the plan, and the epics they
 belong to, and fade all other stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
 rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
 it does, with or without the check. The color of the outline is `critical_path_color` in
@@ -91,9 +119,9 @@ Search also matches epic badges. A search also shows the stories it finds that a
 as done stories, until you clear the search box. The rows it finds have a frame in the color of the
 search box, violet by default, and the number of matches shows under the search box.
 
-## Workload per developer
+## Workload per team member
 
-Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
+Directly under the Gantt chart, the **Workload per team member** section has a row for each member of
 `[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
 members with available time in the plan.
 
@@ -114,10 +142,21 @@ the days off, holidays and days the member does not work are grey in the section
 stops for them. In the other scales, the chart does not show those days, so the bar runs on without
 a break. Only time off of `days_off_bar_from` working days or more, 5 by default, stays grey there,
 as it is long enough to be a bar in the date header too. The bar starts at the Today line and ends
-with the last open story of the plan. Hover over a part to see its kind, dates and hours, such as
-`Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's available hours
-from now to the end of the plan. The name buttons above the chart also select the rows of the
-section, and Export PDF prints the section while it is open. The plan never gives a member more work
+with the last open story of the plan, or on the `workload_until` date when that is later. Hover over a
+part to see its kind, dates and hours, such as `Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next
+to each name are the member's available hours from now to the end of the plan. With
+[`workload_until`](configuration.md#plan-settings), such as `"6 months"` or `"2027-06-30"`, they count
+to that date instead, also past the end of the plan, and the label names it: `788 h available until
+12 May 2027`. The name buttons above the chart also select the rows of the section, and Export PDF
+prints the section while it is open.
+
+With `show_capacity_table = true` in `[visuals]`, a table under the bars shows the available hours of
+each member per column of the timeline: per day in the Day and Week views, per week in the Month
+view, and per month in the Quarter view. A total row adds up the members that are shown. The table
+scrolls with the chart, and each number belongs to its own day, week or month, so zooming and
+scrolling do not change it. Columns before now are empty, the current column counts from now, and the
+table ends on the `workload_until` date, or at the end of the plan without it. With `workload_until`
+after the end of the plan, the timeline of the chart runs to that date, so the table can show it. The plan never gives a member more work
 than their hours, so too much work shows as later end dates in the chart, not in this section. Leave
 out the section with `show_workload = false` in `[visuals]`, and choose other colors with
 `workload_work_color`, `workload_off_color` and `workload_available_color`.
@@ -143,7 +182,7 @@ A dotted vertical line marks the last week in the chart. Hover over a week to se
 section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
-Check **Show done stories** to show the charts of all epics. Turn the section off with
+Turn on **Show done stories** to show the charts of all epics. Turn the section off with
 `show_budget = false` in `[visuals]`, and the trend chart with `show_trend = false`.
 
 ## Refreshing in the browser

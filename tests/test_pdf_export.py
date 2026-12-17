@@ -20,7 +20,8 @@ def page():
 
 class PdfExportTest(unittest.TestCase):
     def test_page_has_the_button(self):
-        self.assertIn('<button id="pdf-button" onclick="exportPdf()"', page())
+        self.assertIn('<button id="pdf-button" class="button icon-button" onclick="exportPdf()"', page())
+        self.assertIn('aria-label="Export PDF"', page())
 
     def test_printing_prepares_and_restores_the_page(self):
         html = page()

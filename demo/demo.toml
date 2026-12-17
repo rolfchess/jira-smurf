@@ -8,6 +8,7 @@ implementation_status = "Implementation"
 use_backlog_order = true
 dependency_links = ["Blocks"]
 auto_assign = true
+workload_until = "6 months"  # the workload section counts the available hours for six months
 holidays = ["2026-12-25", "2026-12-26", "2027-01-01"]
 
 [team."Alice Baker"]
@@ -60,18 +61,33 @@ color = "#d9a520"
 stripe = true
 values = ["Yes"]
 
+[visuals]
+show_capacity_table = true  # the workload section has a table of the available hours
+show_date_filter = true     # the Filtered zoom button shows the stories of a date range
+
 # The demo team works without sprints, so the Sprint column is left out, and the Original estimate is shown
 [columns]
 gantt = ["status", "points", "hours"]
 export = ["epic", "story_id", "title", "points", "hours", "status", "assignee"]
 
+# Due dates show as red diamonds, the default due_marker. Some bars end in a mark of their own,
+# so the demo shows each kind of end_marker.
 [epics.SHOP-1]
+end_marker = "red_star"
 [epics.SHOP-2]
+end_marker = "black_diamond"
 [epics.SHOP-3]
+end_marker = "red_line"
 [epics.SHOP-4]
+end_marker = "blue_flag"
 [epics.SHOP-5]
+end_marker = "green_triangle"
 [epics.SHOP-6]
+end_marker = "yellow_star"
 
 [stories.SHOP-90]
+end_marker = "black_dot"
 [stories.SHOP-91]
+end_marker = "green_line"
 [stories.SHOP-92]
+end_marker = "blue_line"

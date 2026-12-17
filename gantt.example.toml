@@ -14,13 +14,15 @@ progress_from_time_spent = false                # use the hours logged in Jira a
 use_backlog_order = true                        # use Jira backlog order instead of the order below
 group_by_space = true                           # with use_backlog_order, put the epics under a row per Jira space
 dependency_links = ["Blocks"]                   # Jira link types treated as dependencies
-group_types = ["Milestone"]                     # [epics] entries of these non-epic issue types group their sub-tasks and linked issues
+group_types = []                                # limit groups to these issue types, such as ["Spike"]; [] for every non-epic entry
 group_links = []                                # the link types that make an issue part of such a group, such as ["Relates"]; [] for sub-tasks only
 processing_time_field = ""                      # field ID of the weekdays (Mon-Fri) of external work, such as "customfield_10444"; "" turns it off
 auto_assign = true                              # set false to put unassigned work under "Unassigned"
 show_age = true                                 # show the days since an open story was created in a badge
 budget_statuses = ["In Development"]            # Jira statuses of the epics that get a budget chart
 exclude = []                                    # omit project keys or issue keys, such as "ARCH" or "ACME-123"
+components = []                                 # plan only stories of these Jira components, such as ["Checkout"]; [] plans all
+# workload_until = "6 months"                   # count the available hours to this date, such as "2027-06-30", or for this period, such as "12 weeks"
 
 # Days on which the whole team is unavailable, in YYYY-MM-DD format.
 holidays = [
@@ -114,7 +116,11 @@ enable_vacation_banners = true     # false shows no marks or bars for days off i
 moved_rounding = 1                 # the Moved column rounds to this many working days, such as 0.5 or 0.1; defaults to 1
 show_trend = true                  # show the trend chart below the Gantt chart; defaults to true
 show_budget = true                 # show a budget chart per epic below the Gantt chart; defaults to true
-show_workload = true               # show the workload per developer under the Gantt chart; defaults to true
+show_workload = true               # show the workload per team member under the Gantt chart; defaults to true
+show_capacity_table = false        # show the available hours per day, week or month in the workload section; defaults to false
+show_date_filter = false           # add the Filtered zoom button, which shows the stories of a date range; defaults to false
+group_end_marker = "none"          # the mark at the end of the bar of each group, from the marks below; defaults to "none"
+due_marker = "red_diamond"         # the mark of a due date: a color (black, red, green, yellow, blue) and a shape (diamond, flag, star, dot, triangle, line), or "none"
 workload_work_color = "#59a14f"    # CSS color of the planned work in the workload bars; defaults to green
 workload_off_color = "#f0f0f0"     # CSS color of the time off in the workload bars; defaults to the grey of the weekends
 workload_available_color = "#e15759"  # CSS color of the available hours in the workload bars; defaults to red
@@ -128,20 +134,22 @@ export = ["epic", "sprint", "story_id", "title", "points", "status", "assignee"]
 # titles gives any column another title, such as { points = "SP", hours = "Estimate" }.
 titles = {}
 
-# Optional: add one [[badges]] table for each Jira field to mark on epics.
+# Optional: add one [[badges]] table for each Jira field to mark on rows.
 # Field IDs vary by Jira site. Find the field under Jira settings → Issues → Custom fields.
 # A URL ending in id=10410 identifies customfield_10410. You can also use /rest/api/3/field.
 [[badges]]
 field = "customfield_10410"  # required Jira field ID
 label = "Paid"               # optional label; defaults to the field value
 color = "#d9a520"            # optional CSS color; defaults to amber
-stripe = true                # also mark the left edge of the epic row
+stripe = true                # also mark the left edge of the row
 values = ["Yes"]             # optional matching values; by default, any value except "No", "False", or 0
+issue_types = ["Epic"]       # optional issue types that can get the badge; by default, all of them
 
 [epics]
 # Include every story in these epics, in this order.
 [epics.ACME-100] # Customer sign-up
 [epics.ACME-200] # Invoice export
+end_marker = "blue_flag"    # a mark at the end of its bar, one of the marks of due_marker
 
 [stories]
 # Include individual stories outside the epics above.

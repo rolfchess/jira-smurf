@@ -32,7 +32,8 @@ first, and by Jira rank within each space. With `group_by_space = false`, the ep
 Jira rank only, without a header row per space.
 
 A dependency must finish before the dependent story starts. Dependencies can come from `depends_on`
-or from Jira link types listed in `dependency_links`. Links to work outside the plan are ignored.
+or from Jira link types listed in `dependency_links`. An open issue outside the plan that blocks a
+planned story is added to the plan, so the story waits for it.
 
 ## External work
 

@@ -143,9 +143,9 @@ class BudgetHtmlTest(unittest.TestCase):
 
     def test_budget_is_a_section_that_opens_and_closes(self):
         result = js.budget_html([budget_series_entry()], ("in development",))
-        self.assertTrue(result.startswith('<details id="budget" open><summary><h3>Budget per epic</h3>'))
+        self.assertTrue(result.startswith('<details id="budget" class="section" open><summary><h3>Budget per epic</h3>'))
         self.assertTrue(result.endswith("</details>"))
-        self.assertIn('<span class="budget-legend">', result.split("</summary>")[0])
+        self.assertIn('<span class="legend budget-legend">', result.split("</summary>")[0])
 
     def test_budget_html_empty_without_weeks(self):
         empty = dict(budget_series_entry(), weeks=[], spent=[], eac=[])
@@ -169,10 +169,10 @@ class BudgetHtmlTest(unittest.TestCase):
     def test_y_axis_ticks_are_round(self):
         # Baseline 550 gave ticks 0/151/302/454/605 before.
         result = js.budget_html([budget_series_entry()], ("in development",))
-        ticks = re.findall(r'<text class="axis" x="34" [^>]*text-anchor="end">([^<]*)</text>', result)
+        ticks = re.findall(r'<text class="axis" x="[0-9.]+" [^>]*text-anchor="end">([^<]*)</text>', result)
         self.assertEqual(ticks, ["0", "200", "400", "600", "800"])
         small = dict(budget_series_entry(), baseline=None, spent=[0.5, 1.0], eac=[None, 1.2])
-        ticks = re.findall(r'<text class="axis" x="34" [^>]*text-anchor="end">([^<]*)</text>',
+        ticks = re.findall(r'<text class="axis" x="[0-9.]+" [^>]*text-anchor="end">([^<]*)</text>',
                            js.budget_html([small], ("in development",)))
         self.assertEqual(ticks, ["0", "1", "2", "3", "4"])
 

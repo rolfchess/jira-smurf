@@ -35,6 +35,10 @@ planner uses their Original estimate from Jira. SHOP-42 has both estimates, so t
 `estimate_source = "points"` uses its story points. The demo team works without sprints, so
 `[columns]` shows Hours in place of Sprint in the chart and exports.
 
+The **Workload per team member** section counts the available hours for six months from the day of
+the plan, with `workload_until = "6 months"`. It also has the table of available hours per day,
+week or month, which `show_capacity_table = true` in `[visuals]` turns on.
+
 The script also runs the export and velocity commands as of 13 November. The exports include
 every story, including those from the completed **Product pages** epic. That epic is omitted
 from the chart because it is outside the configured plan. Its completed stories still count
