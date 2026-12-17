@@ -77,9 +77,9 @@ class FetchGroupsTest(unittest.TestCase):
                 ]}},
             ]}
 
-        original = js.jira_get
-        js.jira_get = fake_get
-        self.addCleanup(setattr, js, "jira_get", original)
+        original = js.jira_post
+        js.jira_post = fake_get
+        self.addCleanup(setattr, js, "jira_post", original)
         found = js.fetch_groups(["M-1", "E-1"], ("deliverable",), ["polaris datapoint work item link"])
         self.assertEqual(found, {"M-1": ["T-1", "T-2"]})
 
@@ -92,9 +92,9 @@ class FetchGroupsTest(unittest.TestCase):
                 "issuelinks": [{"type": {"name": "Relates"}, "outwardIssue": {"key": "T-1"}}],
             }}]}
 
-        original = js.jira_get
-        js.jira_get = fake_get
-        self.addCleanup(setattr, js, "jira_get", original)
+        original = js.jira_post
+        js.jira_post = fake_get
+        self.addCleanup(setattr, js, "jira_post", original)
         self.assertEqual(js.fetch_groups(["M-1"], ("deliverable",), []), {"M-1": ["M-2", "M-3"]})
         self.assertEqual(js.fetch_groups(["M-1"], ("deliverable",), ["relates"]), {"M-1": ["M-2", "M-3", "T-1"]})
 
@@ -107,9 +107,9 @@ class FetchGroupsTest(unittest.TestCase):
                 {"key": "E-3", "fields": {"issuetype": {"name": "Feature", "hierarchyLevel": 1}}},
             ]}
 
-        original = js.jira_get
-        js.jira_get = fake_get
-        self.addCleanup(setattr, js, "jira_get", original)
+        original = js.jira_post
+        js.jira_post = fake_get
+        self.addCleanup(setattr, js, "jira_post", original)
         self.assertEqual(js.fetch_groups(["S-1", "M-1", "E-1", "E-3"], (), []), {"S-1": ["S-2"], "M-1": []})
         self.assertEqual(js.fetch_groups(["S-1", "M-1"], ("deliverable",), []), {"M-1": []})
 

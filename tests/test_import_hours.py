@@ -227,12 +227,12 @@ class FetchTest(unittest.TestCase):
     def test_find_qics_issue_keys_paginates(self):
         calls = []
 
-        def handler(path, params=None):
-            calls.append((path, dict(params)))
-            if "nextPageToken" not in params:
+        def handler(path, body):
+            calls.append((path, dict(body)))
+            if "nextPageToken" not in body:
                 return {"issues": [{"key": "SHOP-2"}], "nextPageToken": "t2"}
             return {"issues": [{"key": "SHOP-35"}]}
-        with mock.patch.object(ih.jira_smurf, "jira_get", side_effect=handler):
+        with mock.patch.object(ih.jira_smurf, "jira_post", side_effect=handler):
             keys = ih.find_qics_issue_keys()
         self.assertEqual(keys, ["SHOP-2", "SHOP-35"])
         self.assertEqual(calls[0][0], "search/jql")
@@ -333,8 +333,6 @@ class MainTest(unittest.TestCase):
         fetched = []
 
         def handler(path, params=None):
-            if path == "search/jql":
-                return {"issues": [{"key": "SHOP-2"}]}
             fetched.append(path)
             if path == "issue/SHOP-2/worklog":
                 return {"total": 1, "worklogs": [{"id": "w1", "started": "2026-11-03T09:00:00.000+0100",
@@ -343,6 +341,9 @@ class MainTest(unittest.TestCase):
         get = mock.patch.object(ih.jira_smurf, "jira_get", side_effect=handler)
         self.addCleanup(get.stop)
         get.start()
+        search = mock.patch.object(ih.jira_smurf, "jira_post", return_value={"issues": [{"key": "SHOP-2"}]})
+        self.addCleanup(search.stop)
+        search.start()
         write = self.patch("_jira_write")
         with redirect_stdout(StringIO()):
             ih.main(["x.xlsx", "--apply"])

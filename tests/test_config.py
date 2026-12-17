@@ -63,9 +63,9 @@ class FetchEpicsTest(unittest.TestCase):
                 {"key": "X-2", "fields": {"summary": "Two"}},
             ]}
 
-        original = js.jira_get
-        js.jira_get = fake_get
-        self.addCleanup(setattr, js, "jira_get", original)
+        original = js.jira_post
+        js.jira_post = fake_get
+        self.addCleanup(setattr, js, "jira_post", original)
         epics = js.fetch_epics(["X-1", "X-2"])
         self.assertEqual(epics["X-1"]["status"], "In Development")
         self.assertEqual(epics["X-1"]["original_estimate"], 550.0)

@@ -103,6 +103,29 @@ class LoginTest(SiteCase):
             js.validate_config()
 
 
+class CloudSearchTest(SiteCase):
+    url = "https://example.atlassian.net"
+    cloud = True
+    epic_link = js.CLOUD_EPIC_LINK_FIELD
+
+    def test_pages_with_a_token_in_a_post(self):
+        # In a GET the JQL is part of the address, and a long key list makes Jira answer 414
+        keys = [f"SHOP-{n}" for n in range(1, 1001)]
+        pages = [{"issues": [{"key": "SHOP-1", "fields": {}}], "nextPageToken": "t2"},
+                 {"issues": [{"key": "SHOP-2", "fields": {}}]}]
+        with mock.patch.object(js, "jira_post", side_effect=pages) as post, \
+                mock.patch.object(js, "jira_get") as get:
+            issues = js.search_keys(keys, "summary", order_by="Rank ASC")
+        get.assert_not_called()
+        self.assertEqual([issue["key"] for issue in issues], ["SHOP-1", "SHOP-2"])
+        first, second = (call.args for call in post.call_args_list)
+        self.assertEqual(first[0], "search/jql")
+        self.assertIn("SHOP-1000", first[1]["jql"])
+        self.assertEqual(first[1]["fields"], ["summary"])
+        self.assertNotIn("nextPageToken", first[1])
+        self.assertEqual(second[1]["nextPageToken"], "t2")
+
+
 class SearchTest(SiteCase):
     def test_pages_with_start_at_in_a_post(self):
         pages = [{"issues": [{"key": "SHOP-1", "fields": {}}], "total": 2},
