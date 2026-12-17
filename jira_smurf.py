@@ -2679,8 +2679,8 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
     """Return the HTML of a milestone trend chart: the planned end of each epic at each run.
 
     The table below the chart compares the latest run with the run of compare_date, or with
-    the oldest run if compare_date is None. With epic_spaces, {epic name: Jira space name}, the
-    table has a header row above the epics of each space.
+    the oldest run if compare_date is None. Each row also stores its cells for every run. With
+    epic_spaces, {epic name: Jira space name}, the table has a header row above the epics of each space.
 
     The x axis is the run date and the y axis the planned end date. A flat line means the
     end date did not move. Only epics in epic_color_map are drawn, in their epic color.
@@ -2768,16 +2768,16 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
     compare_run = date.fromisoformat(compare_date) if compare_date else runs[0]
 
     def table_row(name, points, css_class=""):
-        then, last = dict(points).get(compare_run), points[-1][1]
-        if then is None:
-            then_cell = moved_cell = "–"
-        else:
+        last = points[-1][1]
+        # The cells map each run date to [planned end then, moved since then] for this epic
+        cells = {}
+        for run, then in points:
             moved = working_days_between(then + timedelta(days=1), last + timedelta(days=1), holidays, workdays)
-            then_cell = then.isoformat()
-            moved_cell = format_signed(moved, " working days") if moved else "no change"
+            cells[run.isoformat()] = [then.isoformat(), format_signed(moved, " working days") if moved else "no change"]
+        then_cell, moved_cell = cells.get(compare_run.isoformat(), ["–", "–"])
         row_class = f' class="{css_class}"' if css_class else ""
-        return (f"<tr{row_class}><td>{html.escape(name)}</td><td>{then_cell}</td>"
-                f"<td>{last}</td><td>{moved_cell}</td></tr>")
+        return (f"<tr{row_class} data-runs=\"{html.escape(json.dumps(cells))}\"><td>{html.escape(name)}</td>"
+                f"<td>{then_cell}</td><td>{last}</td><td>{moved_cell}</td></tr>")
 
     rows = []
     current_space = None
@@ -2789,8 +2789,8 @@ def trend_html(snapshots, epic_color_map, holidays, compare_date=None, epic_spac
         current_space = space
         rows.append(table_row(name, points))
     rows.append(table_row("Whole plan", whole_plan, "whole-plan-row"))
-    table = ("<table class=\"table\"><tr><th>Epic</th>"
-             f"<th>Planned end {compare_run}</th>"
+    table = (f"<table id=\"trend-table\" class=\"table\" data-first-run=\"{runs[0]}\"><tr><th>Epic</th>"
+             f"<th id=\"trend-compare-head\">Planned end {compare_run}</th>"
              "<th>Latest planned end</th><th>Moved</th></tr>" + "".join(rows) + "</table>")
 
     # The section opens and closes as one, with the chart and the table in it. It is closed at first.
@@ -4158,7 +4158,20 @@ function planOnOrBefore(day) {{
 }}
 // Mark each task with its changes since the compared plan, as the Moved column, the striped lines,
 // the info popup and the summary use them, and fill in the stories that are no longer in the plan.
+// The table of the trend section compares the latest run with the compared plan, or with the oldest run
+function showTrendTable() {{
+  var table = document.getElementById("trend-table");
+  if (!table) return;
+  var run = comparePlan ? comparePlan.date : table.getAttribute("data-first-run");
+  document.getElementById("trend-compare-head").textContent = "Planned end " + run;
+  table.querySelectorAll("tr[data-runs]").forEach(function(row) {{
+    var cells = JSON.parse(row.getAttribute("data-runs"))[run] || ["–", "–"];
+    row.cells[1].textContent = cells[0];
+    row.cells[3].textContent = cells[1];
+  }});
+}}
 function applyComparison() {{
+  showTrendTable();
   var plan = comparePlan;
   showChanges = !!plan;
   var parse = parseMoment;

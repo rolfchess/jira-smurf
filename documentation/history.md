@@ -23,9 +23,11 @@ and shows the date of that snapshot. Select **None** to hide the comparison. The
 `?compare=none`, so a reload, a refresh from Jira, or a link you share shows the same comparison. A
 date without a snapshot uses the latest snapshot before it.
 
-Without `compare` in the address, the chart shows no comparison. Use `--since` to open the chart
-with the latest snapshot before today selected. To choose a cutoff date, pass it after `--since`.
-The chart selects the latest snapshot on or before that date:
+Without `compare` in the address and without an earlier choice saved in the browser, the chart
+starts at **None**. Use `--since` to make it start with the latest snapshot before today selected
+instead. This only sets the starting choice: the button can still pick any other snapshot. To
+choose a cutoff date, pass it after `--since`. The chart selects the latest snapshot on or before
+that date:
 
 ```bash
 python jira_smurf.py gantt -o gantt.html --history plannings --since
@@ -66,5 +68,6 @@ it opens and closes when you click its title.
 With at least two snapshots, the **Planned end date per run** section under the chart plots each
 epic's planned end at every run. The section is closed at first: click its title to open or close
 it. A rising line means the expected end moved later. Under the chart, a table lists the same epics
-with their planned end at the baseline and now. When the chart groups the epics by Jira space, the
+with their planned end in the snapshot chosen with **Compare with plan**, their planned end now, and
+how many working days it moved. With **None** chosen, the table compares with the oldest snapshot. When the chart groups the epics by Jira space, the
 table has the same space header rows, and the last row, for the whole plan, is in bold.
